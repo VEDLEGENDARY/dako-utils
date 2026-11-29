@@ -1,0 +1,409 @@
+using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.Linq;
+using System.Threading;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Threading;
+using Forms = System.Windows.Forms;
+
+namespace Dako;
+
+internal sealed class AppSwitcherFeature(InputHookService input, HotkeyService hotkeys,
+    Func<AppSettings> readSettings, Action<AppSettings> save) : IFeature
+{
+    internal const string Id = "app-switcher";
+    private readonly Dispatcher ui = Dispatcher.CurrentDispatcher;
+    private readonly DispatcherTimer refresh = new() { Interval = TimeSpan.FromMilliseconds(500) };
+    private WindowEvents? foregroundEvents;
+    private IDisposable? altTab;
+    private IDisposable? fallback;
+    private Window? overlay;
+    private TextBox? query;
+    private ComboBox? displayFilter;
+    private SwitcherList? items;
+    private System.Drawing.Rectangle screenArea;
+    private System.Drawing.Point hoverAnchor;
+    private int columns = 1;
+    private bool simple;
+    private TextBlock? emptyResults;
+    private IReadOnlyList<DesktopWindow> windows = [];
+    private bool cycling;
+    private bool swallowedTab;
+    private bool swallowedEscape;
+    private bool allowCapture;
+    private bool isRunning;
+
+    public void Start()
+    {
+        isRunning = true;
+        refresh.Tick += RefreshWindows;
+        foregroundEvents = new(3, 3, (_, window) => UpdateCapture(window));
+        UpdateCapture(WindowService.Foreground);
+        try { fallback = hotkeys.Register("switcher.open", "Open App Switcher", 3, 0x20, () => ShowPicker(WindowService.Foreground, 0)); }
+        catch (Win32Exception error) { SettingsStore.Log(error); }
+        UpdateHook(readSettings().SwitcherTakeover);
+    }
+
+    public void SettingsChanged() => UpdateHook(readSettings().SwitcherTakeover);
+
+    private void UpdateHook(bool enabled)
+    {
+        if (enabled && altTab is null)
+            altTab = input.Subscribe(Filter);
+        else if (!enabled)
+        {
+            altTab?.Dispose();
+            altTab = null;
+            cycling = swallowedTab = swallowedEscape = false;
+        }
+    }
+
+    private void UpdateCapture(IntPtr window)
+    {
+        if (overlay?.IsVisible != true)
+            Volatile.Write(ref allowCapture, WindowService.IsApplicationWindow(window) && !WindowService.IsFullscreen(window));
+    }
+
+    public void Dispose()
+    {
+        isRunning = false;
+        refresh.Tick -= RefreshWindows;
+        fallback?.Dispose();
+        fallback = null;
+        UpdateHook(false);
+        foregroundEvents?.Dispose();
+        foregroundEvents = null;
+        Close();
+    }
+
+    private bool Filter(InputHookService.InputEvent key)
+    {
+        if ((key.Flags & 0x10) != 0)
+            return false;
+        var released = (key.Flags & 0x80) != 0;
+        if (key.Code == 0x1B)
+        {
+            if (swallowedEscape)
+            {
+                if (released)
+                    swallowedEscape = false;
+                return true;
+            }
+            if (cycling && !released)
+            {
+                cycling = false;
+                swallowedEscape = true;
+                ui.BeginInvoke(Close, DispatcherPriority.Input);
+                return true;
+            }
+        }
+        if (key.Code == 0x09)
+        {
+            if (released)
+            {
+                var handled = swallowedTab;
+                swallowedTab = false;
+                return handled;
+            }
+            if ((key.Flags & 0x20) == 0 || InputInjection.Held(0x11) || InputInjection.Held(0x5B) ||
+                InputInjection.Held(0x5C) || (!cycling && !Volatile.Read(ref allowCapture)))
+                return swallowedTab;
+
+            var current = WindowService.Foreground;
+            var direction = InputInjection.Held(0x10) ? -1 : 1;
+            cycling = swallowedTab = true;
+            ui.BeginInvoke(() => ShowPicker(current, direction), DispatcherPriority.Input);
+            return true;
+        }
+
+        if (cycling && released && key.Code is 0x12 or 0xA4 or 0xA5)
+        {
+            cycling = false;
+            ui.BeginInvoke(() => Choose(closeWhenEmpty: true), DispatcherPriority.Input);
+        }
+        return false;
+    }
+
+    public FrameworkElement SettingsView
+    {
+        get
+        {
+            var block = new StackPanel { Margin = new Thickness(0, 12, 0, 0) };
+            block.Children.Add(new TextBlock { Text = "App Switcher", Foreground = Brushes.White, FontWeight = FontWeights.SemiBold });
+            var takeover = new CheckBox { Content = "Take over Alt+Tab", Foreground = Brushes.White,
+                IsChecked = readSettings().SwitcherTakeover };
+            takeover.Click += (_, _) => save(readSettings() with { SwitcherTakeover = takeover.IsChecked == true });
+            var simple = new CheckBox { Content = "Simple mode", Foreground = Brushes.White,
+                IsChecked = readSettings().SwitcherSimple };
+            simple.Click += (_, _) => save(readSettings() with { SwitcherSimple = simple.IsChecked == true });
+            var launch = new Button
+            {
+                Content = "Open App Switcher",
+                ToolTip = hotkeys.Describe("switcher.open")
+            };
+            launch.Click += (_, _) => ShowPicker(WindowService.Foreground, 0);
+            block.Children.Add(takeover);
+            block.Children.Add(simple);
+            block.Children.Add(launch);
+            return block;
+        }
+    }
+
+    private void ShowPicker(IntPtr active, int direction)
+    {
+        if (!isRunning)
+            return;
+        if (overlay is not null)
+        {
+            Step(direction);
+            return;
+        }
+
+        windows = WindowService.Enumerate();
+        if (windows.Count == 0)
+            return;
+        simple = readSettings().SwitcherSimple;
+        var display = WindowService.IsApplicationWindow(active) ? Forms.Screen.FromHandle(active)
+            : Forms.Screen.FromPoint(Forms.Cursor.Position);
+        screenArea = display.WorkingArea;
+        var popup = OverlayHost.Create("App Switcher", true, 332, 215);
+        overlay = popup;
+        hoverAnchor = Forms.Cursor.Position;
+        popup.WindowStartupLocation = WindowStartupLocation.Manual;
+        popup.SourceInitialized += (_, _) => OverlayHost.Position(popup, screenArea, true, gap: screenArea.Height / 3);
+        popup.Loaded += (_, _) => { SizeToGrid(); items?.Reveal(false); };
+        popup.DpiChanged += (_, _) => popup.Dispatcher.BeginInvoke(() =>
+        {
+            if (overlay == popup)
+            {
+                SizeToGrid();
+                items?.Reveal(false);
+            }
+        }, DispatcherPriority.Loaded);
+        var stack = new DockPanel { Margin = new Thickness(14) };
+        var filters = new DockPanel { Height = 38, Margin = new Thickness(0, 0, 0, 8) };
+        displayFilter = new ComboBox { MinWidth = 100, Margin = new Thickness(6, 0, 0, 0),
+            Style = OverlayHost.ShellStyle("ShellCombo") };
+        System.Windows.Automation.AutomationProperties.SetName(displayFilter, "Filter windows by display");
+        displayFilter.Items.Add("All displays");
+        foreach (var screen in Forms.Screen.AllScreens)
+            displayFilter.Items.Add(screen.DeviceName);
+        displayFilter.SelectedIndex = 0;
+        DockPanel.SetDock(displayFilter, Dock.Right);
+        filters.Children.Add(displayFilter);
+        query = new TextBox { ToolTip = "Search windows", Style = OverlayHost.ShellStyle("ShellSearch") };
+        System.Windows.Automation.AutomationProperties.SetName(query, "Search windows");
+        var searchHint = new TextBlock
+        {
+            Text = "Search windows", Margin = new Thickness(11, 0, 5, 0), VerticalAlignment = VerticalAlignment.Center,
+            Foreground = OverlayHost.ShellBrush("ShellMuted"), IsHitTestVisible = false
+        };
+        var search = new Grid();
+        search.Children.Add(query);
+        search.Children.Add(searchHint);
+        filters.Children.Add(search);
+        DockPanel.SetDock(filters, Dock.Top);
+        stack.Children.Add(filters);
+
+        items = new SwitcherList();
+        System.Windows.Automation.AutomationProperties.SetName(items, "Matching windows");
+        emptyResults = new TextBlock { Text = "No matching windows", HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center, Foreground = OverlayHost.ShellBrush("ShellMuted") };
+        System.Windows.Automation.AutomationProperties.SetLiveSetting(emptyResults, System.Windows.Automation.AutomationLiveSetting.Polite);
+        var grid = new Grid();
+        grid.Children.Add(items);
+        grid.Children.Add(emptyResults);
+        stack.Children.Add(grid);
+        items.MouseMove += (_, mouse) =>
+        {
+            var location = Forms.Cursor.Position;
+            var dpi = VisualTreeHelper.GetDpi(popup);
+            double dx = (location.X - hoverAnchor.X) / dpi.DpiScaleX;
+            double dy = (location.Y - hoverAnchor.Y) / dpi.DpiScaleY;
+            if (dx * dx + dy * dy <= 16) return;
+            if (mouse.OriginalSource is DependencyObject source && ItemsControl.ContainerFromElement(items, source) is SwitcherCard card)
+                items.SelectedItem = card;
+        };
+        items.PreviewMouseLeftButtonUp += (_, mouse) =>
+        {
+            if (mouse.OriginalSource is DependencyObject source && ItemsControl.ContainerFromElement(items, source) is SwitcherCard card &&
+                ReferenceEquals(items.SelectedItem, card))
+            {
+                mouse.Handled = true;
+                Choose();
+            }
+        };
+        query.TextChanged += (sender, _) =>
+        {
+            searchHint.Visibility = ((TextBox)sender).Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+            Populate(active);
+        };
+        displayFilter.SelectionChanged += (_, _) => Populate(active);
+        overlay.Content = stack;
+        overlay.PreviewKeyDown += (_, key) =>
+        {
+            if (key.Key == Key.Escape) Close();
+            else if (key.Key == Key.Enter && displayFilter?.IsKeyboardFocusWithin != true) Choose();
+            else if (displayFilter?.IsKeyboardFocusWithin != true && key.Key is Key.Up or Key.Down)
+                MoveRow(key.Key == Key.Down ? 1 : -1);
+            else if (displayFilter?.IsKeyboardFocusWithin != true && key.Key is Key.Left or Key.Right &&
+                (query?.IsKeyboardFocusWithin != true || string.IsNullOrEmpty(query.Text)))
+                Step(key.Key == Key.Right ? 1 : -1);
+            else return;
+            key.Handled = true;
+        };
+        popup.Deactivated += (_, _) =>
+        {
+            if (overlay == popup)
+                Close();
+        };
+        popup.Closing += (_, _) =>
+        {
+            if (overlay == popup)
+                ClearPicker();
+        };
+        popup.Closed += (_, _) =>
+        {
+            if (isRunning)
+                UpdateCapture(WindowService.Foreground);
+        };
+        Populate(active);
+        if (direction != 0)
+            Step(direction);
+        popup.Show();
+        if (overlay != popup)
+            return;
+        popup.Activate();
+        query?.Focus();
+        items?.Reveal(false);
+        if (overlay == popup)
+            refresh.Start();
+    }
+
+    private void SizeToGrid()
+    {
+        if (overlay is null || items is null) return;
+        var dpi = VisualTreeHelper.GetDpi(overlay);
+        double areaWidth = screenArea.Width / dpi.DpiScaleX;
+        double areaHeight = screenArea.Height / dpi.DpiScaleY;
+        const double gap = SwitcherCard.Gap;
+        const double padding = 20;
+        const double filterHeight = 46;
+        var count = Math.Max(1, items.Items.Count);
+        double nominalWidth = simple ? SwitcherCard.SimpleWidth : SwitcherCard.WidthWithPreview;
+        double cardWidth = Math.Max(1, Math.Min(nominalWidth, areaWidth * .92 - padding * 2));
+        double cardHeight = simple ? SwitcherCard.SimpleHeight : SwitcherCard.HeightWithPreview;
+        int fit = Math.Max(1, (int)((areaWidth * .92 - padding * 2 + gap) / (cardWidth + gap)));
+        int packed = Math.Min(count, fit);
+        int rows = (count + packed - 1) / packed;
+        columns = (count + rows - 1) / rows;
+        foreach (SwitcherCard card in items.Items) card.Width = cardWidth;
+        int visibleRows = Math.Clamp((int)((areaHeight * .85 - filterHeight - padding * 2 + gap) / (cardHeight + gap)), 1, rows);
+        // Each item's half-gap margin also supplies the outer six DIPs of panel padding.
+        overlay.Width = Math.Min(areaWidth, Math.Max(272, columns * (cardWidth + gap) + 2 * (padding - gap / 2)));
+        overlay.Height = Math.Min(areaHeight, visibleRows * (cardHeight + gap) + 2 * (padding - gap / 2) + filterHeight);
+        int top = Math.Max(0, (int)((screenArea.Height - overlay.Height * dpi.DpiScaleY) / 2));
+        OverlayHost.Position(overlay, screenArea, true, gap: top);
+    }
+
+    private void RefreshWindows(object? sender, EventArgs args)
+    {
+        if (overlay is null)
+            return;
+        var current = WindowService.Enumerate();
+        if (windows.SequenceEqual(current))
+            return;
+        windows = current;
+        Populate(IntPtr.Zero);
+    }
+
+    private void Populate(IntPtr active)
+    {
+        if (items is null)
+            return;
+        var previous = (items.SelectedItem as SwitcherCard)?.Entry;
+        var search = query?.Text.Trim() ?? string.Empty;
+        var selectedDisplay = displayFilter?.SelectedIndex > 0 ? displayFilter.SelectedItem as string : null;
+        var paths = new Dictionary<uint, string?>();
+        items.Items.Clear();
+        foreach (var window in windows)
+        {
+            if (selectedDisplay is not null && Forms.Screen.FromHandle(window.Handle).DeviceName != selectedDisplay)
+                continue;
+            if (!paths.TryGetValue(window.ProcessId, out var executable))
+                paths[window.ProcessId] = executable = WindowAppInfo.Executable(window.ProcessId);
+            var name = System.IO.Path.GetFileNameWithoutExtension(executable);
+            if (!window.Title.Contains(search, StringComparison.CurrentCultureIgnoreCase)
+                && !(name?.Contains(search, StringComparison.CurrentCultureIgnoreCase) ?? false))
+                continue;
+            var item = new SwitcherCard(window, name, WindowAppInfo.Icon(executable), simple);
+            items.Items.Add(item);
+            if (previous is null ? window.Handle == active : window.Handle == previous.Handle && window.ProcessId == previous.ProcessId)
+                items.SelectedItem = item;
+        }
+
+        if (items.SelectedIndex < 0 && items.Items.Count > 0)
+            items.SelectedIndex = 0;
+        SizeToGrid();
+        items.Reveal(false);
+        if (emptyResults is not null)
+            emptyResults.Visibility = items.Items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void Step(int direction)
+    {
+        if (items is null || items.Items.Count == 0 || direction == 0)
+            return;
+        items.SelectedIndex = (items.SelectedIndex + direction + items.Items.Count) % items.Items.Count;
+        hoverAnchor = Forms.Cursor.Position;
+        items.Reveal(true);
+    }
+
+    private void MoveRow(int direction)
+    {
+        if (items is null || items.Items.Count == 0) return;
+        int index = items.SelectedIndex;
+        int row = index / columns + direction;
+        if (row < 0 || row * columns >= items.Items.Count) return;
+        items.SelectedIndex = Math.Min(items.Items.Count - 1, index + direction * columns);
+        hoverAnchor = Forms.Cursor.Position;
+        items.Reveal(true);
+    }
+
+    private void Choose(bool closeWhenEmpty = false)
+    {
+        var window = (items?.SelectedItem as SwitcherCard)?.Entry;
+        if (window is null)
+        {
+            if (closeWhenEmpty)
+                Close();
+            return;
+        }
+        Close();
+        if (WindowService.ProcessId(window.Handle) == window.ProcessId)
+            WindowService.Activate(window.Handle);
+    }
+
+    private void Close()
+    {
+        var current = overlay;
+        ClearPicker();
+        current?.Close();
+    }
+
+    private void ClearPicker()
+    {
+        refresh.Stop();
+        overlay = null;
+        items = null;
+        query = null;
+        displayFilter = null;
+        emptyResults = null;
+        windows = [];
+    }
+
+}

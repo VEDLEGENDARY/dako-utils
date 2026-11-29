@@ -1,0 +1,143 @@
+using System;
+using System.Runtime.InteropServices;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Interop;
+using System.Windows.Media;
+
+namespace Dako;
+
+internal sealed class WindowPreview : Border
+{
+    private readonly IntPtr source;
+    private IntPtr thumbnail;
+    private Window? destination;
+    private ScrollContentPresenter? viewport;
+    private NativeSize size;
+    private NativeRect lastDestination;
+    private NativeRect lastSource;
+    private long retryAt;
+    private long animateUntil;
+
+    internal WindowPreview(IntPtr source)
+    {
+        this.source = source;
+        Loaded += (_, _) =>
+        {
+            destination = Window.GetWindow(this);
+            for (DependencyObject? node = this; node != null; node = VisualTreeHelper.GetParent(node))
+                if (node is ScrollContentPresenter presenter) { viewport = presenter; break; }
+            LayoutUpdated += Render;
+            Render(null, EventArgs.Empty);
+        };
+        Unloaded += (_, _) =>
+        {
+            LayoutUpdated -= Render;
+            CompositionTarget.Rendering -= MotionFrame;
+            Release();
+            destination = null;
+            viewport = null;
+        };
+    }
+
+    internal void FollowMotion(TimeSpan duration)
+    {
+        CompositionTarget.Rendering -= MotionFrame;
+        if (!IsLoaded) return;
+        animateUntil = Environment.TickCount64 + (long)Math.Ceiling(duration.TotalMilliseconds);
+        CompositionTarget.Rendering += MotionFrame;
+    }
+
+    private void MotionFrame(object? sender, EventArgs args)
+    {
+        Render(sender, args);
+        if (Environment.TickCount64 >= animateUntil) CompositionTarget.Rendering -= MotionFrame;
+    }
+
+    private void Render(object? sender, EventArgs args)
+    {
+        if (destination is null || !destination.IsVisible || viewport is null || !IsVisible ||
+            ActualWidth <= 0 || ActualHeight <= 0 || !destination.IsAncestorOf(this))
+        {
+            Release();
+            return;
+        }
+        var box = TransformToAncestor(destination).TransformBounds(new Rect(RenderSize));
+        var clip = viewport.TransformToAncestor(destination).TransformBounds(new Rect(viewport.RenderSize));
+        if (!box.IntersectsWith(clip))
+        {
+            Release();
+            return;
+        }
+        if (thumbnail == IntPtr.Zero)
+        {
+            long now = Environment.TickCount64;
+            if (now < retryAt) return;
+            if (DwmRegisterThumbnail(new WindowInteropHelper(destination).Handle, source, out thumbnail) < 0 ||
+                DwmQueryThumbnailSourceSize(thumbnail, out size) < 0 || size.Width <= 0 || size.Height <= 0)
+            {
+                Release();
+                retryAt = now + 1000;
+                return;
+            }
+        }
+        var dpi = VisualTreeHelper.GetDpi(destination);
+        double fit = Math.Min(box.Width / size.Width, box.Height / size.Height);
+        if (fit <= 0) { Release(); return; }
+        var image = new Rect(box.X + (box.Width - size.Width * fit) / 2, box.Y + (box.Height - size.Height * fit) / 2,
+            size.Width * fit, size.Height * fit);
+        var visible = Rect.Intersect(image, clip);
+        if (visible.IsEmpty || visible.Width * dpi.DpiScaleX < 1 || visible.Height * dpi.DpiScaleY < 1)
+        {
+            Release();
+            return;
+        }
+        var target = new NativeRect(visible.Left * dpi.DpiScaleX, visible.Top * dpi.DpiScaleY,
+            visible.Right * dpi.DpiScaleX, visible.Bottom * dpi.DpiScaleY);
+        var crop = new NativeRect((visible.Left - image.Left) / fit, (visible.Top - image.Top) / fit,
+            (visible.Right - image.Left) / fit, (visible.Bottom - image.Top) / fit);
+        if (target == lastDestination && crop == lastSource) return;
+        var properties = new ThumbnailProperties { Flags = 1 | 2 | 4 | 8, Destination = target, Source = crop, Opacity = 255, Visible = true };
+        if (DwmUpdateThumbnailProperties(thumbnail, ref properties) < 0)
+        {
+            Release();
+            retryAt = Environment.TickCount64 + 1000;
+            return;
+        }
+        lastDestination = target;
+        lastSource = crop;
+        if (Child != null) Child.Opacity = 0;
+    }
+
+    private void Release()
+    {
+        if (thumbnail == IntPtr.Zero) return;
+        DwmUnregisterThumbnail(thumbnail);
+        thumbnail = IntPtr.Zero;
+        lastDestination = lastSource = default;
+        if (Child != null) Child.Opacity = 1;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private readonly record struct NativeRect(int Left, int Top, int Right, int Bottom)
+    {
+        internal NativeRect(double left, double top, double right, double bottom)
+            : this((int)Math.Round(left), (int)Math.Round(top), (int)Math.Round(right), (int)Math.Round(bottom)) { }
+    }
+    [StructLayout(LayoutKind.Sequential)] private struct NativeSize { internal int Width, Height; }
+    [StructLayout(LayoutKind.Sequential)]
+    private struct ThumbnailProperties
+    {
+        internal uint Flags;
+        internal NativeRect Destination;
+        internal NativeRect Source;
+        internal byte Opacity;
+        [MarshalAs(UnmanagedType.Bool)] internal bool Visible;
+        [MarshalAs(UnmanagedType.Bool)] private bool sourceClientOnly;
+    }
+
+    [DllImport("dwmapi.dll")] private static extern int DwmRegisterThumbnail(IntPtr destination, IntPtr source, out IntPtr thumbnail);
+    [DllImport("dwmapi.dll")] private static extern int DwmQueryThumbnailSourceSize(IntPtr thumbnail, out NativeSize size);
+    [DllImport("dwmapi.dll")] private static extern int DwmUpdateThumbnailProperties(IntPtr thumbnail, ref ThumbnailProperties properties);
+    [DllImport("dwmapi.dll")] private static extern int DwmUnregisterThumbnail(IntPtr thumbnail);
+}
