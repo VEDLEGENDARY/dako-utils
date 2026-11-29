@@ -14,7 +14,28 @@ namespace Dako;
 internal enum QuickSurface { Command, Panel, Radial }
 
 internal enum QuickCategory { All, Tools, Apps, Windows, Files, Clipboard, Snippets, Emoji, Shortcuts, Calculations, Menus }
-internal sealed record QuickAction(string Label, Action Run, string Search = "", QuickCategory Category = QuickCategory.Tools);
+internal sealed record QuickAction(string Label, Action Run, string Search = "", QuickCategory Category = QuickCategory.Tools)
+{
+    public string Title => Label.IndexOf(" · ", StringComparison.Ordinal) is var separator && separator >= 0
+        ? Label[(separator + 3)..] : Label;
+
+    public string Detail => Category is QuickCategory.Apps or QuickCategory.Files or QuickCategory.Shortcuts
+        ? Search : Kind;
+
+    public string Kind => Category switch
+    {
+        QuickCategory.Apps => "App",
+        QuickCategory.Files => Label.StartsWith("Folder · ", StringComparison.Ordinal) ? "Folder" : "File",
+        QuickCategory.Clipboard => "Clipboard",
+        QuickCategory.Shortcuts => "Shortcut",
+        QuickCategory.Windows => "Window",
+        QuickCategory.Menus => "Menu action",
+        QuickCategory.Calculations => "Calculation",
+        QuickCategory.Snippets => "Snippet",
+        QuickCategory.Emoji => "Emoji",
+        _ => "Tool"
+    };
+}
 
 internal sealed class QuickToolsFeature(QuickSurface surface, HotkeyService hotkeys, Func<AppSettings> settings, Action<AppSettings> save,
     Func<ClipboardFeature?> history, Func<IReadOnlyList<QuickAction>> tools, Func<IntPtr>? previousWindow = null) : IFeature
@@ -84,7 +105,6 @@ internal sealed class QuickToolsFeature(QuickSurface surface, HotkeyService hotk
             return;
         }
 
-        var radial = surface == QuickSurface.Radial;
         var command = surface == QuickSurface.Command;
         var cursor = Forms.Cursor.Position;
         var target = WindowService.Foreground;
@@ -92,24 +112,21 @@ internal sealed class QuickToolsFeature(QuickSurface surface, HotkeyService hotk
             target = previousWindow?.Invoke() ?? IntPtr.Zero;
         if (command)
         {
-            var picker = OverlayHost.Create(Title(surface), true, 560, 50, layered: true);
+            var picker = OverlayHost.Create(Title(surface), true, 560, 50);
             var view = new CommandBarView(settings().CommandBarCompact);
             ConfigureCommand(picker, view, target);
             overlay = picker;
             picker.Closed += (_, _) => overlay = null;
-            view.Present(picker, cursor);
+            view.Present(picker, cursor, target);
             return;
         }
-        var window = UtilityUi.Show(null, Title(surface), radial ? 400 : 565, radial ? 400 : 310,
-            owner => radial ? BuildRadial(owner) : BuildQuickPanel(owner), result => overlay = result, chrome: !radial);
-        if (radial)
-        {
-            var work = Forms.Screen.FromPoint(cursor).WorkingArea;
-            var dpi = System.Windows.Media.VisualTreeHelper.GetDpi(window);
-            OverlayHost.Position(window, new System.Drawing.Rectangle(work.X, Math.Clamp(cursor.Y - (int)(200 * dpi.DpiScaleY),
-                work.Top, Math.Max(work.Top, work.Bottom - (int)(400 * dpi.DpiScaleY))), work.Width, work.Height),
-                true, cursor.X, 0);
-        }
+        var window = surface == QuickSurface.Radial
+            ? QuickRadialView.Create(Title(surface), cursor, settings(), AvailableTools(), Execute)
+            : QuickPanelView.Create(Title(surface), cursor, settings, save, history, AvailableTools(), Execute);
+        overlay = window;
+        window.Closed += (_, _) => overlay = null;
+        window.Show();
+        window.Activate();
     }
 
     private IReadOnlyList<QuickAction> AvailableTools() =>
@@ -120,198 +137,6 @@ internal sealed class QuickToolsFeature(QuickSurface surface, HotkeyService hotk
             new("Empty Recycle Bin", QuickToggles.EmptyRecycleBin),
             new("Open File Explorer", () => UtilityUi.ShellOpen("explorer.exe")),
         ]).ToArray();
-
-    private FrameworkElement BuildRadial(Window window)
-    {
-        var canvas = new Canvas { Width = 400, Height = 400, Background = System.Windows.Media.Brushes.Transparent };
-        var ring = new System.Windows.Shapes.Ellipse
-        {
-            Width = 350, Height = 350, Fill = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(17, 18, 21)),
-            Stroke = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(70, 74, 88)), StrokeThickness = 1.5
-        };
-        Canvas.SetLeft(ring, 25);
-        Canvas.SetTop(ring, 25);
-        canvas.Children.Add(ring);
-        var current = settings();
-        var tools = AvailableTools();
-        var profile = current.RadialProfiles.FirstOrDefault(item => item.Id == current.ActiveRadialProfile);
-        var customItems = profile is null ? Array.Empty<QuickAction>() : RadialProfiles.Resolve(profile, tools, current.CommandShortcuts);
-        var toolItems = customItems.Length > 0 ? customItems.ToList() : OrderFavorites(tools, current.QuickPanelFavorites).ToList();
-        var shortcuts = current.CommandShortcuts
-            .Select(item => new QuickAction(item.Name, item.Open, item.Target, QuickCategory.Shortcuts)).ToArray();
-        var slots = new List<Button>();
-        var page = 0;
-        var inShortcuts = false;
-        const int pageSize = 8;
-        if (customItems.Length == 0 && shortcuts.Length > 0)
-            toolItems.Insert(Math.Min(6, toolItems.Count), new QuickAction("Shortcuts", () =>
-            {
-                inShortcuts = true;
-                page = 0;
-                RenderWheel(focus: true);
-            }, Category: QuickCategory.Shortcuts));
-
-        void RenderWheel(bool focus)
-        {
-            while (canvas.Children.Count > 1)
-                canvas.Children.RemoveAt(canvas.Children.Count - 1);
-            slots.Clear();
-
-            IReadOnlyList<QuickAction> available = inShortcuts ? shortcuts : toolItems;
-            var items = available.Skip(page * pageSize).Take(pageSize).ToArray();
-            for (var index = 0; index < items.Length; index++)
-            {
-                var action = items[index];
-                var angle = -Math.PI / 2 + 2 * Math.PI * index / items.Length;
-                var button = UtilityUi.Button(action.Label, () =>
-                {
-                    if (!inShortcuts && action.Category == QuickCategory.Shortcuts)
-                        action.Run();
-                    else
-                        Execute(window, action);
-                });
-                button.Content = new TextBlock
-                {
-                    Text = action.Label, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center
-                };
-                button.Width = 104;
-                button.Height = 48;
-                System.Windows.Automation.AutomationProperties.SetName(button, action.Label);
-                Canvas.SetLeft(button, 200 + Math.Cos(angle) * 130 - 52);
-                Canvas.SetTop(button, 200 + Math.Sin(angle) * 130 - 24);
-                canvas.Children.Add(button);
-                slots.Add(button);
-            }
-
-            var controls = new StackPanel { Width = 112 };
-            Canvas.SetLeft(controls, 144);
-            Canvas.SetTop(controls, available.Count > pageSize ? 163 : 182);
-            controls.Children.Add(UtilityUi.Button(inShortcuts ? "Back to Tools" : "Close", () =>
-            {
-                if (!inShortcuts)
-                {
-                    window.Close();
-                    return;
-                }
-                inShortcuts = false;
-                page = 0;
-                RenderWheel(focus: true);
-            }));
-            if (available.Count > pageSize)
-            {
-                var pages = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
-                var previous = UtilityUi.Button("‹", () => ChangePage(-1));
-                var next = UtilityUi.Button("›", () => ChangePage(1));
-                System.Windows.Automation.AutomationProperties.SetName(previous, "Previous radial page");
-                System.Windows.Automation.AutomationProperties.SetName(next, "Next radial page");
-                previous.IsEnabled = page > 0;
-                next.IsEnabled = (page + 1) * pageSize < available.Count;
-                pages.Children.Add(previous);
-                pages.Children.Add(next);
-                controls.Children.Add(pages);
-            }
-            canvas.Children.Add(controls);
-            if (focus)
-                slots.FirstOrDefault()?.Focus();
-        }
-
-        void ChangePage(int direction)
-        {
-            var count = inShortcuts ? shortcuts.Length : toolItems.Count;
-            var nextPage = Math.Clamp(page + direction, 0, Math.Max(0, (count - 1) / pageSize));
-            if (nextPage == page)
-                return;
-            page = nextPage;
-            RenderWheel(focus: true);
-        }
-
-        window.PreviewKeyDown += (_, args) =>
-        {
-            if (args.Key is Key.PageUp or Key.PageDown)
-                ChangePage(args.Key == Key.PageUp ? -1 : 1);
-            else if (slots.Count > 0 && args.Key is Key.Right or Key.Left or Key.Up or Key.Down)
-            {
-                var selected = slots.FindIndex(button => button.IsKeyboardFocused);
-                var direction = args.Key is Key.Right or Key.Down ? 1 : -1;
-                slots[selected < 0 ? (direction > 0 ? 0 : slots.Count - 1)
-                    : (selected + direction + slots.Count) % slots.Count].Focus();
-            }
-            else
-                return;
-            args.Handled = true;
-        };
-        RenderWheel(focus: false);
-        return canvas;
-    }
-
-    private FrameworkElement BuildQuickPanel(Window window)
-    {
-        var root = new DockPanel { Margin = new Thickness(14) };
-        var header = new StackPanel();
-        var search = new TextBox { Style = OverlayHost.ShellStyle("ShellSearch"), Margin = new Thickness(0, 4, 0, 9),
-            ToolTip = "Search tools" };
-        System.Windows.Automation.AutomationProperties.SetName(search, "Search tools");
-        header.Children.Add(search);
-        DockPanel.SetDock(header, Dock.Top);
-        root.Children.Add(header);
-        var resultCount = UtilityUi.Text("");
-        resultCount.Foreground = System.Windows.Media.Brushes.Silver;
-        header.Children.Add(resultCount);
-        var list = new ListBox { DisplayMemberPath = nameof(QuickAction.Label), Style = OverlayHost.ShellStyle("ShellList") };
-        root.Children.Add(list);
-        var tools = AvailableTools();
-        var favorite = UtilityUi.Button("Pin as Favorite", () =>
-        {
-            if (list.SelectedItem is not QuickAction item) return;
-            var current = settings();
-            var next = current.QuickPanelFavorites.ToList();
-            if (!next.Remove(item.Label)) next.Add(item.Label);
-            save(current with { QuickPanelFavorites = next });
-            Update();
-        });
-        header.Children.Add(favorite);
-        list.SelectionChanged += (_, _) =>
-        {
-            favorite.IsEnabled = list.SelectedItem is QuickAction;
-            favorite.Content = list.SelectedItem is QuickAction item && settings().QuickPanelFavorites.Contains(item.Label)
-                ? "Remove from Favorites" : "Pin as Favorite";
-        };
-
-        void Update()
-        {
-            var previous = list.SelectedItem as QuickAction;
-            var query = search.Text.Trim();
-            var matches = OrderFavorites(tools, settings().QuickPanelFavorites)
-                .Where(item => Matches(item, QuickCategory.All, query)).Take(60).ToList();
-            list.ItemsSource = matches;
-            resultCount.Text = ResultCount(matches.Count);
-            list.SelectedItem = previous is not null && matches.Contains(previous) ? previous : matches.FirstOrDefault();
-        }
-
-        search.TextChanged += (_, _) => Update();
-        list.MouseDoubleClick += (_, e) =>
-        {
-            if (e.OriginalSource is DependencyObject element &&
-                ItemsControl.ContainerFromElement(list, element) is ListBoxItem { Content: QuickAction action })
-                Execute(window, action);
-        };
-        window.PreviewKeyDown += (_, e) =>
-        {
-            if (favorite.IsKeyboardFocused) return;
-            if (e.Key == Key.L && Keyboard.Modifiers == ModifierKeys.Control) { search.Focus(); search.SelectAll(); }
-            else if (e.Key == Key.Enter && list.SelectedItem is QuickAction action) Execute(window, action);
-            else if (e.Key is Key.Up or Key.Down && list.Items.Count > 0)
-            {
-                list.SelectedIndex = Math.Clamp(list.SelectedIndex + (e.Key == Key.Up ? -1 : 1), 0, list.Items.Count - 1);
-                list.ScrollIntoView(list.SelectedItem);
-            }
-            else return;
-            e.Handled = true;
-        };
-        window.Loaded += (_, _) => search.Focus();
-        Update();
-        return root;
-    }
 
     private void ConfigureCommand(Window window, CommandBarView view, IntPtr target)
     {
@@ -378,7 +203,7 @@ internal sealed class QuickToolsFeature(QuickSurface surface, HotkeyService hotk
                 }
                 catch (Exception error) { SettingsStore.Log(error); }
             };
-        var indexTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(240) };
+        var indexTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(60) };
         var indexing = false;
         var revision = 0;
         void QueueIndex()

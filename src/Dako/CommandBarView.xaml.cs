@@ -1,4 +1,8 @@
 using System;
+using System.ComponentModel;
+using System.Diagnostics;
+using System.IO;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -34,12 +38,33 @@ internal partial class CommandBarView : UserControl
         }
         Search.TextChanged += (_, _) => FilterChanged?.Invoke();
         Clear.Click += (_, _) => { Search.Clear(); Search.Focus(); };
+        var hints = CommandBarChrome.Hints();
+        DockPanel.SetDock(hints, Dock.Right);
+        FooterLine.Children.Insert(0, hints);
+        Results.SelectionChanged += (_, _) => UpdateAppActions();
+        OpenApp.Click += (_, _) =>
+        {
+            if (Results.SelectedItem is QuickAction item) Chosen?.Invoke(item);
+        };
+        RevealApp.Click += (_, _) =>
+        {
+            if (SelectedShortcut() is { } item)
+                Chosen?.Invoke(item with { Run = () =>
+                {
+                    if (!IslandDownloads.TryReveal(item.Search))
+                        throw new IOException("The shortcut could not be revealed.");
+                } });
+        };
+        ElevateApp.Click += (_, _) => RunElevated();
         Results.PreviewMouseMove += (_, mouse) =>
         {
             if (mouse.LeftButton != MouseButtonState.Released || HitRow(mouse.OriginalSource) is not { } item)
                 return;
             var position = Forms.Cursor.Position;
-            if (position == lastHoverPosition)
+            var dpi = VisualTreeHelper.GetDpi(Results);
+            var x = (position.X - lastHoverPosition.X) / dpi.DpiScaleX;
+            var y = (position.Y - lastHoverPosition.Y) / dpi.DpiScaleY;
+            if (x * x + y * y <= 4)
                 return;
             lastHoverPosition = position;
             Results.SelectedItem = item;
@@ -73,6 +98,31 @@ internal partial class CommandBarView : UserControl
         Results.Visibility = count > 0 && !Collapsed ? Visibility.Visible : Visibility.Collapsed;
         Footer.Visibility = Collapsed ? Visibility.Collapsed : Visibility.Visible;
         Count.Text = QuickToolsFeature.ResultCount(count);
+        UpdateAppActions();
+    }
+
+    private QuickAction? SelectedShortcut() => Results.SelectedItem is QuickAction { Category: QuickCategory.Apps } item &&
+        Path.IsPathRooted(item.Search) && File.Exists(item.Search) ? item : null;
+
+    private void UpdateAppActions()
+    {
+        AppActions.Visibility = !Collapsed && Results.SelectedItem is QuickAction { Category: QuickCategory.Apps }
+            ? Visibility.Visible : Visibility.Collapsed;
+        bool hasShortcut = SelectedShortcut() is not null;
+        RevealApp.Visibility = ElevateApp.Visibility = hasShortcut ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void RunElevated()
+    {
+        if (SelectedShortcut() is not { } item) return;
+        Chosen?.Invoke(item with { Run = () =>
+        {
+            try
+            {
+                using var process = Process.Start(new ProcessStartInfo(item.Search) { Verb = "runas", UseShellExecute = true });
+            }
+            catch (Win32Exception error) when (error.NativeErrorCode == 1223) { }
+        } });
     }
 
     private void SelectCategory(RadioButton chip)
@@ -87,7 +137,7 @@ internal partial class CommandBarView : UserControl
             0, ChipScroll.ScrollableWidth);
         BeginAnimation(ChipOffsetProperty, null);
         SetValue(ChipOffsetProperty, to);
-        if (Math.Abs(to - from) > 0.5 && SystemParameters.ClientAreaAnimation)
+        if (Math.Abs(to - from) > 0.5 && Theme.Environment.MotionOn)
         {
             var motion = new DoubleAnimationUsingKeyFrames { Duration = TimeSpan.FromMilliseconds(120), FillBehavior = FillBehavior.Stop };
             motion.KeyFrames.Add(new LinearDoubleKeyFrame(from, KeyTime.FromTimeSpan(TimeSpan.Zero)));
@@ -114,6 +164,16 @@ internal partial class CommandBarView : UserControl
             Search.Focus();
             Search.SelectAll();
         }
+        else if (e.Key == Key.C && modifiers == ModifierKeys.Control &&
+                 (!Search.IsKeyboardFocusWithin || Search.SelectionLength == 0) &&
+                 Results.SelectedItem is QuickAction { Category: QuickCategory.Calculations } calculation)
+        {
+            try { Clipboard.SetText(calculation.Label); }
+            catch (ExternalException error) { SettingsStore.Log(error); }
+        }
+        else if (e.Key == Key.Enter && modifiers == (ModifierKeys.Control | ModifierKeys.Shift) &&
+                 SelectedShortcut() is not null)
+            RunElevated();
         else if (e.Key is Key.Left or Key.Right && modifiers == ModifierKeys.None &&
             Categories.IsVisible && string.IsNullOrWhiteSpace(Search.Text))
         {
@@ -137,43 +197,17 @@ internal partial class CommandBarView : UserControl
         {
             if (!Collapsed && Results.SelectedItem is QuickAction action) Chosen?.Invoke(action);
         }
-        else if (e.Key == Key.Enter && Results.IsKeyboardFocusWithin && Results.SelectedItem is QuickAction selected)
+        else if (e.Key == Key.Enter && modifiers == ModifierKeys.None && Results.IsKeyboardFocusWithin &&
+                 Results.SelectedItem is QuickAction selected)
             Chosen?.Invoke(selected);
         else return;
         e.Handled = true;
     }
 
-    internal void Present(Window window, System.Drawing.Point cursor)
+    internal void Present(Window window, System.Drawing.Point cursor, IntPtr target)
     {
         lastHoverPosition = cursor;
-        var screen = Forms.Screen.FromPoint(cursor);
-        window.Content = this;
-        window.Width = 560;
-        window.SizeToContent = SizeToContent.Height;
-        window.WindowStartupLocation = WindowStartupLocation.Manual;
-        bool placing = false;
-        void Place()
-        {
-            if (placing) return;
-            placing = true;
-            try
-            {
-                var work = screen.WorkingArea;
-                var dpi = VisualTreeHelper.GetDpi(window);
-                window.MaxHeight = Math.Max(50, work.Height / dpi.DpiScaleY - 32);
-                window.Width = Math.Min(560, Math.Max(1, work.Width / dpi.DpiScaleX - 32));
-                int inset = (int)Math.Round(16 * dpi.DpiScaleY);
-                int height = (int)Math.Ceiling(window.ActualHeight * dpi.DpiScaleY);
-                int gap = Math.Max(inset, Math.Min((int)Math.Round(work.Height * 0.28), work.Height - height - inset));
-                OverlayHost.Position(window, work, true, gap: gap);
-            }
-            finally { placing = false; }
-        }
-        window.SourceInitialized += (_, _) => Place();
-        window.SizeChanged += (_, _) => Place();
-        window.Loaded += (_, _) => Place();
-        window.Deactivated += (_, _) => { if (window.IsVisible) window.Close(); };
-        window.Show();
-        window.Activate();
+        var screen = WindowService.IsApplicationWindow(target) ? Forms.Screen.FromHandle(target) : Forms.Screen.FromPoint(cursor);
+        CommandBarChrome.Present(window, this, screen);
     }
 }
