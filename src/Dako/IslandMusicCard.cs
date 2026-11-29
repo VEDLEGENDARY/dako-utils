@@ -1,0 +1,125 @@
+using System;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Media;
+using static Dako.ShellStrings;
+
+namespace Dako;
+
+internal sealed class IslandMusicCard : Border
+{
+    private readonly Image artwork = new() { Stretch = Stretch.UniformToFill };
+    private readonly TextBlock title;
+    private readonly TextBlock artist;
+    private readonly Button titles;
+    private readonly StackPanel transport;
+    private readonly Button previous;
+    private readonly Button toggle;
+    private readonly Button next;
+    private bool? shownPlaying;
+
+    internal IslandMusicCard(Action openMusic, Action<string> command)
+    {
+        Height = 80;
+        CornerRadius = new CornerRadius(18);
+        Background = new SolidColorBrush(Color.FromArgb(17, 255, 255, 255));
+        var row = new Grid { Margin = new Thickness(12, 0, 12, 0) };
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(56) });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        var coverLayers = new Grid { Width = 56, Height = 56, Background = Brushes.Black,
+            Clip = new RectangleGeometry(new Rect(0, 0, 56, 56), 10.64, 10.64) };
+        var note = new System.Windows.Shapes.Path { Data = Geometry.Parse("M 10,5 L 10,17 C 6,15 3,18 4,21 C 6,24 12,22 12,19 L 12,9 20,7 20,15 C 16,13 13,16 14,19 C 16,22 22,20 22,17 L 22,2 Z"),
+            Fill = new SolidColorBrush(Color.FromArgb(115, 255, 255, 255)), Width = 17, Height = 17,
+            Stretch = Stretch.Uniform, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+        coverLayers.Children.Add(note);
+        coverLayers.Children.Add(artwork);
+        coverLayers.Children.Add(new Border { BorderThickness = new Thickness(.5), CornerRadius = new CornerRadius(10.64),
+            BorderBrush = new SolidColorBrush(Color.FromArgb(31, 255, 255, 255)), IsHitTestVisible = false });
+        var cover = new Button { Content = coverLayers, Width = 56, Height = 56,
+            Style = OverlayHost.ShellStyle("IslandMusicCoverButton"), VerticalAlignment = VerticalAlignment.Center };
+        cover.Click += (_, _) => openMusic();
+        SetLabel(cover, Text("IslandNowPlaying"));
+        row.Children.Add(cover);
+        title = new TextBlock { FontSize = 13, FontWeight = FontWeights.SemiBold, Foreground = Brushes.White,
+            TextTrimming = TextTrimming.CharacterEllipsis };
+        artist = new TextBlock { FontSize = 11, Foreground = new SolidColorBrush(Color.FromArgb(153, 255, 255, 255)),
+            Margin = new Thickness(0, 2, 0, 0), TextTrimming = TextTrimming.CharacterEllipsis };
+        var labels = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        labels.Children.Add(title);
+        labels.Children.Add(artist);
+        titles = new Button { Content = labels, Margin = new Thickness(12, 0, 0, 0),
+            VerticalAlignment = VerticalAlignment.Center, HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            Style = OverlayHost.ShellStyle("IslandMusicTitleButton") };
+        titles.Click += (_, _) => openMusic();
+        SetColumn(titles, 1);
+        row.Children.Add(titles);
+        transport = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(12, 0, 0, 0), Height = 36 };
+        Button Transport(string action, string label)
+        {
+            var button = new Button { Width = 36, Height = 36, Content = TransportIcon(action, compact: true),
+                Style = OverlayHost.ShellStyle("IslandCompactTransportButton") };
+            SetLabel(button, Text(label));
+            button.Click += (_, _) => command(action);
+            return button;
+        }
+        previous = Transport("previous", "IslandPreviousTrack");
+        toggle = Transport("toggle", "IslandPlay");
+        next = Transport("next", "IslandNextTrack");
+        transport.Children.Add(previous);
+        transport.Children.Add(toggle);
+        transport.Children.Add(next);
+        SetColumn(transport, 2);
+        row.Children.Add(transport);
+        Child = row;
+        Render(null);
+    }
+
+    internal void Render(MediaSnapshot? snapshot, bool pending = false, bool failed = false)
+    {
+        title.Text = snapshot?.Title ?? Text("IslandNoMedia");
+        artist.Text = failed ? Text("IslandPlaybackFailed") : snapshot?.Artist ?? Text("IslandMusicHint");
+        artist.Foreground = failed ? Brushes.Orange : new SolidColorBrush(Color.FromArgb(153, 255, 255, 255));
+        SetLabel(titles, title.Text + (artist.Text.Length > 0 ? " · " + artist.Text : string.Empty));
+        artwork.Source = snapshot?.Artwork;
+        transport.Visibility = snapshot is null ? Visibility.Collapsed : Visibility.Visible;
+        previous.Visibility = snapshot?.CanPrevious == true ? Visibility.Visible : Visibility.Collapsed;
+        next.Visibility = snapshot?.CanNext == true ? Visibility.Visible : Visibility.Collapsed;
+        previous.Margin = new Thickness(0, 0, 12, 0);
+        next.Margin = new Thickness(12, 0, 0, 0);
+        previous.IsEnabled = next.IsEnabled = !pending;
+        toggle.IsEnabled = !pending && (snapshot?.CanToggle == true ||
+            (snapshot?.Playing == true ? snapshot.CanPause : snapshot?.CanPlay == true));
+        var playing = snapshot?.Playing == true;
+        if (shownPlaying != playing)
+        {
+            toggle.Content = TransportIcon(playing ? "pause" : "play", compact: true);
+            shownPlaying = playing;
+        }
+        SetLabel(toggle, Text(playing ? "IslandPause" : "IslandPlay"));
+    }
+
+    private static void SetLabel(Button button, string text)
+    {
+        AutomationProperties.SetName(button, text);
+        button.ToolTip = text;
+    }
+
+    internal static FrameworkElement TransportIcon(string action, bool compact = false)
+    {
+        string path = action switch
+        {
+            "pause" => "M 5,3 L 10,3 10,21 5,21 Z M 14,3 L 19,3 19,21 14,21 Z",
+            "previous" => "M 12,4 L 1,12 12,20 Z M 23,4 L 12,12 23,20 Z",
+            "next" => "M 1,4 L 12,12 1,20 Z M 12,4 L 23,12 12,20 Z",
+            _ => "M 5,3 L 21,12 5,21 Z"
+        };
+        var size = action is "play" or "pause" or "toggle" ? (compact ? 22 : 28) : (compact ? 16 : 19);
+        return new System.Windows.Shapes.Path { Data = Geometry.Parse(path), Fill = Brushes.White,
+            Stretch = Stretch.Uniform, Width = size, Height = size, IsHitTestVisible = false };
+    }
+
+    private static void SetColumn(UIElement element, int column) => Grid.SetColumn(element, column);
+}

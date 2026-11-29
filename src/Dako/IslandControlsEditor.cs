@@ -1,0 +1,210 @@
+using System;
+using System.Linq;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using System.Windows.Media;
+using static Dako.ShellStrings;
+
+namespace Dako;
+
+internal sealed class IslandControlsEditor : Expander
+{
+    private const string DragFormat = "Dako.IslandControl";
+    private readonly Func<AppSettings> read;
+    private readonly Action<AppSettings> save;
+    private readonly Func<string, bool> available;
+    private readonly Action<string>? setup;
+    private readonly StackPanel body = new();
+
+    internal IslandControlsEditor(Func<AppSettings> read, Action<AppSettings> save, Func<string, bool> available, Action<string>? setup = null)
+    {
+        this.read = read;
+        this.save = save;
+        this.available = available;
+        this.setup = setup;
+        Header = Text("Controls");
+        Foreground = Brushes.White;
+        Margin = new Thickness(0, 8, 0, 8);
+        Content = body;
+        Expanded += (_, _) => Render();
+        Render();
+    }
+
+    private void Render(string? focus = null)
+    {
+        body.Children.Clear();
+        var primary = new[] { "music", "volume", "brightness" };
+        var shortcuts = IslandControls.Ordered(read()).Where(id => IslandControls.Supported.Contains(id) && !IslandControls.IsPrimary(id)).ToArray();
+        var primaryGrid = new CardGrid(primary.Length);
+        foreach (var id in primary) primaryGrid.Children.Add(Card(id, primary.Any(item => !available(item)), reorder: false, focus));
+        body.Children.Add(primaryGrid);
+        body.Children.Add(new TextBlock { Text = Text("IslandControlShortcuts"), FontSize = 13, FontWeight = FontWeights.Medium,
+            Foreground = Brushes.White, Margin = new Thickness(0, 12, 0, 8) });
+        var shortcutGrid = new CardGrid();
+        foreach (var id in shortcuts) shortcutGrid.Children.Add(Card(id, shortcuts.Any(item => !available(item)), reorder: true, focus));
+        body.Children.Add(shortcutGrid);
+    }
+
+    private FrameworkElement Card(string id, bool reservesReason, bool reorder, string? focus)
+    {
+        var title = IslandControls.Title(id);
+        bool enabled = available(id);
+        var root = new Grid { Tag = id, AllowDrop = reorder, ToolTip = enabled ? title : Text("IslandControlUnavailable") };
+        var labels = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        var icon = IslandControlTile.Icon(id switch { "keepAwake" => "awake", "commandBar" => "command", "scratchpad" => "note", _ => id }, Brushes.White);
+        icon.Width = icon.Height = 20;
+        labels.Children.Add(icon);
+        labels.Children.Add(new TextBlock { Text = title, FontSize = 11, FontWeight = FontWeights.Medium,
+            TextWrapping = TextWrapping.Wrap, TextTrimming = TextTrimming.CharacterEllipsis, TextAlignment = TextAlignment.Center,
+            Height = 28, LineHeight = 13, LineStackingStrategy = LineStackingStrategy.BlockLineHeight, Margin = new Thickness(0, 8, 0, 0) });
+        if (reservesReason)
+            labels.Children.Add(new TextBlock { Text = enabled ? " " : Text("IslandControlUnavailable"), FontSize = 10,
+                Foreground = !enabled && setup is not null ? new SolidColorBrush(Color.FromRgb(10, 132, 255))
+                    : new SolidColorBrush(Color.FromArgb(153, 255, 255, 255)), TextWrapping = TextWrapping.Wrap,
+                TextTrimming = TextTrimming.CharacterEllipsis, TextAlignment = TextAlignment.Center,
+                Height = 39, LineHeight = 13, LineStackingStrategy = LineStackingStrategy.BlockLineHeight,
+                Margin = new Thickness(0, 8, 0, 0) });
+        var frame = new Grid { MinHeight = 76 };
+        frame.Children.Add(labels);
+        var select = new Button { Content = frame, IsEnabled = enabled || setup is not null, Padding = new Thickness(10),
+            Style = OverlayHost.ShellStyle("IslandControlEditorBody"), Foreground = Brushes.White, Tag = id };
+        AutomationProperties.SetName(select, title);
+        AutomationProperties.SetHelpText(select, enabled ? title : Text("IslandControlUnavailable"));
+        root.Children.Add(select);
+        ButtonBase included = enabled ? new ToggleButton { Style = OverlayHost.ShellStyle("IslandControlEditorToggle") }
+            : new Button { Style = OverlayHost.ShellStyle("IslandControlEditorSetup") };
+        included.Width = included.Height = 28;
+        included.HorizontalAlignment = HorizontalAlignment.Right;
+        included.VerticalAlignment = VerticalAlignment.Top;
+        included.IsEnabled = enabled || setup is not null;
+        AutomationProperties.SetName(included, enabled ? title : title + " · " + Text("IslandControlUnavailable"));
+        AutomationProperties.SetHelpText(included, enabled ? title : Text("IslandControlUnavailable"));
+        root.Children.Add(included);
+        bool refreshing = false;
+        void Refresh()
+        {
+            bool shown = IslandControls.Shown(read(), id);
+            refreshing = true;
+            try { if (included is ToggleButton toggle) toggle.IsChecked = shown; }
+            finally { refreshing = false; }
+            var ink = shown && enabled ? new SolidColorBrush(Color.FromRgb(10, 132, 255))
+                : new SolidColorBrush(Color.FromArgb(153, 255, 255, 255));
+            icon.Source = IslandControlTile.Icon(id switch { "keepAwake" => "awake", "commandBar" => "command", "scratchpad" => "note", _ => id }, ink).Source;
+            included.Content = InclusionMark(shown, enabled, ink, setup is not null);
+        }
+        bool dragging = false;
+        select.Click += (_, _) =>
+        {
+            if (dragging) return;
+            if (!enabled) { setup?.Invoke(id); return; }
+            save(IslandControls.Show(read(), id, !IslandControls.Shown(read(), id)));
+            Refresh();
+        };
+        void InclusionChanged(object sender, RoutedEventArgs args)
+        {
+            if (refreshing) return;
+            save(IslandControls.Show(read(), id, ((ToggleButton)included).IsChecked == true));
+            Refresh();
+        }
+        if (included is ToggleButton toggle)
+        {
+            toggle.Checked += InclusionChanged;
+            toggle.Unchecked += InclusionChanged;
+        }
+        else included.Click += (_, _) => setup?.Invoke(id);
+        Refresh();
+        if (reorder)
+        {
+            var menu = new ContextMenu();
+            foreach (var direction in new[] { -1, 1 })
+            {
+                var item = new MenuItem { Header = Text(direction < 0 ? "IslandControlMoveUp" : "IslandControlMoveDown") };
+                item.Click += (_, _) => { save(IslandControls.Move(read(), id, direction)); Render(id); };
+                menu.Items.Add(item);
+            }
+            root.ContextMenu = menu;
+            Point? start = null;
+            root.PreviewMouseLeftButtonDown += (_, args) =>
+            {
+                start = included.IsMouseOver ? null : args.GetPosition(root);
+            };
+            root.PreviewMouseLeftButtonUp += (_, _) => start = null;
+            root.PreviewMouseMove += (_, args) =>
+            {
+                if (start is not { } origin || args.LeftButton != MouseButtonState.Pressed) return;
+                var position = args.GetPosition(root);
+                if (Math.Abs(position.X - origin.X) < SystemParameters.MinimumHorizontalDragDistance &&
+                    Math.Abs(position.Y - origin.Y) < SystemParameters.MinimumVerticalDragDistance) return;
+                start = null;
+                dragging = true;
+                try { DragDrop.DoDragDrop(root, new DataObject(DragFormat, id), DragDropEffects.Move); }
+                finally
+                {
+                    select.ReleaseMouseCapture();
+                    Dispatcher.InvokeAsync(() => dragging = false, System.Windows.Threading.DispatcherPriority.ContextIdle);
+                }
+            };
+            root.DragOver += (_, args) =>
+            {
+                args.Effects = args.Data.GetDataPresent(DragFormat) && args.Data.GetData(DragFormat) is string source &&
+                    IslandControls.Supported.Contains(source) && !IslandControls.IsPrimary(source)
+                    ? DragDropEffects.Move : DragDropEffects.None;
+                args.Handled = true;
+            };
+            root.Drop += (_, args) =>
+            {
+                if (args.Data.GetData(DragFormat) is string source)
+                {
+                    save(IslandControls.Place(read(), source, id));
+                    Render(id);
+                }
+                args.Handled = true;
+            };
+        }
+        if (id == focus) select.Dispatcher.InvokeAsync(() => { if (select.IsLoaded && select.IsVisible) select.Focus(); },
+            System.Windows.Threading.DispatcherPriority.Input);
+        return root;
+    }
+
+    private static Image InclusionMark(bool included, bool available, Brush ink, bool setup)
+    {
+        var pen = new Pen(ink, 1.2) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round, LineJoin = PenLineJoin.Round };
+        var drawing = new DrawingGroup();
+        drawing.Children.Add(new GeometryDrawing(included && available ? ink : null, pen, new EllipseGeometry(new Point(7.5, 7.5), 6, 6)));
+        var mark = included && available ? new Pen(Brushes.White, 1.25) : pen;
+        drawing.Children.Add(new GeometryDrawing(null, mark, Geometry.Parse(included && available ? "M 4,7.5 L 6.5,10 11,5"
+            : available ? "M 4,7.5 L 11,7.5 M 7.5,4 L 7.5,11" : setup ? "M 5,10 L 10,5 M 5,5 L 10,5 10,10" : "M 4,7.5 L 11,7.5")));
+        drawing.Freeze();
+        return new Image { Source = new DrawingImage(drawing), Width = 15, Height = 15, IsHitTestVisible = false };
+    }
+
+    private sealed class CardGrid(int primaryColumns = 0) : Panel
+    {
+        private double rowHeight;
+        protected override Size MeasureOverride(Size available)
+        {
+            double width = double.IsFinite(available.Width) ? available.Width : 488;
+            int columns = primaryColumns > 0 ? primaryColumns : Math.Max(1, (int)Math.Floor((width + 8) / 124));
+            double cell = Math.Max(1, (width - (columns - 1) * 8) / columns);
+            rowHeight = 0;
+            foreach (UIElement child in Children)
+            {
+                child.Measure(new Size(cell, double.PositiveInfinity));
+                rowHeight = Math.Max(rowHeight, child.DesiredSize.Height);
+            }
+            int rows = (int)Math.Ceiling(Children.Count / (double)columns);
+            return new Size(width, rows == 0 ? 0 : rows * rowHeight + (rows - 1) * 8);
+        }
+        protected override Size ArrangeOverride(Size final)
+        {
+            int columns = primaryColumns > 0 ? primaryColumns : Math.Max(1, (int)Math.Floor((final.Width + 8) / 124));
+            double cell = Math.Max(1, (final.Width - (columns - 1) * 8) / columns);
+            for (int index = 0; index < Children.Count; index++)
+                Children[index].Arrange(new Rect(index % columns * (cell + 8), index / columns * (rowHeight + 8), cell, rowHeight));
+            return final;
+        }
+    }
+}
