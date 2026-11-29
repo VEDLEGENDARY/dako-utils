@@ -16,7 +16,8 @@ internal sealed record ScreenSelectionResult(BitmapSource Image, Drawing.Rectang
 
 internal static class ScreenSelection
 {
-    internal static async Task<ScreenSelectionResult?> Select(Forms.Screen display, bool pointOnly, CancellationToken cancellation)
+    internal static async Task<ScreenSelectionResult?> Select(Forms.Screen display, bool pointOnly, CancellationToken cancellation,
+        bool confirm = false)
     {
         var bounds = display.Bounds;
         var screenshot = ScreenCapture.Grab(bounds);
@@ -39,59 +40,64 @@ internal static class ScreenSelection
         };
         root.Children.Add(label);
         var loupe = pointOnly ? MakeMagnifier(guide, screenshot) : null;
-        Point? start = null;
         WindowStateHelper.PlacePhysical(window, bounds);
         window.Content = root;
-        void Done(Point point)
+        void Done(Rect area)
         {
-            var origin = start ?? point;
             var width = Math.Max(1, root.ActualWidth);
             var height = Math.Max(1, root.ActualHeight);
-            var hitX = Math.Clamp((int)(Math.Min(origin.X, point.X) * bounds.Width / width), 0, bounds.Width - 1);
-            var hitY = Math.Clamp((int)(Math.Min(origin.Y, point.Y) * bounds.Height / height), 0, bounds.Height - 1);
-            var right = Math.Clamp((int)Math.Ceiling(Math.Max(origin.X, point.X) * bounds.Width / width), hitX + 1, bounds.Width);
-            var bottom = Math.Clamp((int)Math.Ceiling(Math.Max(origin.Y, point.Y) * bounds.Height / height), hitY + 1, bounds.Height);
-            var area = new Int32Rect(hitX, hitY, pointOnly ? 1 : right - hitX, pointOnly ? 1 : bottom - hitY);
-            if (pointOnly || area.Width >= 6 && area.Height >= 6)
+            var hitX = Math.Clamp((int)(area.Left * bounds.Width / width), 0, bounds.Width - 1);
+            var hitY = Math.Clamp((int)(area.Top * bounds.Height / height), 0, bounds.Height - 1);
+            var right = Math.Clamp((int)Math.Ceiling(area.Right * bounds.Width / width), hitX + 1, bounds.Width);
+            var bottom = Math.Clamp((int)Math.Ceiling(area.Bottom * bounds.Height / height), hitY + 1, bounds.Height);
+            var pixels = new Int32Rect(hitX, hitY, pointOnly ? 1 : right - hitX, pointOnly ? 1 : bottom - hitY);
+            if (pointOnly || pixels.Width >= 6 && pixels.Height >= 6)
             {
-                var result = new CroppedBitmap(screenshot, area);
+                var result = new CroppedBitmap(screenshot, pixels);
                 result.Freeze();
-                completed.TrySetResult(new(result, new(bounds.X + area.X, bounds.Y + area.Y, area.Width, area.Height)));
+                completed.TrySetResult(new(result, new(bounds.X + pixels.X, bounds.Y + pixels.Y, pixels.Width, pixels.Height)));
                 window.Close();
             }
         }
-        root.MouseLeftButtonDown += (_, args) =>
+        if (confirm && !pointOnly)
         {
-            var point = args.GetPosition(root);
-            if (pointOnly)
-                Done(point);
-            else
-            {
-                start = point;
-                root.CaptureMouse();
-            }
-        };
-        root.MouseMove += (_, args) =>
+            label.Text = "Drag to select · Enter captures · Esc cancels";
+            new CaptureRegion(root, guide, box, bounds, Done);
+        }
+        else
         {
-            var point = args.GetPosition(root);
-            loupe?.Invoke(point, root.ActualWidth, root.ActualHeight);
-            if (start is { } origin)
+            Point? start = null;
+            root.MouseLeftButtonDown += (_, args) =>
             {
-                Canvas.SetLeft(box, Math.Min(point.X, origin.X));
-                Canvas.SetTop(box, Math.Min(point.Y, origin.Y));
-                box.Width = Math.Abs(point.X - origin.X);
-                box.Height = Math.Abs(point.Y - origin.Y);
-            }
-        };
-        root.MouseLeftButtonUp += (_, args) =>
-        {
-            if (start is not null)
+                var point = args.GetPosition(root);
+                if (pointOnly)
+                    Done(new Rect(point, new Size()));
+                else
+                {
+                    start = point;
+                    root.CaptureMouse();
+                }
+            };
+            root.MouseMove += (_, args) =>
             {
-                root.ReleaseMouseCapture();
-                Done(args.GetPosition(root));
+                var point = args.GetPosition(root);
+                loupe?.Invoke(point, root.ActualWidth, root.ActualHeight);
+                if (start is { } origin)
+                {
+                    Canvas.SetLeft(box, Math.Min(point.X, origin.X));
+                    Canvas.SetTop(box, Math.Min(point.Y, origin.Y));
+                    box.Width = Math.Abs(point.X - origin.X);
+                    box.Height = Math.Abs(point.Y - origin.Y);
+                }
+            };
+            root.MouseLeftButtonUp += (_, args) =>
+            {
+                if (start is not { } origin) return;
                 start = null;
-            }
-        };
+                root.ReleaseMouseCapture();
+                Done(new Rect(origin, args.GetPosition(root)));
+            };
+        }
         window.PreviewKeyDown += (_, args) =>
         {
             if (args.Key == Key.Escape)

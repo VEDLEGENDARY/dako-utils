@@ -15,13 +15,16 @@ namespace Dako;
 
 internal static class ScreenCapture
 {
-    internal static BitmapSource Grab(Drawing.Rectangle pixels)
+    internal static BitmapSource Grab(Drawing.Rectangle pixels, bool showPointer = false)
     {
         if (pixels.Width <= 0 || pixels.Height <= 0 || (long)pixels.Width * pixels.Height > 80_000_000)
             throw new ArgumentOutOfRangeException(nameof(pixels));
         using var bitmap = new Drawing.Bitmap(pixels.Width, pixels.Height, Drawing.Imaging.PixelFormat.Format32bppRgb);
         using (var graphics = Drawing.Graphics.FromImage(bitmap))
+        {
             graphics.CopyFromScreen(pixels.Location, Drawing.Point.Empty, pixels.Size);
+            if (showPointer) DrawPointer(graphics, pixels);
+        }
         var handle = bitmap.GetHbitmap();
         try
         {
@@ -31,6 +34,28 @@ internal static class ScreenCapture
             return result;
         }
         finally { DeleteObject(handle); }
+    }
+
+    private static void DrawPointer(Drawing.Graphics graphics, Drawing.Rectangle pixels)
+    {
+        var cursor = new CursorInfo { Size = Marshal.SizeOf<CursorInfo>() };
+        if (!GetCursorInfo(ref cursor) || (cursor.Flags & 1) == 0 || !GetIconInfo(cursor.Cursor, out var icon))
+            return;
+        try
+        {
+            var dc = graphics.GetHdc();
+            try
+            {
+                DrawIconEx(dc, cursor.X - pixels.X - icon.HotspotX, cursor.Y - pixels.Y - icon.HotspotY,
+                    cursor.Cursor, 0, 0, 0, IntPtr.Zero, 3);
+            }
+            finally { graphics.ReleaseHdc(dc); }
+        }
+        finally
+        {
+            if (icon.Mask != IntPtr.Zero) DeleteObject(icon.Mask);
+            if (icon.Color != IntPtr.Zero) DeleteObject(icon.Color);
+        }
     }
 
     internal static void WritePng(BitmapSource image, Stream destination)
@@ -76,4 +101,23 @@ internal static class ScreenCapture
     }
 
     [DllImport("gdi32.dll")] private static extern bool DeleteObject(IntPtr handle);
+    [DllImport("user32.dll")] private static extern bool GetCursorInfo(ref CursorInfo info);
+    [DllImport("user32.dll")] private static extern bool GetIconInfo(IntPtr handle, out IconInfo info);
+    [DllImport("user32.dll")] private static extern bool DrawIconEx(IntPtr dc, int x, int y, IntPtr cursor,
+        int width, int height, int step, IntPtr brush, int flags);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct CursorInfo
+    {
+        internal int Size, Flags;
+        internal IntPtr Cursor;
+        internal int X, Y;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct IconInfo
+    {
+        internal int IsIcon, HotspotX, HotspotY;
+        internal IntPtr Mask, Color;
+    }
 }

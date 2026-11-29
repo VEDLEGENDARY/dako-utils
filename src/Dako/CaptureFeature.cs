@@ -20,6 +20,7 @@ internal sealed class CaptureFeature(HotkeyService hotkeys, Func<IntPtr> lastApp
 {
     internal const string Id = "screen-capture";
     private Window? menu;
+    private Window? toolsMenu;
     private Window? output;
     private Window? recorder;
     private Window? scrolling;
@@ -32,6 +33,8 @@ internal sealed class CaptureFeature(HotkeyService hotkeys, Func<IntPtr> lastApp
     private bool recordingLive;
     private bool recordingFinishing;
     private Action? stopRecording;
+    private CaptureOptions captureOptions = new();
+    private readonly CaptureThumbnails thumbnails = new();
     internal bool IsRecording => recordingLive;
     internal bool CaptureBusy => operation is not null || recordingFinishing;
     internal Task CaptureScreenshotAsync() => Run(CaptureAction.Area, null);
@@ -62,13 +65,45 @@ internal sealed class CaptureFeature(HotkeyService hotkeys, Func<IntPtr> lastApp
         recordingLive = recordingFinishing = false;
         stopRecording = null;
         menu?.Close();
+        toolsMenu?.Close();
+        thumbnails.Clear();
         output?.Close();
         shortcut?.Dispose();
         shortcut = null;
     }
     public FrameworkElement SettingsView => UtilityUi.Button("Open Screen Capture", Open);
 
-    internal void Open() => UtilityUi.Show(menu, "Screen Capture", 400, 560, BuildMenu, window => menu = window);
+    internal void Open()
+    {
+        if (menu is not null)
+        {
+            menu.Activate();
+            return;
+        }
+        var display = Forms.Screen.FromPoint(Forms.Cursor.Position);
+        var toolbar = CaptureToolbar.Create(display, captureOptions, input, (owner, options) =>
+        {
+            captureOptions = options;
+            var action = options.Mode switch
+            {
+                CaptureToolbarMode.Screen => CaptureAction.Display,
+                CaptureToolbarMode.Window => CaptureAction.Window,
+                CaptureToolbarMode.RecordScreen => CaptureAction.RecordDisplay,
+                CaptureToolbarMode.RecordArea => CaptureAction.RecordArea,
+                _ => CaptureAction.Area
+            };
+            _ = Run(action, owner, options.SystemAudio, options.Microphone, options.ClickZoom,
+                toolbarOptions: options, displayOverride: display);
+        }, () =>
+        {
+            menu?.Close();
+            UtilityUi.Show(toolsMenu, "Capture Tools", 400, 560, BuildMenu, window => toolsMenu = window);
+        });
+        menu = toolbar;
+        toolbar.Closed += (_, _) => menu = null;
+        toolbar.Show();
+        toolbar.Activate();
+    }
 
     private FrameworkElement BuildMenu(Window window)
     {
@@ -112,7 +147,8 @@ internal sealed class CaptureFeature(HotkeyService hotkeys, Func<IntPtr> lastApp
     }
 
     private async Task Run(CaptureAction action, Window? owner, bool systemAudio = false, bool microphone = false,
-        bool trackClicks = false, OcrLanguage? recognitionLanguage = null)
+        bool trackClicks = false, OcrLanguage? recognitionLanguage = null, CaptureOptions? toolbarOptions = null,
+        Forms.Screen? displayOverride = null)
     {
         if (!active || operation is not null)
             return;
@@ -125,14 +161,18 @@ internal sealed class CaptureFeature(HotkeyService hotkeys, Func<IntPtr> lastApp
         }
         using var cancellation = new CancellationTokenSource();
         operation = cancellation;
-        var display = Forms.Screen.FromPoint(Forms.Cursor.Position);
+        var display = displayOverride ?? Forms.Screen.FromPoint(Forms.Cursor.Position);
         var target = lastApp();
+        bool showPointer = toolbarOptions?.ShowPointer == true;
+        bool confirmRegion = action == CaptureAction.Area && toolbarOptions is not null;
+        int delay = 1000 * (toolbarOptions?.Delay ?? 0);
+        var destination = toolbarOptions?.Destination ?? captureOptions.Destination;
         try
         {
             owner?.Close();
             if (action == CaptureAction.Window && !WindowService.Activate(target))
                 throw new InvalidOperationException("Open a window and try again.");
-            await Task.Delay(190, cancellation.Token);
+            await Task.Delay(190 + (confirmRegion ? 0 : delay), cancellation.Token);
             if (!active)
                 return;
 
@@ -146,23 +186,32 @@ internal sealed class CaptureFeature(HotkeyService hotkeys, Func<IntPtr> lastApp
             {
                 var visible = Drawing.Rectangle.Intersect(WindowService.Bounds(target), Forms.SystemInformation.VirtualScreen);
                 if (!visible.IsEmpty)
-                    Edit(ScreenCapture.Grab(visible));
+                    await PresentScreenshot(ScreenCapture.Grab(visible, showPointer), Forms.Screen.FromRectangle(visible), destination);
                 return;
             }
 
             if (action == CaptureAction.Display)
             {
-                Edit(ScreenCapture.Grab(display.Bounds));
+                await PresentScreenshot(ScreenCapture.Grab(display.Bounds, showPointer), display, destination);
                 return;
             }
 
-            var selection = await ScreenSelection.Select(display, action == CaptureAction.Color, cancellation.Token);
+            var selection = await ScreenSelection.Select(display, action == CaptureAction.Color, cancellation.Token,
+                confirm: confirmRegion);
             if (selection is null || !active)
                 return;
 
             switch (action)
             {
-                case CaptureAction.Area: Edit(selection.Image); break;
+                case CaptureAction.Area:
+                    var screenshot = selection.Image;
+                    if (confirmRegion && (delay > 0 || showPointer))
+                    {
+                        await Task.Delay(190 + delay, cancellation.Token);
+                        screenshot = ScreenCapture.Grab(selection.Pixels, showPointer);
+                    }
+                    await PresentScreenshot(screenshot, display, destination);
+                    break;
                 case CaptureAction.Scrolling: BeginScrolling(selection, display, target); break;
                 case CaptureAction.Text:
                     var recognized = await ScreenCapture.ReadText(selection.Image, recognitionLanguage);
@@ -185,6 +234,26 @@ internal sealed class CaptureFeature(HotkeyService hotkeys, Func<IntPtr> lastApp
             MessageBox.Show(error.Message, "Screen Capture");
         }
         finally { operation = null; }
+    }
+
+    private async Task PresentScreenshot(BitmapSource image, Forms.Screen display, CaptureDestination destination)
+    {
+        string? path = null;
+        try
+        {
+            if (destination == CaptureDestination.Clipboard)
+                Clipboard.SetImage(image);
+            else
+                path = await Task.Run(() => CaptureFiles.Save(image, destination));
+        }
+        catch (Exception error)
+        {
+            SettingsStore.Log(error);
+            if (active) Edit(image);
+            return;
+        }
+        if (active)
+            thumbnails.Show(image, path, display, input, () => Edit(image));
     }
 
     private void Edit(BitmapSource image)
@@ -239,11 +308,11 @@ internal sealed class CaptureFeature(HotkeyService hotkeys, Func<IntPtr> lastApp
         CancellationTokenSource? autoScroll = null;
         buttons.Children.Add(add);
         buttons.Children.Add(automatic);
-        buttons.Children.Add(UtilityUi.Button("Finish", () =>
+        buttons.Children.Add(UtilityUi.Button("Finish", async () =>
         {
             var image = stitch.Render();
             window.Close();
-            Edit(image);
+            await PresentScreenshot(image, display, captureOptions.Destination);
         }));
         buttons.Children.Add(UtilityUi.Button("Cancel", window.Close));
         bool IsOriginalWindow() => WindowService.Foreground == target && WindowService.ProcessId(target) == targetProcess;
