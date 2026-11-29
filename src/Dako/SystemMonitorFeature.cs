@@ -331,6 +331,24 @@ internal sealed class SystemMonitorFeature(Func<AppSettings> readSettings, Actio
         return root;
     }
 
+    internal FrameworkElement NotificationOverview()
+    {
+        var root = new NotificationCenter.MonitorWidgetPreview();
+        void RenderOverview(SystemReading current) => root.Render(current, history);
+        RenderOverview(history.Count > 0 ? history.Last() : EmptyReading);
+        TrackIslandView(root, RenderOverview);
+        return root;
+    }
+
+    internal FrameworkElement TrayOverview(Action<IslandMetricKind> select)
+    {
+        var root = new MenuPanel.TrayMonitorOverview(select);
+        void RenderOverview(SystemReading current) => root.Render(current, history, readSettings().NetworkSpeedUnit);
+        RenderOverview(history.Count > 0 ? history.Last() : EmptyReading);
+        TrackIslandView(root, RenderOverview);
+        return root;
+    }
+
     internal FrameworkElement MetricView(IslandMetricKind kind)
     {
         if (kind == IslandMetricKind.Network) return NetworkView;

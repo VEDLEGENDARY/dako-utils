@@ -33,6 +33,13 @@ internal sealed class KeepAwakeFeature(HotkeyService hotkeys, Func<AppSettings> 
     internal bool IsConditional => condition is not null;
     internal TimeSpan? Remaining => active && condition is null && end != long.MaxValue
         ? TimeSpan.FromMilliseconds(Math.Max(0, end - Environment.TickCount64)) : null;
+
+    internal void SetPanelDuration(int? minutes)
+    {
+        if (minutes is int duration) Activate(duration, read().KeepAwakeDisplayOn);
+        else Release();
+    }
+
     internal void Toggle()
     {
         if (active) Release();

@@ -1,0 +1,202 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
+using Dako.Controls;
+using Dako.Icons;
+using Dako.Material;
+using Dako.Menus;
+using Dako.Motion;
+
+namespace Dako.MenuPanel;
+
+internal sealed record TrayPanelPage(string Key, string Title, Icon Icon, Func<FrameworkElement> Build);
+internal sealed record TrayPanelCard(string Key, string Title, Icon Icon, Func<FrameworkElement>? Build);
+
+internal sealed class TrayPanelView : Grid
+{
+    private readonly SegmentedControl navigation = new();
+    private readonly ContentPresenter page = new();
+    private readonly Button settingsButton;
+    private readonly TranslateTransform offset = new();
+
+    internal TrayPanelView(IReadOnlyList<TrayPanelPage> pages, string? selected, Action<string> select,
+        IDictionary<string, double> offsets, Action showSettings, Action quit)
+    {
+        RenderTransform = offset;
+        var panel = new DockPanel();
+        var headline = new DockPanel { Margin = new Thickness(3, 0, 0, 9) };
+        settingsButton = IconButton(ShellStrings.Text("Settings"), Icon.Settings, showSettings);
+        var quitButton = IconButton(ShellStrings.Text("Quit"), Icon.Power, quit);
+        DockPanel.SetDock(quitButton, Dock.Right);
+        DockPanel.SetDock(settingsButton, Dock.Right);
+        headline.Children.Add(quitButton);
+        headline.Children.Add(settingsButton);
+        var name = new TextBlock { Text = Program.AppName, FontWeight = FontWeights.SemiBold,
+            FontSize = 15, VerticalAlignment = VerticalAlignment.Center };
+        name.SetResourceReference(TextBlock.ForegroundProperty, "Label.Primary");
+        headline.Children.Add(name);
+        DockPanel.SetDock(headline, Dock.Top);
+        panel.Children.Add(headline);
+        var built = new Dictionary<string, ScrollViewer>(StringComparer.Ordinal);
+        foreach (var entry in pages)
+        {
+            var tab = new ListBoxItem { ToolTip = entry.Title };
+            tab.Content = IconRegistry.Create(entry.Icon, 15, foregroundSource: tab);
+            AutomationProperties.SetName(tab, entry.Title);
+            navigation.Items.Add(tab);
+        }
+        navigation.Margin = new Thickness(0, 0, 0, 9);
+        navigation.Visibility = pages.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
+        DockPanel.SetDock(navigation, Dock.Top);
+        panel.Children.Add(navigation);
+        panel.Children.Add(page);
+
+        navigation.SelectionChanged += (_, args) =>
+        {
+            if (args.OriginalSource != navigation || navigation.SelectedIndex < 0) return;
+            var entry = pages[navigation.SelectedIndex];
+            select(entry.Key);
+            if (!built.TryGetValue(entry.Key, out var scroll))
+            {
+                scroll = new ScrollViewer
+                {
+                    Content = entry.Build(), VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                    HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+                    Style = OverlayHost.ShellStyle("IslandScrollViewer")
+                };
+                built.Add(entry.Key, scroll);
+                scroll.Loaded += (_, _) =>
+                {
+                    if (offsets.TryGetValue(entry.Key, out double saved))
+                        scroll.ScrollToVerticalOffset(saved);
+                };
+                scroll.ScrollChanged += (_, change) =>
+                {
+                    if (change.OriginalSource == scroll && scroll.IsVisible && change.VerticalChange != 0)
+                        offsets[entry.Key] = change.VerticalOffset;
+                };
+            }
+            page.Content = scroll;
+        };
+        int index = Array.FindIndex(pages.ToArray(), entry => entry.Key == selected);
+        navigation.SelectedIndex = Math.Max(0, index);
+        Children.Add(new GlassSurface { CornerRadius = new CornerRadius(20), Padding = new Thickness(11), Child = panel });
+    }
+
+    internal void FocusSelection()
+    {
+        if (navigation.Visibility == Visibility.Visible &&
+            navigation.ItemContainerGenerator.ContainerFromIndex(navigation.SelectedIndex) is ListBoxItem item)
+            item.Focus();
+        else
+            settingsButton.Focus();
+    }
+
+    internal void AnimateIn()
+    {
+        if (!Theme.Environment.MotionOn) return;
+        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+        offset.BeginAnimation(TranslateTransform.YProperty,
+            new DoubleAnimation(8, 0, TimeSpan.FromMilliseconds(180)) { EasingFunction = ease, FillBehavior = FillBehavior.Stop });
+        BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(90)) { FillBehavior = FillBehavior.Stop });
+    }
+
+    internal static Button IconButton(string label, Icon icon, Action invoke, double size = 28)
+    {
+        var button = new Button
+        {
+            Style = ControlTheme.Get("SmallIconButtonStyle"), Width = size, Height = size, ToolTip = label,
+            Content = IconRegistry.Create(icon, 15)
+        };
+        AutomationProperties.SetName(button, label);
+        button.Click += (_, _) => invoke();
+        return button;
+    }
+
+    internal static FrameworkElement OrderedCards(IReadOnlyList<TrayPanelCard> cards, string? savedOrder,
+        InputHookService input, Action<string> save)
+    {
+        var catalog = cards.ToDictionary(card => card.Key, StringComparer.Ordinal);
+        var order = (savedOrder?.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries) ?? [])
+            .Where(catalog.ContainsKey).Concat(cards.Select(card => card.Key)).Distinct(StringComparer.Ordinal).ToArray();
+        var available = order.Where(key => catalog[key].Build is not null).ToArray();
+        var body = new StackPanel();
+        if (available.Length > 1)
+        {
+            const string label = "Reorder cards";
+            var reorder = new PopUpButton { Label = label, Margin = new Thickness(0, 0, 0, 8) };
+            AutomationProperties.SetName(reorder, label);
+            reorder.SetMenu(() => available.Select((key, index) => new MenuEntry(catalog[key].Title,
+                Submenu:
+                [
+                    new("Move earlier", Enabled: index > 0, Invoke: () => Move(index, -1)),
+                    new("Move later", Enabled: index < available.Length - 1, Invoke: () => Move(index, 1))
+                ])).ToArray(), input);
+            body.Children.Add(reorder);
+        }
+
+        foreach (string key in available)
+        {
+            var card = catalog[key];
+            if (card.Build is { } build)
+                body.Children.Add(Section(card.Title, card.Icon, build()));
+        }
+        return body;
+
+        void Move(int index, int direction)
+        {
+            int from = Array.IndexOf(order, available[index]);
+            int to = Array.IndexOf(order, available[index + direction]);
+            (order[from], order[to]) = (order[to], order[from]);
+            save(string.Join(',', order));
+        }
+    }
+
+    internal static Card Section(string title, Icon icon, FrameworkElement content)
+    {
+        var layout = new StackPanel();
+        var heading = new DockPanel();
+        var glyph = IconRegistry.Create(icon);
+        glyph.Margin = new Thickness(0, 0, 6, 0);
+        DockPanel.SetDock(glyph, Dock.Left);
+        heading.Children.Add(glyph);
+        var chevron = IconRegistry.Create(Icon.ChevronRight, 12, "Label.Secondary");
+        var rotation = new RotateTransform(90);
+        chevron.RenderTransformOrigin = new Point(.5, .5);
+        chevron.RenderTransform = rotation;
+        DockPanel.SetDock(chevron, Dock.Right);
+        heading.Children.Add(chevron);
+        var label = new TextBlock { Text = title, FontSize = 13, FontWeight = FontWeights.SemiBold };
+        label.SetResourceReference(TextBlock.ForegroundProperty, "Label.Primary");
+        heading.Children.Add(label);
+        var header = new Button
+        {
+            Style = ControlTheme.Get("SmallIconButtonStyle"), Content = heading,
+            HorizontalContentAlignment = HorizontalAlignment.Stretch, Height = 28
+        };
+        AutomationProperties.SetName(header, title);
+        layout.Children.Add(header);
+        var body = new Border { Margin = new Thickness(4, 6, 4, 4), Child = content, RenderTransformOrigin = new Point(.5, 0) };
+        var scale = new ScaleTransform();
+        body.RenderTransform = scale;
+        var driver = new SpringDriver(1, new Spring(.34, .86), value => scale.ScaleY = value, .001);
+        body.Unloaded += (_, _) => driver.Dispose();
+        header.Click += (_, _) =>
+        {
+            bool expand = body.Visibility != Visibility.Visible;
+            body.Visibility = expand ? Visibility.Visible : Visibility.Collapsed;
+            rotation.Angle = expand ? 90 : 0;
+            AutomationProperties.SetItemStatus(header, expand ? "Expanded" : "Collapsed");
+            driver.SnapTo(expand && Theme.Environment.MotionOn ? .96 : 1);
+            if (expand) driver.To(1);
+        };
+        AutomationProperties.SetItemStatus(header, "Expanded");
+        layout.Children.Add(body);
+        return new Card { Child = layout, Padding = new Thickness(6), Margin = new Thickness(0, 0, 0, 8) };
+    }
+}

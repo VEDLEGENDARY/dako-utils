@@ -20,6 +20,7 @@ internal sealed class SoundFeature(HotkeyService hotkeys, Func<AppSettings> read
     private string? lastOutput;
     private bool lastOutputWasHeadphones;
     private readonly HashSet<DispatcherTimer> viewTimers = [];
+    internal AudioService? PanelAudio => audio;
     internal bool? MicrophonesMuted
     {
         get
