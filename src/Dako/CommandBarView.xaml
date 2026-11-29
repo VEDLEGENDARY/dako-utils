@@ -1,0 +1,124 @@
+<UserControl x:Class="Dako.CommandBarView" x:ClassModifier="internal"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Foreground="{DynamicResource ShellForeground}" Focusable="False">
+    <UserControl.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="ShellTheme.xaml"/>
+            </ResourceDictionary.MergedDictionaries>
+            <Style x:Key="Chip" TargetType="RadioButton">
+                <Setter Property="Padding" Value="7,3"/>
+                <Setter Property="FontSize" Value="10"/>
+                <Setter Property="Foreground" Value="{StaticResource ShellMuted}"/>
+                <Setter Property="Margin" Value="0,0,5,0"/>
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="RadioButton">
+                            <Border x:Name="Capsule" CornerRadius="12" Padding="{TemplateBinding Padding}"
+                                BorderThickness="1" BorderBrush="Transparent" Background="{StaticResource ShellRaised}">
+                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsChecked" Value="True">
+                                    <Setter TargetName="Capsule" Property="BorderBrush" Value="{StaticResource ShellBorder}"/>
+                                    <Setter TargetName="Capsule" Property="Background" Value="{StaticResource ShellSelection}"/>
+                                    <Setter Property="Foreground" Value="{StaticResource ShellAccent}"/>
+                                    <Setter Property="FontWeight" Value="SemiBold"/>
+                                </Trigger>
+                                <Trigger Property="IsKeyboardFocused" Value="True">
+                                    <Setter TargetName="Capsule" Property="BorderBrush" Value="{StaticResource ShellAccent}"/>
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+            <Style x:Key="Row" TargetType="ListBoxItem">
+                <Setter Property="AutomationProperties.Name" Value="{Binding Label}"/>
+                <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="ListBoxItem">
+                            <Border x:Name="Fill" CornerRadius="10" Padding="9,7" Margin="0,0,0,1"
+                                Background="Transparent" BorderBrush="Transparent" BorderThickness="1">
+                                <DockPanel>
+                                    <TextBlock x:Name="Return" DockPanel.Dock="Right" Text="↵" Opacity="0" Margin="12,0,0,0"
+                                           Foreground="{StaticResource ShellAccent}"/>
+                                    <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis"/>
+                                </DockPanel>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsSelected" Value="True">
+                                    <Setter TargetName="Fill" Property="Background" Value="{StaticResource ShellSelection}"/>
+                                    <Setter TargetName="Fill" Property="BorderBrush" Value="{StaticResource ShellBorder}"/>
+                                    <Setter TargetName="Return" Property="Opacity" Value="0.7"/>
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+        </ResourceDictionary>
+    </UserControl.Resources>
+    <Border Background="{StaticResource ShellOverlay}" CornerRadius="22">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="50"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+            <DockPanel Margin="16,0" LastChildFill="True">
+                <TextBlock DockPanel.Dock="Left" Text="&#xE721;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                           FontSize="19" Width="22" VerticalAlignment="Center" Margin="0,0,10,0"
+                           Foreground="{StaticResource ShellAccent}"/>
+                <TextBlock x:Name="Hints" DockPanel.Dock="Right" Text="↓ Suggestions   Esc" FontSize="10"
+                           VerticalAlignment="Center" Foreground="{StaticResource ShellMuted}" Visibility="Collapsed"/>
+                <Button x:Name="Clear" DockPanel.Dock="Right" Content="×" AutomationProperties.Name="Clear search"
+                        Width="25" Height="25" Visibility="Collapsed" ToolTip="Clear search"
+                        Foreground="{StaticResource ShellMuted}" FontSize="16">
+                    <Button.Template><ControlTemplate TargetType="Button">
+                        <Border x:Name="Fill" Background="Transparent" CornerRadius="7">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Fill" Property="Background" Value="{StaticResource ShellHover}"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Fill" Property="Background" Value="{StaticResource ShellHover}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate></Button.Template>
+                </Button>
+                <Grid>
+                    <TextBlock x:Name="Placeholder" Text="Search apps, files, and commands" FontSize="16"
+                               Foreground="{StaticResource ShellMuted}" VerticalAlignment="Center" IsHitTestVisible="False"/>
+                    <TextBox x:Name="Search" FontSize="16" Background="Transparent" Foreground="{StaticResource ShellForeground}" CaretBrush="White"
+                             BorderThickness="0" Padding="0" AutomationProperties.Name="Command Bar search"
+                             VerticalContentAlignment="Center">
+                        <TextBox.Template><ControlTemplate TargetType="TextBox">
+                            <Border Background="Transparent"><ScrollViewer x:Name="PART_ContentHost" Focusable="False" VerticalAlignment="Center"/></Border>
+                        </ControlTemplate></TextBox.Template>
+                    </TextBox>
+                </Grid>
+            </DockPanel>
+            <Border x:Name="Categories" Grid.Row="1" BorderThickness="0,1,0,0" BorderBrush="{StaticResource ShellRule}">
+                <ScrollViewer x:Name="ChipScroll" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled"
+                              Focusable="False">
+                    <StackPanel x:Name="Chips" Orientation="Horizontal" Margin="16,9"/>
+                </ScrollViewer>
+            </Border>
+            <ListBox x:Name="Results" Grid.Row="2" Background="Transparent" BorderThickness="0" Foreground="{StaticResource ShellForeground}"
+                     Padding="8" MaxHeight="452" ItemContainerStyle="{StaticResource Row}"
+                     ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Command results"/>
+            <Border x:Name="Footer" Grid.Row="3" BorderThickness="0,1,0,0" BorderBrush="{StaticResource ShellRule}" Padding="16,6">
+                <DockPanel>
+                    <TextBlock DockPanel.Dock="Right" Text="↑↓ Select   ↵ Run   Esc Back" FontSize="10" Foreground="{StaticResource ShellMuted}"/>
+                    <TextBlock x:Name="Count" FontSize="11" Foreground="{StaticResource ShellMuted}" AutomationProperties.LiveSetting="Polite"/>
+                </DockPanel>
+            </Border>
+        </Grid>
+    </Border>
+</UserControl>
