@@ -28,7 +28,7 @@ internal sealed class QuitAppsFeature(HotkeyService hotkeys, Func<IntPtr> lastAp
         UtilityUi.Show(overlay, "Quit Apps", 620, 415, window => Build(window, keep), value => overlay = value);
     }
 
-    private static FrameworkElement Build(Window window, IntPtr keep)
+    internal static FrameworkElement Build(Window window, IntPtr keep, Action? taskManager = null)
     {
         var keepProcess = WindowService.ProcessId(keep);
         var root = new DockPanel { Margin = new Thickness(14) };
@@ -91,6 +91,8 @@ internal sealed class QuitAppsFeature(HotkeyService hotkeys, Func<IntPtr> lastAp
         };
         controls.Children.Add(except);
         controls.Children.Add(UtilityUi.Button("Refresh", Refresh));
+        if (taskManager is not null)
+            controls.Children.Add(UtilityUi.Button(ShellStrings.Text("TaskManagerMenu"), taskManager));
         Refresh();
         return root;
     }
