@@ -1,0 +1,769 @@
+using System;
+using System.Diagnostics;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using Drawing = System.Drawing;
+using Forms = System.Windows.Forms;
+using OcrLanguage = Windows.Globalization.Language;
+
+namespace Dako;
+
+internal sealed class CaptureFeature(HotkeyService hotkeys, Func<IntPtr> lastApp, Func<ShelfFeature?> shelf,
+    InputHookService? input = null, Action? setupRecording = null) : IFeature
+{
+    internal const string Id = "screen-capture";
+    private Window? menu;
+    private Window? output;
+    private Window? recorder;
+    private Window? scrolling;
+    private Window? pinned;
+    private IDisposable? shortcut;
+    private DesktopRecording? recording;
+    private CancellationTokenSource? export;
+    private CancellationTokenSource? operation;
+    private bool active;
+    private bool recordingLive;
+    private bool recordingFinishing;
+    private Action? stopRecording;
+    internal bool IsRecording => recordingLive;
+    internal bool CaptureBusy => operation is not null || recordingFinishing;
+    internal Task CaptureScreenshotAsync() => Run(CaptureAction.Area, null);
+    internal async Task ToggleRecordingAsync()
+    {
+        if (!active || CaptureBusy) return;
+        if (recordingLive) { stopRecording?.Invoke(); return; }
+        if (recorder is not null) { recorder.Activate(); return; }
+        await Run(CaptureAction.RecordArea, null, systemAudio: true);
+    }
+
+    public void Start()
+    {
+        active = true;
+        shortcut = hotkeys.Register("capture.open", "Open Screen Capture", 3, 0x53, Open);
+    }
+
+    public void Dispose()
+    {
+        active = false;
+        export?.Cancel();
+        operation?.Cancel();
+        scrolling?.Close();
+        pinned?.Close();
+        recorder?.Close();
+        recording?.Dispose();
+        recording = null;
+        recordingLive = recordingFinishing = false;
+        stopRecording = null;
+        menu?.Close();
+        output?.Close();
+        shortcut?.Dispose();
+        shortcut = null;
+    }
+    public FrameworkElement SettingsView => UtilityUi.Button("Open Screen Capture", Open);
+
+    internal void Open() => UtilityUi.Show(menu, "Screen Capture", 400, 560, BuildMenu, window => menu = window);
+
+    private FrameworkElement BuildMenu(Window window)
+    {
+        var panel = new StackPanel { Margin = new Thickness(14) };
+        panel.Children.Add(UtilityUi.Text("Screen Capture", 17));
+        Add("Screenshot Area", CaptureAction.Area);
+        Add("Screenshot Window", CaptureAction.Window);
+        Add("Screenshot Display", CaptureAction.Display);
+        Add("Scrolling Screenshot", CaptureAction.Scrolling);
+        var languages = new ComboBox { Margin = new Thickness(3, 4, 3, 2) };
+        System.Windows.Automation.AutomationProperties.SetName(languages, "Text recognition language");
+        var installed = Windows.Media.Ocr.OcrEngine.AvailableRecognizerLanguages.OrderBy(item => item.DisplayName).ToArray();
+        languages.Items.Add("Windows preferred language");
+        foreach (var language in installed)
+            languages.Items.Add(language.DisplayName);
+        languages.SelectedIndex = 0;
+        OcrLanguage? SelectedLanguage() => languages.SelectedIndex > 0 ? installed[languages.SelectedIndex - 1] : null;
+        panel.Children.Add(languages);
+        panel.Children.Add(UtilityUi.Button("Copy Text from Screen",
+            () => _ = Run(CaptureAction.Text, window, recognitionLanguage: SelectedLanguage())));
+        panel.Children.Add(UtilityUi.Button("Read Text from Image…", () => _ = ReadTextFile(window, SelectedLanguage())));
+        Add("Read QR from Screen", CaptureAction.Qr);
+        panel.Children.Add(UtilityUi.Button("Read QR from Image…", () => ReadQrFile(window)));
+        panel.Children.Add(UtilityUi.Button("Create QR Code", OpenQrCreator));
+        Add("Color Picker", CaptureAction.Color);
+        var systemAudio = new CheckBox { Content = "Record system audio", Foreground = Brushes.White, IsChecked = true };
+        var microphone = new CheckBox { Content = "Record microphone", Foreground = Brushes.White };
+        var clickZoom = UtilityUi.Toggle("Track clicks for automatic zoom", false, _ => { });
+        panel.Children.Add(systemAudio);
+        panel.Children.Add(microphone);
+        if (input is not null)
+            panel.Children.Add(clickZoom);
+        panel.Children.Add(UtilityUi.Button("Record Area", () => _ = Run(CaptureAction.RecordArea, window,
+            systemAudio.IsChecked == true, microphone.IsChecked == true, clickZoom.IsChecked == true)));
+        panel.Children.Add(UtilityUi.Button("Record Display", () => _ = Run(CaptureAction.RecordDisplay, window,
+            systemAudio.IsChecked == true, microphone.IsChecked == true, clickZoom.IsChecked == true)));
+        return new ScrollViewer { Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+
+        void Add(string title, CaptureAction action) =>
+            panel.Children.Add(UtilityUi.Button(title, () => _ = Run(action, window)));
+    }
+
+    private async Task Run(CaptureAction action, Window? owner, bool systemAudio = false, bool microphone = false,
+        bool trackClicks = false, OcrLanguage? recognitionLanguage = null)
+    {
+        if (!active || operation is not null)
+            return;
+        if (action is CaptureAction.RecordArea or CaptureAction.RecordDisplay && !Ffmpeg.Available)
+        {
+            owner?.Close();
+            if (setupRecording is not null) setupRecording();
+            else MessageBox.Show(ShellStrings.Text("RecordingSupportMissing"), Program.AppName);
+            return;
+        }
+        using var cancellation = new CancellationTokenSource();
+        operation = cancellation;
+        var display = Forms.Screen.FromPoint(Forms.Cursor.Position);
+        var target = lastApp();
+        try
+        {
+            owner?.Close();
+            if (action == CaptureAction.Window && !WindowService.Activate(target))
+                throw new InvalidOperationException("Open a window and try again.");
+            await Task.Delay(190, cancellation.Token);
+            if (!active)
+                return;
+
+            if (action == CaptureAction.RecordDisplay)
+            {
+                StartRecording(display.Bounds, systemAudio, microphone, trackClicks);
+                return;
+            }
+
+            if (action == CaptureAction.Window)
+            {
+                var visible = Drawing.Rectangle.Intersect(WindowService.Bounds(target), Forms.SystemInformation.VirtualScreen);
+                if (!visible.IsEmpty)
+                    Edit(ScreenCapture.Grab(visible));
+                return;
+            }
+
+            if (action == CaptureAction.Display)
+            {
+                Edit(ScreenCapture.Grab(display.Bounds));
+                return;
+            }
+
+            var selection = await ScreenSelection.Select(display, action == CaptureAction.Color, cancellation.Token);
+            if (selection is null || !active)
+                return;
+
+            switch (action)
+            {
+                case CaptureAction.Area: Edit(selection.Image); break;
+                case CaptureAction.Scrolling: BeginScrolling(selection, display, target); break;
+                case CaptureAction.Text:
+                    var recognized = await ScreenCapture.ReadText(selection.Image, recognitionLanguage);
+                    if (active && !cancellation.IsCancellationRequested)
+                        ShowText("Copy Text from Screen", recognized);
+                    break;
+                case CaptureAction.Qr: ShowText("Read QR from Screen", ScreenCapture.ReadQr(selection.Image) ?? ""); break;
+                case CaptureAction.Color: ShowColor(selection.Image); break;
+                case CaptureAction.RecordArea:
+                    await Task.Delay(170, cancellation.Token);
+                    if (active)
+                        StartRecording(selection.Pixels, systemAudio, microphone, trackClicks);
+                    break;
+            }
+        }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
+        catch (Exception error)
+        {
+            SettingsStore.Log(error);
+            MessageBox.Show(error.Message, "Screen Capture");
+        }
+        finally { operation = null; }
+    }
+
+    private void Edit(BitmapSource image)
+    {
+        output?.Close();
+        Action<BitmapSource>? send = shelf() is null ? null : AddToShelf;
+        var sharing = HttpsScreenshotShareProvider.FromEnvironment();
+        UtilityUi.ShowDocument("Screenshot", 840, 600, window => ScreenshotEditor.Build(window, image, Pin, send, sharing),
+            value => output = value);
+    }
+
+    private void AddToShelf(BitmapSource image)
+    {
+        var activeShelf = shelf() ?? throw new InvalidOperationException("Enable Shelf in Features to send screenshots.");
+        activeShelf.AddScreenshot(image);
+        activeShelf.Open();
+    }
+
+    private void Pin(BitmapSource image)
+    {
+        pinned?.Close();
+        var scale = Math.Min(1, Math.Min(600.0 / image.PixelWidth, 420.0 / image.PixelHeight));
+        var window = OverlayHost.Create("Pinned Screenshot", false, Math.Max(140, image.PixelWidth * scale), image.PixelHeight * scale + 40);
+        var root = new DockPanel();
+        var close = UtilityUi.Button("Unpin", window.Close);
+        DockPanel.SetDock(close, Dock.Top);
+        root.Children.Add(close);
+        root.Children.Add(new Image { Source = image, Stretch = Stretch.Uniform });
+        window.Content = root;
+        window.Closed += (_, _) => pinned = null;
+        pinned = window;
+        window.Show();
+    }
+
+    private void BeginScrolling(ScreenSelectionResult selection, Forms.Screen display, IntPtr target)
+    {
+        if (scrolling is not null)
+            scrolling.Close();
+        if (target == IntPtr.Zero || (!WindowService.Activate(target) && WindowService.Foreground != target))
+            throw new InvalidOperationException("Open the window you want to scroll, then try again.");
+
+        var targetProcess = WindowService.ProcessId(target);
+        var stitch = new ScrollingScreenshot(selection.Image);
+        var window = OverlayHost.Create("Scrolling Screenshot", false, 400, 146);
+        var body = new StackPanel { Margin = new Thickness(12) };
+        var status = UtilityUi.Text("Scroll down a little, leaving part of the previous view visible.");
+        body.Children.Add(status);
+        var buttons = new WrapPanel();
+        body.Children.Add(buttons);
+        var add = new Button { Content = "Add View", Padding = new Thickness(8, 4, 8, 4), Margin = new Thickness(2) };
+        var automatic = new Button { Content = "Auto Scroll", Padding = new Thickness(8, 4, 8, 4), Margin = new Thickness(2) };
+        CancellationTokenSource? autoScroll = null;
+        buttons.Children.Add(add);
+        buttons.Children.Add(automatic);
+        buttons.Children.Add(UtilityUi.Button("Finish", () =>
+        {
+            var image = stitch.Render();
+            window.Close();
+            Edit(image);
+        }));
+        buttons.Children.Add(UtilityUi.Button("Cancel", window.Close));
+        bool IsOriginalWindow() => WindowService.Foreground == target && WindowService.ProcessId(target) == targetProcess;
+        StitchResult AddFrame()
+        {
+            var result = stitch.Append(ScreenCapture.Grab(selection.Pixels));
+            status.Text = result switch
+            {
+                StitchResult.Added => $"{stitch.Count} views · {stitch.Height}px tall",
+                StitchResult.Unchanged => "Scroll down before adding another view.",
+                StitchResult.Limit => "Capture limit reached. Finish to open the image.",
+                _ => "Views did not align. Scroll back slightly and avoid fixed headers or animations."
+            };
+            return result;
+        }
+        add.Click += async (_, _) =>
+        {
+            add.IsEnabled = false;
+            automatic.IsEnabled = false;
+            try
+            {
+                window.Hide();
+                await Task.Delay(120);
+                if (scrolling != window)
+                    return;
+                if (!IsOriginalWindow())
+                {
+                    status.Text = "Return to the original window before adding a view.";
+                    return;
+                }
+                AddFrame();
+            }
+            catch (Exception error)
+            {
+                SettingsStore.Log(error);
+                status.Text = "Could not add this view.";
+            }
+            finally
+            {
+                if (scrolling == window)
+                {
+                    add.IsEnabled = true;
+                    automatic.IsEnabled = true;
+                    window.Show();
+                }
+            }
+        };
+        automatic.Click += async (_, _) =>
+        {
+            if (autoScroll is not null)
+            {
+                autoScroll.Cancel();
+                return;
+            }
+
+            using var run = new CancellationTokenSource();
+            autoScroll = run;
+            automatic.Content = "Stop Auto Scroll";
+            add.IsEnabled = false;
+            try
+            {
+                while (scrolling == window && IsOriginalWindow())
+                {
+                    window.Hide();
+                    await Task.Delay(100, run.Token);
+                    using var step = CancellationTokenSource.CreateLinkedTokenSource(run.Token);
+                    step.CancelAfter(TimeSpan.FromSeconds(2));
+                    var advanced = await Task.Run(() => AutomaticScroll.Advance(target, selection.Pixels, IsOriginalWindow, step.Token))
+                        .WaitAsync(step.Token);
+                    if (advanced != ScrollAdvance.Moved)
+                    {
+                        status.Text = advanced == ScrollAdvance.End ? "Reached the end. Choose Finish to open the image."
+                            : "Auto Scroll is unavailable for this view. Add views manually.";
+                        return;
+                    }
+                    await Task.Delay(250, run.Token);
+                    if (!IsOriginalWindow())
+                        break;
+                    if (AddFrame() != StitchResult.Added)
+                        return;
+                    window.Show();
+                    await Task.Delay(400, run.Token);
+                }
+                status.Text = "Return to the original window before adding a view.";
+            }
+            catch (OperationCanceledException) when (run.IsCancellationRequested)
+            {
+                status.Text = "Auto Scroll stopped. You can add more views or finish.";
+            }
+            catch (Exception error)
+            {
+                SettingsStore.Log(error);
+                status.Text = "Auto Scroll is unavailable for this view. Add views manually.";
+            }
+            finally
+            {
+                autoScroll = null;
+                if (scrolling == window)
+                {
+                    automatic.Content = "Auto Scroll";
+                    add.IsEnabled = true;
+                    window.Show();
+                }
+            }
+        };
+        window.Content = body;
+        window.Closed += (_, _) =>
+        {
+            scrolling = null;
+            autoScroll?.Cancel();
+        };
+        scrolling = window;
+        window.Show();
+        OverlayHost.Position(window, display.WorkingArea, false, display.WorkingArea.Right - 200);
+    }
+
+    private void ShowText(string title, string text)
+    {
+        if (!active)
+            return;
+        output?.Close();
+        UtilityUi.Show(null, title, 460, 300, window =>
+        {
+            var panel = new DockPanel { Margin = new Thickness(13) };
+            var copy = UtilityUi.Button("Copy", () => Clipboard.SetText(text));
+            var actions = new WrapPanel { IsEnabled = text.Length > 0 };
+            actions.Children.Add(copy);
+            actions.Children.Add(UtilityUi.Button("Save Text…", () =>
+            {
+                var save = new Microsoft.Win32.SaveFileDialog { FileName = "Recognized Text", Filter = "Text file|*.txt", DefaultExt = ".txt" };
+                if (save.ShowDialog(window) == true)
+                    File.WriteAllText(save.FileName, text);
+            }));
+            DockPanel.SetDock(actions, Dock.Bottom);
+            panel.Children.Add(actions);
+            panel.Children.Add(new TextBox { Text = text.Length == 0 ? "Nothing was recognized." : text, IsReadOnly = true,
+                TextWrapping = TextWrapping.Wrap, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
+            return panel;
+        }, value => output = value);
+    }
+
+    private void OpenQrCreator()
+    {
+        output?.Close();
+        UtilityUi.Show(null, "Create QR Code", 450, 510, window =>
+        {
+            var panel = new DockPanel { Margin = new Thickness(14) };
+            var controls = new StackPanel();
+            DockPanel.SetDock(controls, Dock.Top);
+            panel.Children.Add(controls);
+            controls.Children.Add(UtilityUi.Text("Text or link"));
+            var input = new TextBox { AcceptsReturn = true, MaxLength = 2000, MaxHeight = 82, MinHeight = 50,
+                TextWrapping = TextWrapping.Wrap, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+            System.Windows.Automation.AutomationProperties.SetName(input, "Text or link");
+            controls.Children.Add(input);
+            var actions = new WrapPanel();
+            controls.Children.Add(actions);
+            var preview = new Image { Stretch = Stretch.Uniform, Margin = new Thickness(5) };
+            panel.Children.Add(preview);
+            var saveButton = UtilityUi.Button("Save PNG…", () =>
+            {
+                if (preview.Source is not BitmapSource image)
+                    return;
+                var save = new Microsoft.Win32.SaveFileDialog { FileName = "QR Code", Filter = "PNG image|*.png" };
+                if (save.ShowDialog(window) == true)
+                {
+                    using var stream = File.Create(save.FileName);
+                    ScreenCapture.WritePng(image, stream);
+                }
+            });
+            var copyButton = UtilityUi.Button("Copy Image", () =>
+            {
+                if (preview.Source is BitmapSource image)
+                    Clipboard.SetImage(image);
+            });
+            saveButton.IsEnabled = copyButton.IsEnabled = false;
+            actions.Children.Add(UtilityUi.Button("Generate", () =>
+            {
+                preview.Source = CreateQr(input.Text);
+                saveButton.IsEnabled = copyButton.IsEnabled = true;
+            }));
+            actions.Children.Add(copyButton);
+            actions.Children.Add(saveButton);
+            input.TextChanged += (_, _) =>
+            {
+                preview.Source = null;
+                saveButton.IsEnabled = copyButton.IsEnabled = false;
+            };
+            return panel;
+        }, value => output = value);
+    }
+
+    private async void ReadQrFile(Window owner)
+    {
+        try
+        {
+            var dialog = new Microsoft.Win32.OpenFileDialog { Filter = "Images|*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.tif;*.tiff" };
+            if (dialog.ShowDialog(owner) != true)
+                return;
+            var text = await Task.Run(() => DecodeQrFile(dialog.FileName));
+            ShowText("QR Code", text ?? "");
+        }
+        catch (Exception error)
+        {
+            SettingsStore.Log(error);
+            if (active)
+                MessageBox.Show(error.Message, Program.AppName);
+        }
+    }
+
+    internal static string? DecodeQrFile(string path)
+    {
+        using var stream = File.OpenRead(path);
+        return ScreenCapture.ReadQr(ReadImageFrame(stream));
+    }
+
+    internal static async Task<string> DecodeTextFile(string path, OcrLanguage? language)
+    {
+        using var stream = File.OpenRead(path);
+        return await ScreenCapture.ReadText(ReadImageFrame(stream), language);
+    }
+
+    private async Task ReadTextFile(Window owner, OcrLanguage? language)
+    {
+        if (operation is not null)
+            return;
+        using var cancellation = new CancellationTokenSource();
+        operation = cancellation;
+        try
+        {
+            var dialog = new Microsoft.Win32.OpenFileDialog { Filter = "Images|*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.tif;*.tiff" };
+            if (dialog.ShowDialog(owner) != true)
+                return;
+            var text = await Task.Run(() => DecodeTextFile(dialog.FileName, language), cancellation.Token);
+            if (active && !cancellation.IsCancellationRequested)
+                ShowText("Text from Image", text);
+        }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
+        catch (Exception error)
+        {
+            SettingsStore.Log(error);
+            if (active && !cancellation.IsCancellationRequested)
+                MessageBox.Show(error.Message, "Screen Capture");
+        }
+        finally { operation = null; }
+    }
+
+    private static BitmapFrame ReadImageFrame(Stream stream)
+    {
+        var decoder = BitmapDecoder.Create(stream, BitmapCreateOptions.DelayCreation, BitmapCacheOption.OnDemand);
+        var frame = decoder.Frames[0];
+        if ((long)frame.PixelWidth * frame.PixelHeight > 32_000_000)
+            throw new InvalidDataException("Choose an image under 32 megapixels.");
+        return frame;
+    }
+
+    internal static BitmapSource CreateQr(string text)
+    {
+        if (string.IsNullOrWhiteSpace(text) || System.Text.Encoding.UTF8.GetByteCount(text) > 2000)
+            throw new ArgumentException("Enter text or a link of up to 2,000 UTF-8 bytes.", nameof(text));
+        var writer = new ZXing.BarcodeWriterPixelData
+        {
+            Format = ZXing.BarcodeFormat.QR_CODE,
+            Options = new ZXing.QrCode.QrCodeEncodingOptions { Width = 480, Height = 480, CharacterSet = "UTF-8", Margin = 4 }
+        };
+        var image = writer.Write(text);
+        var bitmap = BitmapSource.Create(image.Width, image.Height, 96, 96, PixelFormats.Bgra32, null, image.Pixels, image.Width * 4);
+        bitmap.Freeze();
+        return bitmap;
+    }
+
+    private void ShowColor(BitmapSource pixel)
+    {
+        var data = new byte[4];
+        new FormatConvertedBitmap(pixel, PixelFormats.Bgra32, null, 0).CopyPixels(data, 4, 0);
+        var (r, g, b) = (data[2], data[1], data[0]);
+        var hex = $"#{r:X2}{g:X2}{b:X2}";
+        var rgb = $"rgb({r}, {g}, {b})";
+        var sample = Drawing.Color.FromArgb(r, g, b);
+        var hsl = FormattableString.Invariant(
+            $"hsl({sample.GetHue():0.##}, {sample.GetSaturation() * 100:0.##}%, {sample.GetBrightness() * 100:0.##}%)");
+        output?.Close();
+        UtilityUi.Show(null, "Color Picker", 310, 265, _ =>
+        {
+            var layout = new StackPanel { Margin = new Thickness(12) };
+            layout.Children.Add(new Border { Height = 45, Background = new SolidColorBrush(Color.FromRgb(r, g, b)) });
+            foreach (var format in new[] { hex, rgb, hsl })
+                layout.Children.Add(UtilityUi.Button("Copy " + format, () => Clipboard.SetText(format)));
+            layout.Children.Add(UtilityUi.Button("Copy CSS color declaration", () => Clipboard.SetText($"color: {hex};")));
+            layout.Children.Add(UtilityUi.Button("Copy XAML brush", () => Clipboard.SetText($"<SolidColorBrush Color=\"{hex}\" />")));
+            return layout;
+        }, value => output = value);
+    }
+
+    private void StartRecording(Drawing.Rectangle area, bool systemAudio, bool microphone, bool trackClicks)
+    {
+        if (recorder is not null)
+        {
+            recorder.Activate();
+            return;
+        }
+        var take = new DesktopRecording(area, systemAudio, microphone, trackClicks ? input : null);
+        recording = take;
+        recordingLive = true;
+        recordingFinishing = false;
+        var recorderWindow = UtilityUi.Show(null, "Screen Recorder", 360, 170, window =>
+        {
+            var root = new StackPanel { Margin = new Thickness(13) };
+            var status = UtilityUi.Text("● Recording", 17);
+            var watch = Stopwatch.StartNew();
+            var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+            timer.Tick += (_, _) => status.Text = $"● Recording   {watch.Elapsed:mm\\:ss}";
+            timer.Start();
+            bool ready = false;
+            bool exported = false;
+            var save = new Button { Content = "Stop Recording", Margin = new Thickness(3), Padding = new Thickness(8) };
+            stopRecording = () => { if (!ready && save.IsEnabled) save.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); };
+            root.Children.Add(status);
+            var trim = new RecordingTrimFields();
+            root.Children.Add(trim.Panel);
+            var options = new StackPanel { Visibility = Visibility.Collapsed };
+            var zoom = new ComboBox { ItemsSource = new[] { "100%", "125%", "150%", "200%" }, SelectedIndex = 0 };
+            var clickZoom = UtilityUi.Toggle("Automatically zoom around clicks", trackClicks, enabled => zoom.IsEnabled = !enabled);
+            zoom.IsEnabled = !trackClicks;
+            var gifRate = new ComboBox { ItemsSource = new[] { "8 fps", "12 fps", "20 fps" }, SelectedIndex = 1 };
+            System.Windows.Automation.AutomationProperties.SetName(zoom, "Center zoom");
+            System.Windows.Automation.AutomationProperties.SetName(gifRate, "GIF frame rate");
+            var blur = UtilityUi.Toggle("Soften entire video with blur", false, _ => { });
+            var region = new StackPanel { Orientation = Orientation.Horizontal, Visibility = Visibility.Collapsed };
+            var regionBlur = UtilityUi.Toggle("Blur part of the video", false,
+                enabled => region.Visibility = enabled ? Visibility.Visible : Visibility.Collapsed);
+            var left = AddRegionField("Left %", "0");
+            var top = AddRegionField("Top %", "0");
+            var width = AddRegionField("Width %", "25");
+            var height = AddRegionField("Height %", "25");
+            TextBox AddRegionField(string name, string initial)
+            {
+                var column = new StackPanel { Margin = new Thickness(0, 0, 8, 6) };
+                column.Children.Add(UtilityUi.Text(name));
+                var field = new TextBox { Text = initial, Width = 56, MaxLength = 3 };
+                System.Windows.Automation.AutomationProperties.SetName(field, name);
+                column.Children.Add(field);
+                region.Children.Add(column);
+                return field;
+            }
+            blur.Click += (_, _) =>
+            {
+                regionBlur.IsEnabled = blur.IsChecked != true;
+                region.Visibility = blur.IsChecked != true && regionBlur.IsChecked == true
+                    ? Visibility.Visible : Visibility.Collapsed;
+            };
+            var gray = UtilityUi.Toggle("Grayscale", false, _ => { });
+            var systemTrack = UtilityUi.Toggle("Include system audio in MP4", systemAudio, _ => { });
+            var micTrack = UtilityUi.Toggle("Include microphone in MP4", microphone, _ => { });
+            options.Children.Add(UtilityUi.Text("Center zoom"));
+            options.Children.Add(zoom);
+            if (trackClicks)
+                options.Children.Add(clickZoom);
+            options.Children.Add(blur);
+            options.Children.Add(regionBlur);
+            options.Children.Add(region);
+            options.Children.Add(gray);
+            if (systemAudio) options.Children.Add(systemTrack);
+            if (microphone) options.Children.Add(micTrack);
+            options.Children.Add(UtilityUi.Text("GIF frame rate"));
+            options.Children.Add(gifRate);
+            root.Children.Add(options);
+            var cancelExport = UtilityUi.Button("Cancel Export", () => export?.Cancel());
+            cancelExport.Visibility = Visibility.Collapsed;
+            root.Children.Add(cancelExport);
+            root.Children.Add(save);
+            root.Children.Add(UtilityUi.Button("Close", window.Close));
+            window.Closing += (_, args) =>
+            {
+                if (recording == take && !exported && active &&
+                    MessageBox.Show(window, "Discard this recording?", "Screen Recorder", MessageBoxButton.YesNo) != MessageBoxResult.Yes)
+                    args.Cancel = true;
+            };
+            window.Closed += (_, _) =>
+            {
+                timer.Stop();
+                export?.Cancel();
+                recording?.Dispose();
+                recording = null;
+                recordingLive = recordingFinishing = false;
+                stopRecording = null;
+            };
+            save.Click += async (_, _) =>
+            {
+                save.IsEnabled = false;
+                try
+                {
+                    if (!ready)
+                    {
+                        recordingFinishing = true;
+                        timer.Stop();
+                        watch.Stop();
+                        status.Text = "Stopping…";
+                        await take.FinishAsync();
+                        ready = true;
+                        if (recording == take) recordingLive = false;
+                        window.Height = 490 + (systemAudio ? 26 : 0) + (microphone ? 26 : 0) + (trackClicks ? 26 : 0);
+                        trim.Panel.Visibility = Visibility.Visible;
+                        options.Visibility = Visibility.Visible;
+                        status.Text = $"Recording ready · {watch.Elapsed:h\\:mm\\:ss}";
+                        if (take.AudioWarning is { } warning)
+                            status.Text += $"\n{warning}";
+                        return;
+                    }
+                    if (!trim.TryRead(out var range))
+                    {
+                        status.Text = "Enter a start of 0 seconds or more and an end after the start.";
+                        return;
+                    }
+                    RecordingBlurRegion? blurRegion = null;
+                    if (blur.IsChecked != true && regionBlur.IsChecked == true)
+                    {
+                        if (!int.TryParse(left.Text, out var x) || !int.TryParse(top.Text, out var y) ||
+                            !int.TryParse(width.Text, out var w) || !int.TryParse(height.Text, out var h) ||
+                            (blurRegion = new(x, y, w, h)).Valid == false)
+                        {
+                            status.Text = "Enter a blur rectangle within the video using whole percentages.";
+                            return;
+                        }
+                    }
+                    var dialog = new Microsoft.Win32.SaveFileDialog
+                    {
+                        Filter = "MP4 video (*.mp4)|*.mp4|Animated GIF (*.gif)|*.gif",
+                        FileName = $"Recording {DateTime.Now:yyyy-MM-dd HH-mm-ss}"
+                    };
+                    if (dialog.ShowDialog(window) == true)
+                    {
+                        using var cancellation = new CancellationTokenSource();
+                        export = cancellation;
+                        options.IsEnabled = false;
+                        trim.Panel.IsEnabled = false;
+                        cancelExport.Visibility = Visibility.Visible;
+                        status.Text = "Saving…";
+                        var edit = new RecordingExportOptions(
+                            zoom.SelectedIndex switch { 1 => 125, 2 => 150, 3 => 200, _ => 100 },
+                            blur.IsChecked == true, gray.IsChecked == true, systemTrack.IsChecked == true,
+                            micTrack.IsChecked == true, gifRate.SelectedIndex switch { 0 => 8, 2 => 20, _ => 12 },
+                            blurRegion, clickZoom.IsChecked == true);
+                        await take.ExportAsync(dialog.FileName, cancellation.Token, range, edit);
+                        exported = !cancellation.IsCancellationRequested;
+                        status.Text = "Recording saved.";
+                    }
+                    else
+                        status.Text = "Recording ready to save.";
+                }
+                catch (OperationCanceledException) { status.Text = "Export canceled."; }
+                catch (Exception error)
+                {
+                    SettingsStore.Log(error);
+                    status.Text = error.Message;
+                }
+                finally
+                {
+                    if (recording == take) recordingFinishing = false;
+                    export = null;
+                    cancelExport.Visibility = Visibility.Collapsed;
+                    options.IsEnabled = true;
+                    trim.Panel.IsEnabled = true;
+                    save.Content = ready ? "Export Recording…" : "Stop Recording";
+                    save.IsEnabled = true;
+                }
+            };
+            return new ScrollViewer { Content = root, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        }, value => recorder = value);
+        var work = Forms.Screen.FromRectangle(area).WorkingArea;
+        OverlayHost.Position(recorderWindow, work, false, work.Right - 190);
+        SetWindowDisplayAffinity(new System.Windows.Interop.WindowInteropHelper(recorderWindow).Handle, 0x11);
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool SetWindowDisplayAffinity(IntPtr window, uint affinity);
+
+    private sealed class RecordingTrimFields
+    {
+        private readonly TextBox start = new() { Text = "0", Margin = new Thickness(2), MaxLength = 14 };
+        private readonly TextBox end = new() { Margin = new Thickness(2), MaxLength = 14 };
+        internal System.Windows.Controls.Primitives.UniformGrid Panel { get; } = new() { Columns = 2, Visibility = Visibility.Collapsed };
+
+        internal RecordingTrimFields()
+        {
+            Panel.Children.Add(UtilityUi.Text("Start (seconds)"));
+            Panel.Children.Add(UtilityUi.Text("End (blank for full length)"));
+            Panel.Children.Add(start);
+            Panel.Children.Add(end);
+            System.Windows.Automation.AutomationProperties.SetName(start, "Recording start time in seconds");
+            System.Windows.Automation.AutomationProperties.SetName(end, "Recording end time in seconds");
+        }
+
+        internal bool TryRead(out RecordingRange? range)
+        {
+            range = null;
+            if (!TryParse(start.Text, out var from) || from < TimeSpan.Zero)
+                return false;
+            TimeSpan? until = null;
+            if (!string.IsNullOrWhiteSpace(end.Text))
+            {
+                if (!TryParse(end.Text, out var stop) || stop <= from)
+                    return false;
+                until = stop;
+            }
+            range = new(from, until);
+            return true;
+        }
+
+        private static bool TryParse(string text, out TimeSpan value)
+        {
+            value = default;
+            if (!double.TryParse(text, NumberStyles.AllowDecimalPoint | NumberStyles.AllowLeadingSign | NumberStyles.AllowLeadingWhite |
+                NumberStyles.AllowTrailingWhite, CultureInfo.CurrentCulture, out var seconds) ||
+                !double.IsFinite(seconds) || seconds < 0 || seconds >= TimeSpan.MaxValue.TotalSeconds)
+                return false;
+            value = TimeSpan.FromSeconds(seconds);
+            return true;
+        }
+    }
+
+    private enum CaptureAction { Area, Window, Display, Scrolling, Text, Qr, Color, RecordArea, RecordDisplay }
+}
