@@ -1,0 +1,280 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <data name="SettingsDesktop" xml:space="preserve"><value>Desktop</value></data>
+  <data name="SettingsFiles" xml:space="preserve"><value>Einstellungsdateien</value></data>
+  <data name="SettingsSupport" xml:space="preserve"><value>Info und Support</value></data>
+  <data name="PanelDisk" xml:space="preserve"><value>Laufwerk</value></data>
+  <data name="WindowsKeySystemMenu" xml:space="preserve"><value>Systemmenü mit der Windows-Taste öffnen</value></data>
+  <data name="SystemMenu" xml:space="preserve"><value>Systemmenü</value></data>
+  <data name="SearchAppsFiles" xml:space="preserve"><value>Apps und Dateien suchen</value></data>
+  <data name="AboutPC" xml:space="preserve"><value>Über diesen PC</value></data>
+  <data name="SystemSettings" xml:space="preserve"><value>Systemeinstellungen…</value></data>
+  <data name="DakoSettingsMenu" xml:space="preserve"><value>Dako-Einstellungen…</value></data>
+  <data name="RecentItems" xml:space="preserve"><value>Zuletzt verwendet</value></data>
+  <data name="OpenRecentFolder" xml:space="preserve"><value>Ordner „Zuletzt verwendet“ öffnen…</value></data>
+  <data name="TaskManagerMenu" xml:space="preserve"><value>Task-Manager…</value></data>
+  <data name="LockPC" xml:space="preserve"><value>Bildschirm sperren</value></data>
+  <data name="PowerOptionsMenu" xml:space="preserve"><value>Energieoptionen und Abmelden…</value></data>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <data name="RetryFeature" xml:space="preserve"><value>Erneut versuchen</value></data>
+  <data name="FeatureStartFailed" xml:space="preserve"><value>Start fehlgeschlagen</value></data>
+  <data name="CopyVersion" xml:space="preserve"><value>Versionsinformationen kopieren</value></data>
+  <data name="OpenSettingsFolder" xml:space="preserve"><value>Einstellungsordner öffnen</value></data>
+  <data name="VersionSummary" xml:space="preserve"><value>Dako {0} · {1} · Windows-Build {2}</value></data>
+  <data name="CheckForUpdates" xml:space="preserve"><value>Nach Updates suchen</value></data>
+  <data name="InstalledVersion" xml:space="preserve"><value>Installierte Version {0}</value></data>
+  <data name="UpdateFeedMissing" xml:space="preserve"><value>Es ist keine Update-Quelle eingerichtet.</value></data>
+  <data name="OpenReleasePage" xml:space="preserve"><value>Downloadseite öffnen</value></data>
+  <data name="CheckingForUpdates" xml:space="preserve"><value>Suche nach Updates…</value></data>
+  <data name="UpdateAvailable" xml:space="preserve"><value>Version {0} ist verfügbar.</value></data>
+  <data name="UpToDate" xml:space="preserve"><value>Dako ist auf dem neuesten Stand.</value></data>
+  <data name="UpdateCheckFailed" xml:space="preserve"><value>Die Suche nach Updates ist fehlgeschlagen.</value></data>
+  <data name="Sound" xml:space="preserve"><value>Audio</value></data>
+  <data name="System" xml:space="preserve"><value>System</value></data>
+  <data name="Controls" xml:space="preserve"><value>Steuerung</value></data>
+  <data name="Utilities" xml:space="preserve"><value>Werkzeuge</value></data>
+  <data name="Settings" xml:space="preserve"><value>Einstellungen</value></data>
+  <data name="Quit" xml:space="preserve"><value>Beenden</value></data>
+  <data name="General" xml:space="preserve"><value>Allgemein</value></data>
+  <data name="ShowDynamicIsland" xml:space="preserve"><value>Dynamic Island anzeigen</value></data>
+  <data name="DynamicIslandHint" xml:space="preserve"><value>Bewegen Sie den Mauszeiger über die Dynamic Island am oberen Bildschirmrand, um sie zu öffnen. Klicken Sie auf ihre Kopfzeile, um sie geöffnet zu lassen.</value></data>
+  <data name="Features" xml:space="preserve"><value>Funktionen</value></data>
+  <data name="Permissions" xml:space="preserve"><value>Berechtigungen</value></data>
+  <data name="Import" xml:space="preserve"><value>Einstellungen importieren…</value></data>
+  <data name="Export" xml:space="preserve"><value>Einstellungen exportieren…</value></data>
+  <data name="Startup" xml:space="preserve"><value>Bei der Anmeldung starten</value></data>
+  <data name="Compact" xml:space="preserve"><value>Kompaktes Layout</value></data>
+  <data name="Install" xml:space="preserve"><value>Installieren</value></data>
+  <data name="Uninstall" xml:space="preserve"><value>Deinstallieren</value></data>
+  <data name="NoCatalog" xml:space="preserve"><value>Diese Version enthält keine Funktionsmodule.</value></data>
+  <data name="OpenSettings" xml:space="preserve"><value>Windows-Einstellungen öffnen</value></data>
+  <data name="Microphone" xml:space="preserve"><value>Mikrofon</value></data>
+  <data name="MicrophoneDetail" xml:space="preserve"><value>Mikrofonzugriff für Desktop-Apps verwalten.</value></data>
+  <data name="Camera" xml:space="preserve"><value>Kamera</value></data>
+  <data name="CameraDetail" xml:space="preserve"><value>Kamerazugriff für Desktop-Apps verwalten.</value></data>
+  <data name="ScreenCapture" xml:space="preserve"><value>Bildschirmaufnahme</value></data>
+  <data name="ScreenCaptureDetail" xml:space="preserve"><value>Wählen Sie in Dako einen Bereich, ein Fenster oder einen Bildschirm für die Aufnahme aus.</value></data>
+  <data name="Notifications" xml:space="preserve"><value>Zugriff auf Benachrichtigungen</value></data>
+  <data name="NotificationsDetail" xml:space="preserve"><value>Zum Lesen von Benachrichtigungen sind eine Windows-Zustimmung und eine App-Paketidentität erforderlich.</value></data>
+  <data name="StartupDetail" xml:space="preserve"><value>Legen Sie fest, ob Dako bei der Anmeldung startet.</value></data>
+  <data name="Elevation" xml:space="preserve"><value>Als Administrator ausführen / UIAccess</value></data>
+  <data name="ElevationDetail" xml:space="preserve"><value>Windows schränkt den Fenster- und Eingabezugriff über Berechtigungsstufen hinweg ein.</value></data>
+  <data name="Unused" xml:space="preserve"><value>Diese Berechtigung wird von keiner Funktion mehr verwendet.</value></data>
+  <data name="TrayHelp" xml:space="preserve"><value>Ziehen Sie das Dako-Symbol aus dem Überlaufbereich in den Infobereich der Taskleiste.</value></data>
+  <data name="LoadError" xml:space="preserve"><value>Die Einstellungen konnten nicht geladen werden. Details stehen im lokalen Dako-Protokoll.</value></data>
+  <data name="Shortcuts" xml:space="preserve"><value>Tastenkürzel</value></data>
+  <data name="PresetEssential" xml:space="preserve"><value>Grundausstattung</value></data>
+  <data name="PresetWindows" xml:space="preserve"><value>Windows</value></data>
+  <data name="PresetBattery" xml:space="preserve"><value>Akku</value></data>
+  <data name="PresetPrompt" xml:space="preserve"><value>Installierte Funktionen durch diese Voreinstellung ersetzen? Die Einstellungen der einzelnen Funktionen bleiben erhalten.</value></data>
+  <data name="SearchFeatures" xml:space="preserve"><value>Funktionen suchen</value></data>
+  <data name="AllFeatures" xml:space="preserve"><value>Alle Funktionen</value></data>
+  <data name="InstalledFeatures" xml:space="preserve"><value>Installiert</value></data>
+  <data name="AvailableFeatures" xml:space="preserve"><value>Verfügbar</value></data>
+  <data name="FeatureAvailability" xml:space="preserve"><value>Verfügbarkeit der Funktionen</value></data>
+  <data name="NoMatchingFeatures" xml:space="preserve"><value>Keine passenden Funktionen gefunden.</value></data>
+  <data name="IslandFocus" xml:space="preserve"><value>Dynamic Island fokussieren</value></data>
+  <data name="IslandSections" xml:space="preserve"><value>Bereiche</value></data>
+  <data name="IslandBackToSection" xml:space="preserve"><value>Zurück zum Bereich</value></data>
+  <data name="IslandShowSections" xml:space="preserve"><value>Bereiche anzeigen</value></data>
+  <data name="IslandPin" xml:space="preserve"><value>Dynamic Island anheften</value></data>
+  <data name="IslandUnpin" xml:space="preserve"><value>Dynamic Island lösen</value></data>
+  <data name="IslandPinHint" xml:space="preserve"><value>Zum Anheften oder Lösen klicken</value></data>
+  <data name="IslandCameraDevice" xml:space="preserve"><value>Kameragerät</value></data>
+  <data name="IslandNowPlaying" xml:space="preserve"><value>Aktuelle Wiedergabe</value></data>
+  <data name="IslandTimer" xml:space="preserve"><value>Timer</value></data>
+  <data name="IslandDownloads" xml:space="preserve"><value>Downloads</value></data>
+  <data name="IslandCalendar" xml:space="preserve"><value>Kalender</value></data>
+  <data name="IslandNotifications" xml:space="preserve"><value>Benachrichtigungen</value></data>
+  <data name="IslandCameraMirror" xml:space="preserve"><value>Kameravorschau</value></data>
+  <data name="IslandAgents" xml:space="preserve"><value>KI-Agenten</value></data>
+  <data name="IslandMixer" xml:space="preserve"><value>Lautstärkemixer</value></data>
+  <data name="IslandFiles" xml:space="preserve"><value>Dateien</value></data>
+  <data name="IslandScratchpad" xml:space="preserve"><value>Notizblock</value></data>
+  <data name="IslandDisplay" xml:space="preserve"><value>Bildschirm</value></data>
+  <data name="IslandPrimaryDisplay" xml:space="preserve"><value>Hauptbildschirm</value></data>
+  <data name="IslandDisplayDisconnected" xml:space="preserve"><value>{0} — getrennt (Hauptbildschirm wird verwendet)</value></data>
+  <data name="IslandNoMedia" xml:space="preserve"><value>Keine Medienwiedergabe</value></data>
+  <data name="IslandMusicHint" xml:space="preserve"><value>Starte Musik in einer App, um sie hier zu sehen.</value></data>
+  <data name="IslandPlaybackProgress" xml:space="preserve"><value>Wiedergabefortschritt</value></data>
+  <data name="IslandPreviousTrack" xml:space="preserve"><value>Zurück</value></data>
+  <data name="IslandNextTrack" xml:space="preserve"><value>Weiter</value></data>
+  <data name="IslandPlay" xml:space="preserve"><value>Wiedergabe</value></data>
+  <data name="IslandPause" xml:space="preserve"><value>Pause</value></data>
+  <data name="IslandNotificationPackageRequired" xml:space="preserve"><value>Der Benachrichtigungszugriff erfordert eine paketierte Version.</value></data>
+  <data name="IslandNotificationAllow" xml:space="preserve"><value>Benachrichtigungszugriff erlauben</value></data>
+  <data name="IslandNotificationPrompt" xml:space="preserve"><value>Erlauben Sie den Benachrichtigungszugriff, um aktuelle Windows-Benachrichtigungen anzuzeigen.</value></data>
+  <data name="IslandNotificationDenied" xml:space="preserve"><value>Windows hat den Benachrichtigungszugriff verweigert.</value></data>
+  <data name="IslandNotificationEmpty" xml:space="preserve"><value>Keine aktuellen Benachrichtigungen</value></data>
+  <data name="IslandNotificationUnavailable" xml:space="preserve"><value>Der Benachrichtigungszugriff ist nicht verfügbar.</value></data>
+  <data name="IslandCameraOff" xml:space="preserve"><value>Die Kamera ist ausgeschaltet.</value></data>
+  <data name="IslandCameraDefault" xml:space="preserve"><value>Standardkamera</value></data>
+  <data name="IslandCameraStart" xml:space="preserve"><value>Kamera starten</value></data>
+  <data name="IslandCameraStop" xml:space="preserve"><value>Kamera stoppen</value></data>
+  <data name="IslandCameraOpening" xml:space="preserve"><value>Kamera wird geöffnet…</value></data>
+  <data name="IslandCameraNoDevices" xml:space="preserve"><value>Keine Kamera erkannt.</value></data>
+  <data name="IslandCameraPreferredMissing" xml:space="preserve"><value>Gespeicherte Kamera nicht verfügbar. Die Standardkamera wird verwendet.</value></data>
+  <data name="IslandCameraPrivacy" xml:space="preserve"><value>Datenschutzeinstellungen für die Kamera</value></data>
+  <data name="IslandCameraDenied" xml:space="preserve"><value>Windows hat den Kamerazugriff blockiert.</value></data>
+  <data name="IslandCameraUnavailable" xml:space="preserve"><value>Die Kameravorschau ist nicht verfügbar.</value></data>
+  <data name="IslandCameraNoFrames" xml:space="preserve"><value>Die Kamera sendet kein Video mehr.</value></data>
+  <data name="IslandTimerKeyboardHelp" xml:space="preserve"><value>Bild auf oder Bild ab ändert den Timer um zehn Minuten. Pos1 setzt eine Minute. Ende setzt 180 Minuten.</value></data>
+  <data name="IslandStopwatch" xml:space="preserve"><value>Stoppuhr</value></data>
+  <data name="IslandTimerModeSelected" xml:space="preserve"><value>Ausgewählt</value></data>
+  <data name="IslandTimerStart" xml:space="preserve"><value>Starten</value></data>
+  <data name="IslandTimerResume" xml:space="preserve"><value>Fortsetzen</value></data>
+  <data name="IslandTimerReset" xml:space="preserve"><value>Zurücksetzen</value></data>
+  <data name="IslandTimerRestart" xml:space="preserve"><value>Neu starten</value></data>
+  <data name="IslandTimerStartFocus" xml:space="preserve"><value>Fokus starten</value></data>
+  <data name="IslandTimerStartBreak" xml:space="preserve"><value>Pause starten</value></data>
+  <data name="IslandTimerMinutes" xml:space="preserve"><value>{0} Min.</value></data>
+  <data name="IslandTimerFinished" xml:space="preserve"><value>Timer abgelaufen</value></data>
+  <data name="IslandDownloadOpenFolder" xml:space="preserve"><value>Downloadordner öffnen</value></data>
+  <data name="IslandDownloadChecking" xml:space="preserve"><value>Letzte Downloads werden geprüft…</value></data>
+  <data name="IslandDownloadEmpty" xml:space="preserve"><value>Keine aktuellen Downloads</value></data>
+  <data name="IslandDownloading" xml:space="preserve"><value>Download läuft</value></data>
+  <data name="IslandDownloadComplete" xml:space="preserve"><value>Download abgeschlossen</value></data>
+  <data name="IslandDownloadSaved" xml:space="preserve"><value>Gesichert</value></data>
+  <data name="IslandDownloadReveal" xml:space="preserve"><value>Im Explorer anzeigen</value></data>
+  <data name="IslandDownloadRevealName" xml:space="preserve"><value>{0} im Explorer anzeigen</value></data>
+  <data name="IslandCalendarChoose" xml:space="preserve"><value>Kalenderdatei auswählen</value></data>
+  <data name="IslandCalendarRemove" xml:space="preserve"><value>Kalender entfernen</value></data>
+  <data name="IslandCalendarLoading" xml:space="preserve"><value>Kalender wird geladen…</value></data>
+  <data name="IslandCalendarHint" xml:space="preserve"><value>Wählen Sie eine lokale .ics-Datei für die nächsten sieben Tage.</value></data>
+  <data name="IslandCalendarEmpty" xml:space="preserve"><value>Keine bevorstehenden Termine</value></data>
+  <data name="IslandCalendarMissing" xml:space="preserve"><value>Die Kalenderdatei fehlt. Wählen Sie ihren aktuellen Speicherort.</value></data>
+  <data name="IslandCalendarDenied" xml:space="preserve"><value>Windows hat den Zugriff auf diese Kalenderdatei verweigert.</value></data>
+  <data name="IslandCalendarError" xml:space="preserve"><value>Die Kalenderdatei konnte nicht gelesen werden.</value></data>
+  <data name="IslandCalendarTooLarge" xml:space="preserve"><value>Wählen Sie eine Kalenderdatei mit höchstens 8 MiB.</value></data>
+  <data name="IslandCalendarRefresh" xml:space="preserve"><value>Aktualisieren</value></data>
+  <data name="IslandCalendarAllDay" xml:space="preserve"><value>Ganztägig</value></data>
+  <data name="IslandCalendarUntitled" xml:space="preserve"><value>Termin ohne Titel</value></data>
+  <data name="IslandCalendarBusy" xml:space="preserve"><value>Eine andere App verwendet die Kalenderdatei. Dako versucht es erneut.</value></data>
+  <data name="IslandClaudeActivity" xml:space="preserve"><value>Aktuelle Sitzungstätigkeit von Claude Code anzeigen</value></data>
+  <data name="IslandAgentsChecking" xml:space="preserve"><value>Agentenaktivität wird geprüft…</value></data>
+  <data name="IslandAgentRunning" xml:space="preserve"><value>{0} · Aktiv</value></data>
+  <data name="IslandAgentUpdated" xml:space="preserve"><value>Sitzung aktualisiert · {0:g}</value></data>
+  <data name="IslandAgentsEmpty" xml:space="preserve"><value>Keine laufenden Agenten-Apps erkannt.</value></data>
+  <data name="IslandAgentsNoActivity" xml:space="preserve"><value>Keine laufenden Agenten oder aktuellen Sitzungen gefunden.</value></data>
+  <data name="IslandAgentsError" xml:space="preserve"><value>Die Agentenaktivität konnte nicht geprüft werden.</value></data>
+  <data name="IslandCopilotActivity" xml:space="preserve"><value>Aktuelle Sitzungstätigkeit von GitHub Copilot CLI anzeigen</value></data>
+  <data name="IslandOpenCodeActivity" xml:space="preserve"><value>Aktuelle Sitzungstätigkeit von OpenCode anzeigen</value></data>
+  <data name="IslandSectionKeyboardHelp" xml:space="preserve"><value>Strg+Tab wechselt zum nächsten Bereich, Strg+Umschalt+Tab zum vorherigen.</value></data>
+  <data name="IslandShelfDrop" xml:space="preserve"><value>Dateien, Text oder Links auf Shelf ablegen.</value></data>
+  <data name="IslandPomodoroShortBreak" xml:space="preserve"><value>Kurze Pause</value></data>
+  <data name="IslandPomodoroLongBreak" xml:space="preserve"><value>Lange Pause</value></data>
+  <data name="IslandPomodoroInterval" xml:space="preserve"><value>Alle</value></data>
+  <data name="IslandPomodoroSessions" xml:space="preserve"><value>Einheiten</value></data>
+  <data name="IslandPomodoroDone" xml:space="preserve"><value>Fertig</value></data>
+  <data name="IslandPomodoroFocus" xml:space="preserve"><value>Fokus</value></data>
+  <data name="IslandPomodoroBreak" xml:space="preserve"><value>Pause</value></data>
+  <data name="IslandDownloadOpenName" xml:space="preserve"><value>{0} öffnen</value></data>
+  <data name="IslandDownloadChooseFolder" xml:space="preserve"><value>Ordner auswählen…</value></data>
+  <data name="IslandDownloadClearFolder" xml:space="preserve"><value>Ordner vergessen</value></data>
+  <data name="IslandDownloadChooseHint" xml:space="preserve"><value>Wähle einen Ordner für Downloads aus.</value></data>
+  <data name="IslandDownloadFolderUnavailable" xml:space="preserve"><value>Der Download-Ordner ist nicht verfügbar. Wähle ihn erneut oder einen anderen Ordner aus.</value></data>
+  <data name="IslandDownloadTotalUnknown" xml:space="preserve"><value>Gesamtgröße unbekannt</value></data>
+  <data name="IslandDownloadAddToShelf" xml:space="preserve"><value>{0} zur Ablage hinzufügen</value></data>
+  <data name="IslandCollapse" xml:space="preserve"><value>Insel einklappen</value></data>
+  <data name="IslandSectionSearch" xml:space="preserve"><value>Bereiche suchen</value></data>
+  <data name="IslandSearch" xml:space="preserve"><value>Suchen</value></data>
+  <data name="IslandSectionSearchClear" xml:space="preserve"><value>Suche löschen</value></data>
+  <data name="IslandSectionNoResults" xml:space="preserve"><value>Keine Ergebnisse</value></data>
+  <data name="IslandCalendarPreviousWeek" xml:space="preserve"><value>Vorherige Woche</value></data>
+  <data name="IslandCalendarToday" xml:space="preserve"><value>Heute</value></data>
+  <data name="IslandCalendarNextWeek" xml:space="preserve"><value>Nächste Woche</value></data>
+  <data name="IslandCalendarOpen" xml:space="preserve"><value>Kalender öffnen</value></data>
+  <data name="IslandCalendarOngoing" xml:space="preserve"><value>Läuft</value></data>
+  <data name="IslandCalendarNext" xml:space="preserve"><value>Als Nächstes</value></data>
+  <data name="IslandCalendarHasEvents" xml:space="preserve"><value>Mit Terminen</value></data>
+  <data name="IslandCalendarSelectedDay" xml:space="preserve"><value>Ausgewählt</value></data>
+  <data name="IslandCalendarMonth" xml:space="preserve"><value>Monat</value></data>
+  <data name="IslandCalendarPreviousMonth" xml:space="preserve"><value>Vorheriger Monat</value></data>
+  <data name="IslandCalendarNextMonth" xml:space="preserve"><value>Nächster Monat</value></data>
+  <data name="IslandOutputVolume" xml:space="preserve"><value>Ausgabelautstärke</value></data>
+  <data name="IslandMuteOutput" xml:space="preserve"><value>Ausgabe stummschalten</value></data>
+  <data name="IslandUnmuteOutput" xml:space="preserve"><value>Ausgabe einschalten</value></data>
+  <data name="IslandSoundOutput" xml:space="preserve"><value>Audioausgabe</value></data>
+  <data name="IslandNoAudioOutput" xml:space="preserve"><value>Keine Audioausgabe</value></data>
+  <data name="IslandAudioFailed" xml:space="preserve"><value>Audioausgabe konnte nicht geändert werden</value></data>
+  <data name="IslandPlaybackFailed" xml:space="preserve"><value>Wiedergabe konnte nicht geändert werden.</value></data>
+  <data name="IslandKeepAwake" xml:space="preserve"><value>Wachhalten</value></data>
+  <data name="IslandAppPanel" xml:space="preserve"><value>App-Bereich</value></data>
+  <data name="IslandCommandBar" xml:space="preserve"><value>Befehlsleiste</value></data>
+  <data name="IslandControlMoveUp" xml:space="preserve"><value>Nach oben</value></data>
+  <data name="IslandControlMoveDown" xml:space="preserve"><value>Nach unten</value></data>
+  <data name="IslandControlUnavailable" xml:space="preserve"><value>Aktiviere die Funktion, um dieses Steuerelement zu verwenden.</value></data>
+  <data name="IslandControlsEmpty" xml:space="preserve"><value>Keine Elemente aktiviert.</value></data>
+  <data name="IslandControlShortcuts" xml:space="preserve"><value>Kurzbefehle</value></data>
+  <data name="IslandControlVolume" xml:space="preserve"><value>Lautstärke</value></data>
+  <data name="IslandControlMusic" xml:space="preserve"><value>Musik</value></data>
+  <data name="IslandBrightness" xml:space="preserve"><value>Helligkeit</value></data>
+  <data name="IslandBrightnessEnable" xml:space="preserve"><value>Helligkeit über die Insel steuern</value></data>
+  <data name="IslandBrightnessNoDisplays" xml:space="preserve"><value>Keine Bildschirme</value></data>
+  <data name="IslandBrightnessDisplay" xml:space="preserve"><value>Bildschirmhelligkeit</value></data>
+  <data name="IslandBrightnessFailed" xml:space="preserve"><value>Helligkeit konnte nicht geändert werden.</value></data>
+  <data name="IslandMuteMicrophone" xml:space="preserve"><value>Mikrofon stummschalten</value></data>
+  <data name="IslandUnmuteMicrophone" xml:space="preserve"><value>Mikrofon wieder aktivieren</value></data>
+  <data name="IslandNoMicrophones" xml:space="preserve"><value>Keine Mikrofone</value></data>
+  <data name="IslandMicrophoneFailed" xml:space="preserve"><value>Mikrofon-Stummschaltung konnte nicht geändert werden.</value></data>
+  <data name="IslandScreenshot" xml:space="preserve"><value>Bildschirmfoto</value></data>
+  <data name="IslandScreenRecording" xml:space="preserve"><value>Bildschirmaufnahme</value></data>
+  <data name="IslandStopRecording" xml:space="preserve"><value>Aufnahme stoppen</value></data>
+  <data name="IslandCaptureFailed" xml:space="preserve"><value>Aufnahme konnte nicht gestartet werden.</value></data>
+  <data name="RecordingSupportTitle" xml:space="preserve"><value>Aufnahmeunterstützung</value></data>
+  <data name="RecordingSupportHint" xml:space="preserve"><value>Aufnahme und Medienkonvertierung verwenden FFmpeg.</value></data>
+  <data name="RecordingSupportLocate" xml:space="preserve"><value>FFmpeg suchen…</value></data>
+  <data name="RecordingSupportAutomatic" xml:space="preserve"><value>Automatische Erkennung verwenden</value></data>
+  <data name="RecordingSupportChecking" xml:space="preserve"><value>Aufnahmeunterstützung wird geprüft…</value></data>
+  <data name="RecordingSupportDownload" xml:space="preserve"><value>FFmpeg herunterladen…</value></data>
+  <data name="RecordingSupportEnvironment" xml:space="preserve"><value>DAKO_FFMPEG legt die Aufnahmeunterstützung fest.</value></data>
+  <data name="RecordingSupportReady" xml:space="preserve"><value>Aufnahmeunterstützung ist bereit.</value></data>
+  <data name="RecordingSupportMissing" xml:space="preserve"><value>Aufnahmeunterstützung fehlt. Wähle FFmpeg unter Einstellungen → Aufnahmeunterstützung aus.</value></data>
+  <data name="RecordingSupportInvalid" xml:space="preserve"><value>Wähle eine funktionierende FFmpeg-Programmdatei.</value></data>
+  <data name="RecordingSupportUnavailable" xml:space="preserve"><value>Aufnahmeunterstützung ist nicht verfügbar. Wähle FFmpeg oder verwende die automatische Erkennung.</value></data>
+  <data name="IslandNetwork" xml:space="preserve"><value>Netzwerk</value></data>
+  <data name="SpeedTestRun" xml:space="preserve"><value>Geschwindigkeitstest</value></data>
+  <data name="SpeedTestAgain" xml:space="preserve"><value>Erneut testen</value></data>
+  <data name="SpeedTestLatency" xml:space="preserve"><value>Latenz</value></data>
+  <data name="SpeedTestTesting" xml:space="preserve"><value>Wird getestet…</value></data>
+  <data name="SpeedTestFailed" xml:space="preserve"><value>Test fehlgeschlagen</value></data>
+  <data name="NetworkDownload" xml:space="preserve"><value>Download</value></data>
+  <data name="NetworkUpload" xml:space="preserve"><value>Upload</value></data>
+  <data name="NetworkSession" xml:space="preserve"><value>Diese Sitzung</value></data>
+  <data name="NetworkMeasuring" xml:space="preserve"><value>Wird gemessen…</value></data>
+  <data name="NetworkSpeedUnit" xml:space="preserve"><value>Einheit der Netzwerkgeschwindigkeit</value></data>
+  <data name="MonitorGraphScale" xml:space="preserve"><value>Diagrammskala anzeigen</value></data>
+  <data name="SystemMemory" xml:space="preserve"><value>Arbeitsspeicher</value></data>
+  <data name="SystemBattery" xml:space="preserve"><value>Batterie</value></data>
+  <data name="SystemDiskAvailable" xml:space="preserve"><value>Verfügbar</value></data>
+  <data name="SystemPower" xml:space="preserve"><value>Energie</value></data>
+  <data name="SystemReadingUnavailable" xml:space="preserve"><value>Messwert nicht verfügbar</value></data>
+  <data name="SystemCharging" xml:space="preserve"><value>Wird geladen</value></data>
+  <data name="SystemOnBattery" xml:space="preserve"><value>Im Batteriebetrieb</value></data>
+  <data name="SystemPluggedIn" xml:space="preserve"><value>Am Netzteil</value></data>
+  <data name="SystemUsage" xml:space="preserve"><value>Hardware-Auslastung</value></data>
+  <data name="SystemTemperature" xml:space="preserve"><value>Temperaturen</value></data>
+  <data name="SystemUptime" xml:space="preserve"><value>Aktiv seit</value></data>
+  <data name="SystemUsed" xml:space="preserve"><value>Belegt</value></data>
+  <data name="SystemDiskRead" xml:space="preserve"><value>Lesen</value></data>
+  <data name="SystemDiskWrite" xml:space="preserve"><value>Schreiben</value></data>
+  <data name="SystemCharge" xml:space="preserve"><value>Ladung</value></data>
+  <data name="SystemBatteryHealth" xml:space="preserve"><value>Batteriezustand</value></data>
+  <data name="SystemCpuApps" xml:space="preserve"><value>CPU-Apps</value></data>
+  <data name="IslandMetricBack" xml:space="preserve"><value>Zurück zu System</value></data>
+  <data name="IslandCombineActivities" xml:space="preserve"><value>Aktivitäten kombinieren</value></data>
+  <data name="IslandCompactTimerMinutes" xml:space="preserve"><value>{0} Min.</value></data>
+  <data name="IslandCompactTimerSeconds" xml:space="preserve"><value>{0} Sek.</value></data>
+  <data name="IslandCalendarShowCountdown" xml:space="preserve"><value>Countdown bis zum Terminbeginn anzeigen</value></data>
+  <data name="IslandCalendarShowTimeLeft" xml:space="preserve"><value>Verbleibende Terminzeit anzeigen</value></data>
+  <data name="IslandCalendarCountdownLead" xml:space="preserve"><value>Zeit vor dem Termin</value></data>
+  <data name="IslandCalendarAddCountdown" xml:space="preserve"><value>Countdown hinzufügen</value></data>
+  <data name="IslandCalendarRemoveCountdown" xml:space="preserve"><value>Countdown entfernen</value></data>
+  <data name="IslandCalendarCountdownSelected" xml:space="preserve"><value>Countdown</value></data>
+  <data name="IslandShowKeepAwakeActivity" xml:space="preserve"><value>Wachhalte-Aktivität anzeigen</value></data>
+  <data name="IslandKeepAwakeEndsIn" xml:space="preserve"><value>Endet in {0}</value></data>
+  <data name="IslandKeepAwakeUntilStopped" xml:space="preserve"><value>Bleibt wach, bis es beendet wird</value></data>
+  <data name="IslandKeepAwakeWhileCondition" xml:space="preserve"><value>Bleibt wach, solange die Bedingung erfüllt ist</value></data>
+  <data name="IslandShowLiveAgents" xml:space="preserve"><value>Aktive Agenten anzeigen</value></data>
+</root>
