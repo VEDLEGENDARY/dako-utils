@@ -277,4 +277,22 @@
   <data name="IslandKeepAwakeUntilStopped" xml:space="preserve"><value>Reste éveillé jusqu’à l’arrêt</value></data>
   <data name="IslandKeepAwakeWhileCondition" xml:space="preserve"><value>Reste éveillé tant que la condition est remplie</value></data>
   <data name="IslandShowLiveAgents" xml:space="preserve"><value>Afficher l’activité des agents en direct</value></data>
+  <data name="SearchSettings" xml:space="preserve"><value>Rechercher dans les réglages</value></data>
+  <data name="SolidMenuBar" xml:space="preserve"><value>Barre de menus opaque</value></data>
+  <data name="CompactMenuBar" xml:space="preserve"><value>Barre de menus compacte</value></data>
+  <data name="ClockFormat" xml:space="preserve"><value>Format de l’heure</value></data>
+  <data name="ClockSystemFormat" xml:space="preserve"><value>Format système</value></data>
+  <data name="ClockTwelveHour" xml:space="preserve"><value>Format 12 heures</value></data>
+  <data name="ClockTwentyFourHour" xml:space="preserve"><value>Format 24 heures</value></data>
+  <data name="ClockSeconds" xml:space="preserve"><value>Afficher les secondes</value></data>
+  <data name="ClockDay" xml:space="preserve"><value>Afficher le jour et la date</value></data>
+  <data name="RoundedGlass" xml:space="preserve"><value>Coins du verre arrondis</value></data>
+  <data name="IslandAttachedNotch" xml:space="preserve"><value>Utiliser une encoche attachée</value></data>
+  <data name="IslandCapsuleDefault" xml:space="preserve"><value>La capsule est la forme par défaut sous Windows.</value></data>
+  <data name="IslandAdvancedOptions" xml:space="preserve"><value>Options de Dynamic Island</value></data>
+  <data name="ClearRecentMenu" xml:space="preserve"><value>Effacer le menu</value></data>
+  <data name="PanelWallpaper" xml:space="preserve"><value>Fond d’écran</value></data>
+  <data name="AccentSource" xml:space="preserve"><value>Source de la couleur d’accentuation</value></data>
+  <data name="AccentWindows" xml:space="preserve"><value>Couleur Windows</value></data>
+  <data name="AccentBlue" xml:space="preserve"><value>Bleu Dako</value></data>
 </root>

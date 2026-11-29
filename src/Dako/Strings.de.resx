@@ -277,4 +277,22 @@
   <data name="IslandKeepAwakeUntilStopped" xml:space="preserve"><value>Bleibt wach, bis es beendet wird</value></data>
   <data name="IslandKeepAwakeWhileCondition" xml:space="preserve"><value>Bleibt wach, solange die Bedingung erfüllt ist</value></data>
   <data name="IslandShowLiveAgents" xml:space="preserve"><value>Aktive Agenten anzeigen</value></data>
+  <data name="SearchSettings" xml:space="preserve"><value>Einstellungen suchen</value></data>
+  <data name="SolidMenuBar" xml:space="preserve"><value>Undurchsichtige Menüleiste</value></data>
+  <data name="CompactMenuBar" xml:space="preserve"><value>Kompakte Menüleiste</value></data>
+  <data name="ClockFormat" xml:space="preserve"><value>Zeitformat</value></data>
+  <data name="ClockSystemFormat" xml:space="preserve"><value>Systemformat</value></data>
+  <data name="ClockTwelveHour" xml:space="preserve"><value>12-Stunden-Format</value></data>
+  <data name="ClockTwentyFourHour" xml:space="preserve"><value>24-Stunden-Format</value></data>
+  <data name="ClockSeconds" xml:space="preserve"><value>Sekunden anzeigen</value></data>
+  <data name="ClockDay" xml:space="preserve"><value>Tag und Datum anzeigen</value></data>
+  <data name="RoundedGlass" xml:space="preserve"><value>Abgerundete Glasecken</value></data>
+  <data name="IslandAttachedNotch" xml:space="preserve"><value>Angedockte Notch-Form verwenden</value></data>
+  <data name="IslandCapsuleDefault" xml:space="preserve"><value>Unter Windows ist die Kapselform voreingestellt.</value></data>
+  <data name="IslandAdvancedOptions" xml:space="preserve"><value>Dynamic-Island-Optionen</value></data>
+  <data name="ClearRecentMenu" xml:space="preserve"><value>Menü leeren</value></data>
+  <data name="PanelWallpaper" xml:space="preserve"><value>Hintergrundbild</value></data>
+  <data name="AccentSource" xml:space="preserve"><value>Akzentquelle</value></data>
+  <data name="AccentWindows" xml:space="preserve"><value>Windows-Akzent</value></data>
+  <data name="AccentBlue" xml:space="preserve"><value>Dako-Blau</value></data>
 </root>

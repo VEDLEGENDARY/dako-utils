@@ -17,6 +17,7 @@ using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Threading;
+using Dako.NotificationCenter;
 using Windows.UI.Notifications.Management;
 using static Dako.ShellStrings;
 using Forms = System.Windows.Forms;
@@ -30,12 +31,16 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
     Action? showAppPanel = null, Func<QuickToolsFeature?>? commandBar = null,
     Func<DisplaysFeature?>? displays = null, Action<string>? showControlSetup = null, Func<SoundFeature?>? sound = null,
     Func<FrameworkElement?>? networkMonitor = null, Func<IslandMetricKind, FrameworkElement?>? metricDetail = null,
-    InputHookService? menuInput = null) : IFeature
+    InputHookService? menuInput = null,
+    Func<FrameworkElement?>? notificationMonitor = null) : IFeature
 {
     internal const string Id = "dynamic-island";
     private const string OpenShortcut = "island.open";
     private const double CollapsedWidth = 166;
     internal const double CollapsedHeight = 32;
+    private const double CapsuleBarHeight = 20;
+    private const double CapsuleMargin = 2;
+    private const double IdleCapsuleHeight = CapsuleBarHeight + 2 * CapsuleMargin;
     private const double DownloadShortWing = 56;
     private const double DownloadMinimumWing = 44;
     private const double DownloadNameMinimumWing = 64;
@@ -76,6 +81,7 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
     private WindowEvents? foregroundEvents;
     private Border? capsule;
     private StackPanel? details;
+    private IslandArrival? arrival;
     private TextBlock? strip;
     private Button? downloadActivityButton;
     private MiddleEllipsisText? downloadActivityName;
@@ -342,6 +348,7 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
         preferredCompactActivity = preferredCompactCompanion = IslandCompactActivity.None;
         activityPickerHovered = activityCombinationMenuOpen = false;
         details = null;
+        arrival = null;
         page = null;
         pageScroller = null;
         pageTitle = null;
@@ -401,6 +408,8 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
             RenderDownloads();
         Reposition();
         UpdateStrip();
+        if (capsule is { } island && island.ActualWidth > 0 && island.ActualHeight > 0)
+            island.Clip = IslandOutline(island.ActualWidth, island.ActualHeight);
         if (showingSections && (page?.Content is not IslandSectionGallery gallery ||
             gallery.Compact != readSettings().IslandCompact))
             ShowSections();
@@ -567,16 +576,18 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
 
     private Border BuildPill()
     {
+        double height = readSettings().IslandAttachedNotch ? CollapsedHeight : IdleCapsuleHeight;
         capsule = new Border
         {
-            Width = CollapsedWidth, Height = CollapsedHeight, HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Top, Background = Brushes.Black,
-            Clip = AttachedNotchOutline(CollapsedWidth, CollapsedHeight)
+            Width = CollapsedWidth, Height = height, HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Top,
+            Clip = IslandOutline(CollapsedWidth, height)
         };
+        capsule.SetResourceReference(Border.BackgroundProperty, "Island.Body");
         AutomationProperties.SetName(capsule, "Dynamic Island");
         capsule.SizeChanged += (sender, size) =>
         {
-            ((Border)sender).Clip = AttachedNotchOutline(size.NewSize.Width, size.NewSize.Height);
+            ((Border)sender).Clip = IslandOutline(size.NewSize.Width, size.NewSize.Height);
             topBar?.SetNotchWidth(size.NewSize.Width);
         };
         var body = new StackPanel();
@@ -643,6 +654,7 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
         body.Children.Add(activityPicker);
         details = new StackPanel { Width = OpenWidth - 2 * HorizontalInset, HorizontalAlignment = HorizontalAlignment.Center,
             Margin = new Thickness(0, 0, 0, BottomInset), Visibility = Visibility.Hidden };
+        arrival = new IslandArrival(details);
         var band = new Grid { Height = HeaderHeight, Margin = new Thickness(0, 0, 0, PageGap) };
         band.ColumnDefinitions.Add(new ColumnDefinition());
         band.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(CollapsedWidth + 16) });
@@ -789,6 +801,28 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
         return downloadActivityButton = button;
     }
 
+    private IReadOnlyList<NotificationWidget> NotificationWidgets()
+    {
+        List<NotificationWidget> widgets =
+        [
+            new(Text("IslandTimer"), () => OpenCompactActivity(IslandSection.Timer),
+                () => clock.Active ? clock.Display : null),
+            new(Text("IslandNowPlaying"), () => OpenCompactActivity(IslandSection.Music),
+                () => media?.Title)
+        ];
+        if (systemMonitor is not null && readSettings().InstalledFeatures.Contains(SystemMonitorFeature.Id))
+            widgets.Add(new(Text("System"), () =>
+            {
+                lastHover = Environment.TickCount64;
+                ShowEmbedded(SystemMonitorFeature.Id, Text("System"), systemMonitor);
+                SetExpanded(true);
+            }, Preview: notificationMonitor));
+        if (keepAwake?.Invoke() is { } awake)
+            widgets.Add(new(Text("IslandKeepAwake"), awake.Open,
+                () => awake.IsActive ? awake.Remaining?.ToString(@"hh\:mm\:ss") ?? Text("IslandKeepAwake") : null));
+        return widgets;
+    }
+
     private void OpenCompactActivity(IslandSection section)
     {
         lastHover = Environment.TickCount64;
@@ -922,6 +956,18 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
         return (shoulder, Math.Min(Math.Min(28, height * 0.34), (width - 2 * shoulder) / 2));
     }
 
+    private Geometry IslandOutline(double width, double height)
+    {
+        if (readSettings().IslandAttachedNotch)
+            return AttachedNotchOutline(width, height);
+        double bodyWidth = Math.Max(0, width - 2 * CapsuleMargin);
+        double bodyHeight = Math.Max(0, height - 2 * CapsuleMargin);
+        double radius = Math.Min(28, Math.Min(bodyWidth, bodyHeight) / 2);
+        var geometry = new RectangleGeometry(new Rect(CapsuleMargin, CapsuleMargin, bodyWidth, bodyHeight), radius, radius);
+        geometry.Freeze();
+        return geometry;
+    }
+
     internal static Geometry AttachedNotchOutline(double width, double height)
     {
         const double tangent = 0.55228475;
@@ -1046,9 +1092,7 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
             }
             var tile = new Button { Content = layers, Height = 86, Margin = new Thickness(4),
                 HorizontalContentAlignment = HorizontalAlignment.Stretch,
-                Style = OverlayHost.ShellStyle("SectionTile"),
-                Background = new SolidColorBrush(Color.FromArgb(11, 255, 255, 255)),
-                BorderBrush = new SolidColorBrush(Color.FromArgb(10, 255, 255, 255)), ToolTip = title + " · " + shortcut };
+                Style = OverlayHost.ShellStyle("SectionTile"), ToolTip = title + " · " + shortcut };
             System.Windows.Automation.AutomationProperties.SetName(tile, title);
             AutomationProperties.SetAcceleratorKey(tile, shortcut);
             AutomationProperties.SetItemStatus(tile, selected ? Text("IslandTimerModeSelected") : string.Empty);
@@ -1261,6 +1305,7 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
         else if (!suppressed)
         {
             topBar ??= new IslandTopBar(showSettings, Reposition, UpdateStrip, commandBar);
+            topBar.Configure(settings, save, keepAwake, capture, NotificationWidgets);
             topBar.SetNotchWidth(capsule?.ActualWidth is > 0 and var drawnWidth ? drawnWidth : CollapsedWidth);
             topBar.Refresh(WindowService.Foreground);
             placement = topBar.ShowAt(selected.Bounds, placement);
@@ -1457,11 +1502,7 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
             leftRail.Visibility = value ? Visibility.Visible : Visibility.Collapsed;
         if (rightRail is not null)
             rightRail.Visibility = value ? Visibility.Visible : Visibility.Collapsed;
-        details.Visibility = value ? Visibility.Visible : Visibility.Hidden;
-        details.BeginAnimation(UIElement.OpacityProperty, null);
-        details.Opacity = value ? 1 : 0;
-        if (value)
-            details.BeginAnimation(UIElement.OpacityProperty, IslandTiming.ContentReveal(SystemParameters.ClientAreaAnimation));
+        arrival?.SetExpanded(value);
         if (value && showingSections && displayedSectionTools != SectionTools)
             ShowSections();
         else if (!showingSections && activeSection == IslandSection.Camera && value)
@@ -3570,6 +3611,7 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
             : showCompletion ? "✓  " + Text("IslandDownloadComplete")
             : expanded || !settings.IslandTopBar ? "Dynamic Island" : string.Empty;
         strip.Text = expanded || clock.Active ? string.Empty : title;
+        strip.Margin = settings.IslandAttachedNotch ? new Thickness(12, 7, 12, 5) : new Thickness(12, 4, 12, 2);
         bool showActivity = showDownload || showTimer || showMusic || showCalendar || showAwake || showAgent;
         strip.Visibility = expanded || showActivity || showPicker ? Visibility.Collapsed : Visibility.Visible;
         if (activityPickerHeaderSpace is not null)
@@ -3701,9 +3743,11 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
             double pickerWidth = showPicker && activityPicker is { } choices
                 ? Math.Max(choices.PreferredWidth(), CollapsedWidth + 2 * widestWing + 2 * IslandActivityPicker.SideInset)
                 : 0;
-            double maximumWidth = !showPicker && surface.ActualHeight == CollapsedHeight ? CollapsedWidth + 2 * sideRoom : double.PositiveInfinity;
+            // Live activities use their existing 32-DIP row so artwork and two-line labels remain readable.
+            double idleHeight = settings.IslandAttachedNotch || showActivity ? CollapsedHeight : IdleCapsuleHeight;
+            double maximumWidth = !showPicker && surface.ActualHeight <= CollapsedHeight ? CollapsedWidth + 2 * sideRoom : double.PositiveInfinity;
             AnimateSize(new Size(showPicker ? Math.Min(pickerWidth, Math.Max(1, standaloneDisplayWidth - 24)) : stripWidth,
-                showPicker ? CollapsedHeight + (activityPicker?.BodyHeight ?? 0) : CollapsedHeight),
+                showPicker ? CollapsedHeight + (activityPicker?.BodyHeight ?? 0) : idleHeight),
                 animated: surface.ActualWidth <= maximumWidth, maximumWidth: maximumWidth);
         }
         AutomationProperties.SetName(strip, title);

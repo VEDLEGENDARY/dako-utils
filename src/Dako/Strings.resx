@@ -277,4 +277,22 @@
   <data name="IslandKeepAwakeUntilStopped" xml:space="preserve"><value>Keeping awake until stopped</value></data>
   <data name="IslandKeepAwakeWhileCondition" xml:space="preserve"><value>Keeping awake while the condition is met</value></data>
   <data name="IslandShowLiveAgents" xml:space="preserve"><value>Show live agent activity</value></data>
+  <data name="SearchSettings" xml:space="preserve"><value>Search settings</value></data>
+  <data name="SolidMenuBar" xml:space="preserve"><value>Solid menu bar</value></data>
+  <data name="CompactMenuBar" xml:space="preserve"><value>Compact menu bar</value></data>
+  <data name="ClockFormat" xml:space="preserve"><value>Clock format</value></data>
+  <data name="ClockSystemFormat" xml:space="preserve"><value>System format</value></data>
+  <data name="ClockTwelveHour" xml:space="preserve"><value>12-hour time</value></data>
+  <data name="ClockTwentyFourHour" xml:space="preserve"><value>24-hour time</value></data>
+  <data name="ClockSeconds" xml:space="preserve"><value>Show seconds</value></data>
+  <data name="ClockDay" xml:space="preserve"><value>Show day and date</value></data>
+  <data name="RoundedGlass" xml:space="preserve"><value>Rounded glass corners</value></data>
+  <data name="IslandAttachedNotch" xml:space="preserve"><value>Use attached notch shape</value></data>
+  <data name="IslandCapsuleDefault" xml:space="preserve"><value>Capsule is the default shape on Windows.</value></data>
+  <data name="IslandAdvancedOptions" xml:space="preserve"><value>Dynamic Island options</value></data>
+  <data name="ClearRecentMenu" xml:space="preserve"><value>Clear Menu</value></data>
+  <data name="PanelWallpaper" xml:space="preserve"><value>Wallpaper</value></data>
+  <data name="AccentSource" xml:space="preserve"><value>Accent source</value></data>
+  <data name="AccentWindows" xml:space="preserve"><value>Windows accent</value></data>
+  <data name="AccentBlue" xml:space="preserve"><value>Dako blue</value></data>
 </root>

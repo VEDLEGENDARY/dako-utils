@@ -8,6 +8,11 @@ using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Media;
 using System.Windows.Threading;
+using Dako.Icons;
+using Dako.Material;
+using Dako.MenuPanel;
+using Dako.Controls;
+
 using Microsoft.Win32;
 using static Dako.ShellStrings;
 using Forms = System.Windows.Forms;
@@ -27,10 +32,13 @@ internal sealed class TrayApp : IDisposable
     private readonly Window flyout;
     private System.Drawing.Point panelAnchor;
     private string? panelSection;
-    private TabControl? panelTabs;
+    private TrayPanelView? panelView;
     private readonly Dictionary<string, double> panelScrollOffsets = new(StringComparer.Ordinal);
     private AppSettings settings = new();
     private Window? preferences;
+    private Window? featureOptions;
+    private ScrollViewer? featureOptionsBody;
+    private string? featureOptionsId;
     private Window? updatesWindow;
     private Window? recordingSupport;
     private string featureSearch = "";
@@ -54,7 +62,7 @@ internal sealed class TrayApp : IDisposable
             new FeatureRegistration(DynamicIslandFeature.Id, "Dynamic Island", "Utilities",
                 () => new DynamicIslandFeature(hotkeys, () => settings, Save,
                     ActiveScratchpad, ActiveShelf, ShowSettings, IslandMixer, IslandMonitor, ActiveCapture, ActiveKeepAwake,
-                    TogglePanel, ActiveCommandBar, ActiveDisplays, ShowIslandControlSetup, ActiveSound, IslandNetwork, IslandMetric, input), Capability.Camera, Capability.Notifications),
+                    TogglePanel, ActiveCommandBar, ActiveDisplays, ShowIslandControlSetup, ActiveSound, IslandNetwork, IslandMetric, input, notificationMonitor: NotificationMonitor), Capability.Camera, Capability.Notifications),
             new FeatureRegistration(SoundFeature.Id, "Volume Mixer", "Sound",
                 () => new SoundFeature(hotkeys, () => settings, Save), Capability.Microphone),
             new FeatureRegistration(SystemMonitorFeature.Id, "System Monitor", "System",
@@ -96,6 +104,8 @@ internal sealed class TrayApp : IDisposable
         using (var startup = Registry.CurrentUser.OpenSubKey(StartupKey))
             settings = settings with { RunAtStartup = startup?.GetValue(Program.AppName) is string };
 
+        Material.GlassHost.RoundedGlass = settings.RoundedGlass;
+        Theme.ThemeService.UseBlueAccent = settings.UseBlueAccent;
         Ffmpeg.Configure(settings.FfmpegPath);
         hotkeys.Configure(settings.Shortcuts, false);
         features.Apply(settings.InstalledFeatures, recoverFailures: true);
@@ -106,15 +116,13 @@ internal sealed class TrayApp : IDisposable
             ResizeMode = ResizeMode.NoResize,
             ShowInTaskbar = false,
             Topmost = true,
-            AllowsTransparency = true,
-            Background = Brushes.Transparent,
-            Foreground = Brushes.White,
             Width = 332, MinHeight = 220, SizeToContent = SizeToContent.Height,
             WindowStartupLocation = WindowStartupLocation.Manual
         };
+        GlassHost.Apply(flyout, GlassKind.Acrylic, CornerTier.Region, 20);
         flyout.SizeChanged += (_, _) =>
         {
-            if (flyout.IsVisible) MonitorService.AnchorToTray(flyout, panelAnchor, settings.Compact);
+            if (flyout.IsVisible) AnchorPanel();
         };
         flyout.Deactivated += (_, _) => flyout.Hide();
         flyout.KeyDown += (_, args) =>
@@ -161,118 +169,180 @@ internal sealed class TrayApp : IDisposable
         if (WindowService.IsApplicationWindow(foreground))
             panelTarget = foreground;
         panelAnchor = Forms.Cursor.Position;
-        MonitorService.AnchorToTray(flyout, panelAnchor, settings.Compact);
+        AnchorPanel();
         flyout.Show();
-        MonitorService.AnchorToTray(flyout, panelAnchor, settings.Compact);
+        AnchorPanel();
         flyout.Activate();
-        if (panelTabs is { } tabs)
-            FocusPanelTab(tabs);
+        if (panelView is { } panel)
+        {
+            panel.AnimateIn();
+            FocusPanelSelection(panel);
+        }
     }
+
 
     private void RefreshPanel()
     {
         bool focused = flyout.IsKeyboardFocusWithin;
-        var tabs = new TabControl { Style = OverlayHost.ShellStyle("ShellTabs"), BorderThickness = new Thickness(0) };
-        var awake = ActiveKeepAwake();
-        var displays = settings.IslandBrightnessEnabled ? ActiveDisplays() : null;
-        if (awake is not null) AddSection("IslandKeepAwake", "\uE708", () => awake.SettingsView);
-        if (displays is not null) AddSection("IslandBrightness", "\uE706", () => displays.SettingsView);
-        AddGroup("Sound", "\uE767");
-        AddGroup("System", "\uE950");
+        var pages = new List<TrayPanelPage>();
+        var utilities = features.Catalog
+            .Where(entry => entry.Tab == "Utilities" && entry.Id is not (DynamicIslandFeature.Id or KeepAwakeFeature.Id or DisplaysFeature.Id))
+            .Where(entry => features.Active(entry.Id) is not null)
+            .ToArray();
+        if (utilities.Length > 0)
+            pages.Add(new("Utilities", Text("Utilities"), Icon.Apps, () =>
+                TrayPanelView.Section(Text("Utilities"), Icon.Apps, PanelFeatures(utilities))));
         if (features.Active(SystemMonitorFeature.Id) is SystemMonitorFeature monitor)
-        {
-            AddSection("IslandNetwork", "\uE701", () => monitor.NetworkView);
-            AddSection("PanelDisk", "\uEDA2", () => monitor.MetricView(IslandMetricKind.Disk));
-            AddSection("SystemPower", "\uE83E", () => monitor.MetricView(IslandMetricKind.Power));
-        }
-        AddGroup("Utilities", "\uE90F");
-        AddGroup("Controls", "\uE9E9");
-        if (tabs.Items.Count == 0)
-            AddSection("Features", "\uE713", () => Button("Features", () => ShowSettingsTab(1)));
+            pages.Add(new("Monitor", Text("System"), Icon.Display, () => PanelMonitor(monitor)));
 
-        void AddGroup(string name, string glyph)
+        pages.Add(new("Controls", Text("Controls"), Icon.Tools, () =>
         {
-            var group = features.Catalog.Where(entry => entry.Tab == name)
-                .Select(entry => features.Active(entry.Id)).OfType<IFeature>()
-                .Where(feature => feature != awake && feature != displays).ToArray();
-            if (group.Length == 0) return;
-            AddSection(name, glyph, () =>
-            {
-                var body = new StackPanel();
-                foreach (var feature in group)
-                    if (feature.SettingsView is { } view) body.Children.Add(view);
-                return body;
-            });
-        }
-        void AddSection(string key, string glyph, Func<FrameworkElement> build)
-        {
-            var label = new TextBlock { Text = glyph, FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"),
-                FontSize = 13.5, TextAlignment = TextAlignment.Center };
-            var tab = new TabItem { Header = label, ToolTip = Text(key), Tag = key };
-            label.SetBinding(TextBlock.ForegroundProperty, new Binding(nameof(Control.Foreground)) { Source = tab });
-            System.Windows.Controls.Primitives.Selector.AddSelectedHandler(tab, (sender, args) =>
-            {
-                if (args.OriginalSource != sender) return;
-                panelSection = key;
-                if (tab.Content is not null)
-                    return;
-                var scroll = new ScrollViewer { Margin = new Thickness(0, 12, 0, 5), Padding = new Thickness(0, 0, 9, 0),
-                    Content = build(), Style = OverlayHost.ShellStyle("IslandScrollViewer"),
-                    VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
-                if (panelScrollOffsets.TryGetValue(key, out var offset))
-                    scroll.ScrollToVerticalOffset(offset);
-                scroll.ScrollChanged += (_, change) =>
-                {
-                    if (ReferenceEquals(change.OriginalSource, scroll) && ReferenceEquals(panelTabs, tabs) &&
-                        scroll.IsVisible && change.VerticalChange != 0)
-                        panelScrollOffsets[key] = change.VerticalOffset;
-                };
-                tab.Content = scroll;
-            });
-            System.Windows.Automation.AutomationProperties.SetName(tab, Text(key));
-            tabs.Items.Add(tab);
-        }
-        tabs.SelectedItem = tabs.Items.Cast<TabItem>().FirstOrDefault(tab => Equals(tab.Tag, panelSection)) ?? tabs.Items[0];
-        var header = new TextBlock
-        {
-            Text = Program.AppName, FontSize = 21, FontWeight = FontWeights.SemiBold,
-            Margin = new Thickness(5, 3, 0, 12)
-        };
-        var footer = new System.Windows.Controls.Primitives.UniformGrid { Rows = 1, Margin = new Thickness(0, 7, 0, 0) };
-        var settingsButton = Button("Settings", ShowSettings);
-        var quitButton = Button("Quit", Quit);
-        foreach (var button in new[] { settingsButton, quitButton })
-        {
-            button.Style = OverlayHost.ShellStyle("ShellButton");
-            button.HorizontalAlignment = HorizontalAlignment.Stretch;
-            button.Padding = new Thickness(10, 7, 10, 7);
-            button.Margin = new Thickness(3, 0, 3, 0);
-            footer.Children.Add(button);
-        }
-        var panel = new DockPanel();
-        UtilityUi.ApplyTheme(panel.Resources);
-        DockPanel.SetDock(header, Dock.Top);
-        panel.Children.Add(header);
-        DockPanel.SetDock(footer, Dock.Bottom);
-        panel.Children.Add(footer);
-        panel.Children.Add(tabs);
-        panelTabs = tabs;
-        flyout.Content = new Border
-        {
-            Background = OverlayHost.ShellBrush("ShellSurface"),
-            BorderBrush = OverlayHost.ShellBrush("ShellBorder"),
-            BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(22),
-            Padding = new Thickness(12), Child = panel
-        };
-        if (focused)
-            FocusPanelTab(tabs);
+            var awake = ActiveKeepAwake();
+            var displays = settings.IslandBrightnessEnabled ? ActiveDisplays() : null;
+            var audio = ActiveSound()?.PanelAudio;
+            var controls = features.Catalog.Where(entry => entry.Tab == "Controls" && features.Active(entry.Id) is not null).ToArray();
+            return TrayPanelView.OrderedCards(
+            [
+                new(KeepAwakeFeature.Id, Text("IslandKeepAwake"), Icon.Clock,
+                    awake is null ? null : () => TrayPanelSections.Awake(awake, () => settings)),
+                new(DisplaysFeature.Id, Text("IslandBrightness"), Icon.Brightness,
+                    displays is null ? null : () => TrayPanelSections.Brightness(displays)),
+                new(SoundFeature.Id, Text("IslandMixer"), Icon.Sound,
+                    audio is null ? null : () => TrayPanelSections.Mixer(audio, input, () => ShowFeatureSettings(SoundFeature.Id))),
+                new("feature-controls", Text("Controls"), Icon.Layout,
+                    controls.Length == 0 ? null : () => PanelFeatures(controls)),
+                new("quick-toggles", "Quick toggles", Icon.Settings, TrayPanelSections.Toggles),
+                new("wallpaper", Text("PanelWallpaper"), Icon.Display, TrayWallpaper.Create)
+            ], settings.TrayPanelCardOrder, input, order => Save(settings with { TrayPanelCardOrder = order }));
+        }));
+
+        var panel = new TrayPanelView(pages, panelSection, selected => panelSection = selected,
+            panelScrollOffsets, ShowSettings, Quit);
+        panelView = panel;
+        flyout.Content = panel;
+        if (flyout.IsVisible) AnchorPanel();
+        if (focused) FocusPanelSelection(panel);
     }
 
-    private void FocusPanelTab(TabControl tabs) => _ = flyout.Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
+    private void AnchorPanel()
     {
-        if (flyout.IsActive && ReferenceEquals(panelTabs, tabs) && tabs.SelectedItem is TabItem tab)
-            tab.Focus();
+        flyout.Width = settings.Compact ? 296 : 332;
+        MonitorService.AnchorToTray(flyout, panelAnchor, settings.Compact);
+        if (panelView is { } panel)
+        {
+            var work = Forms.Screen.FromPoint(panelAnchor).WorkingArea;
+            panel.MaxHeight = work.Height / VisualTreeHelper.GetDpi(flyout).DpiScaleY * .80;
+        }
+    }
+
+    private void FocusPanelSelection(TrayPanelView panel) => _ = flyout.Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
+    {
+        if (flyout.IsActive && ReferenceEquals(panelView, panel)) panel.FocusSelection();
     }));
+
+    private FrameworkElement PanelMonitor(SystemMonitorFeature monitor)
+    {
+        var page = new ContentControl { HorizontalContentAlignment = HorizontalAlignment.Stretch };
+        var overview = new StackPanel();
+        var metrics = monitor.TrayOverview(kind =>
+        {
+            var detail = new StackPanel();
+            detail.Children.Add(TrayPanelSections.Button("Back to System", () => page.Content = overview));
+            detail.Children.Add(monitor.MetricView(kind));
+            page.Content = detail;
+        });
+        overview.Children.Add(metrics);
+        overview.Children.Add(TrayPanelSections.Button("System Monitor options", () => ShowFeatureSettings(SystemMonitorFeature.Id)));
+        page.Content = overview;
+        return TrayPanelView.Section(Text("System"), Icon.Display, page);
+    }
+
+    private FrameworkElement PanelFeatures(IEnumerable<FeatureRegistration> entries)
+    {
+        var grid = new System.Windows.Controls.Primitives.UniformGrid { Columns = 4 };
+        foreach (var entry in entries)
+        {
+            var feature = features.Active(entry.Id);
+            Action open = feature switch
+            {
+                CaptureFeature capture => capture.Open,
+                MediaToolsFeature media => media.Open,
+                DiskImageFeature disks => disks.Open,
+                ClipboardFeature clipboard => clipboard.Open,
+                ScratchpadFeature scratchpad => scratchpad.Open,
+                PortManagerFeature ports => ports.Open,
+                CleanupFeature cleaner => cleaner.Open,
+                PackagesFeature packages => packages.Open,
+                CleaningModeFeature cleaning => cleaning.Open,
+                QuitAppsFeature quitApps => quitApps.Open,
+                ShelfFeature shelf => shelf.Open,
+                QuickToolsFeature quick => quick.Open,
+                _ => () => ShowFeatureSettings(entry.Id)
+            };
+            var (title, icon) = feature switch
+            {
+                CaptureFeature => ("Capture", Icon.Capture),
+                MediaToolsFeature => ("Media Tools", Icon.Video),
+                DiskImageFeature => ("Disk Images", Icon.Folder),
+                ClipboardFeature => ("Clipboard", Icon.Clipboard),
+                SnippetsFeature => ("Snippets", Icon.File),
+                ScratchpadFeature => ("Scratchpad", Icon.File),
+                PortManagerFeature => ("Ports", Icon.Network),
+                CleanupFeature => ("Cleaner", Icon.Tools),
+                InputFeature => ("Input", Icon.Keyboard),
+                WindowLayoutFeature => ("Windows", Icon.Layout),
+                _ => (entry.Name, Icon.Apps)
+            };
+            var tile = TrayPanelSections.Tile(title, icon, () => Try(open));
+            tile.ToolTip = entry.Name;
+            grid.Children.Add(tile);
+        }
+        return grid;
+    }
+
+    private void ShowFeatureSettings(string id)
+    {
+        if (featureOptionsId == id && featureOptions is { } existing)
+        {
+            if (existing.WindowState == WindowState.Minimized) SystemCommands.RestoreWindow(existing);
+            existing.Activate();
+            return;
+        }
+
+        if (features.Active(id)?.SettingsView is { } view)
+        {
+            flyout.Hide();
+            featureOptions?.Close();
+            var body = new ScrollViewer
+            {
+                Content = view, Padding = new Thickness(14),
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto
+            };
+            var title = features.Catalog.First(entry => entry.Id == id).Name;
+            UtilityUi.Show(null, title, 460, 470, _ => body, window =>
+            {
+                featureOptions = window;
+                featureOptionsId = window is null ? null : id;
+                featureOptionsBody = window is null ? null : body;
+            });
+            return;
+        }
+
+        featureSearch = features.Catalog.FirstOrDefault(feature => feature.Id == id)?.Name ?? string.Empty;
+        featureFilter = 0;
+        ShowSettingsTab(1);
+        RefreshSettings();
+    }
+
+    private void RefreshFeatureOptions()
+    {
+        if (featureOptionsId is not { } id || featureOptionsBody is not { } body)
+            return;
+        if (features.Active(id)?.SettingsView is { } view)
+            body.Content = view;
+        else
+            featureOptions?.Close();
+    }
 
     internal void ShowSettings()
     {
@@ -287,11 +357,12 @@ internal sealed class TrayApp : IDisposable
 
         preferences = new()
         {
-            Title = Program.AppName + " · " + Text("Settings"), Width = 780, Height = 560,
+            Title = Program.AppName + " · " + Text("Settings"), Width = 880, Height = 620,
             Background = OverlayHost.ShellBrush("ShellWindow"), Foreground = OverlayHost.ShellBrush("ShellForeground"),
-            MinWidth = 580, MinHeight = 380, UseLayoutRounding = true,
+            MinWidth = 720, MinHeight = 520, UseLayoutRounding = true,
             WindowStartupLocation = WindowStartupLocation.CenterScreen
         };
+        preferences.Content = new SettingsFrame(preferences);
         preferences.Closed += (_, _) => preferences = null;
         RefreshSettings();
         preferences.Show();
@@ -300,7 +371,7 @@ internal sealed class TrayApp : IDisposable
     private void ShowSettingsTab(int index)
     {
         ShowSettings();
-        if (preferences?.Content is TabControl tabs)
+        if (preferences?.Content is SettingsFrame { Tabs: { } tabs })
             tabs.SelectedIndex = index;
     }
 
@@ -325,17 +396,23 @@ internal sealed class TrayApp : IDisposable
         if (preferences is null)
             return;
 
-        var previousTabs = preferences.Content as TabControl;
+        if (preferences.Content is not SettingsFrame frame) return;
+        var previousTabs = frame.Tabs;
         var selected = previousTabs?.SelectedIndex ?? 0;
-        var tabs = new TabControl { Style = OverlayHost.ShellStyle("SettingsTabs"), Margin = new Thickness(16) };
+        var tabs = new TabControl();
         UtilityUi.ApplyTheme(tabs.Resources);
+        var desktop = new StackPanel();
         var general = new StackPanel { Margin = new Thickness(0, 0, 10, 0) };
-        SettingsCard(general, "SettingsDesktop",
+        SettingsCard(desktop, "SettingsDesktop",
             Checkbox("ShowDynamicIsland", settings.InstalledFeatures.Contains(DynamicIslandFeature.Id),
                 enabled => SetFeature(DynamicIslandFeature.Id, enabled)),
             SettingsDetail(Text("DynamicIslandHint"), new Thickness(26, 0, 0, 7)),
             Checkbox("WindowsKeySystemMenu", settings.WindowsKeySystemMenu,
                 value => Save(settings with { WindowsKeySystemMenu = value })),
+            Checkbox("Compact island", settings.IslandCompact, value => Save(settings with { IslandCompact = value })),
+            Checkbox("Show top bar", settings.IslandTopBar, value => Save(settings with { IslandTopBar = value })),
+            Checkbox("Show recent Codex session activity", settings.IslandShowCodexActivity,
+                value => Save(settings with { IslandShowCodexActivity = value })),
             Checkbox("Compact", settings.Compact, value => Save(settings with { Compact = value })),
             Checkbox("Startup", settings.RunAtStartup, value => Save(settings with { RunAtStartup = value })));
         var folder = Button("OpenSettingsFolder", () =>
@@ -352,11 +429,20 @@ internal sealed class TrayApp : IDisposable
         tabs.Items.Add(new TabItem { Header = Text("General"), Tag = "\uE713", Content = SettingsScroll(general) });
 
         var hub = new StackPanel { Margin = new Thickness(0, 0, 10, 0) };
-        var presets = ButtonRow(
-            Button("PresetEssential", () => ApplyPreset(DynamicIslandFeature.Id, SoundFeature.Id, SystemMonitorFeature.Id, KeepAwakeFeature.Id)),
-            Button("PresetWindows", () => ApplyPreset(WindowLayoutFeature.Id, AppSwitcherFeature.Id)),
-            Button("PresetBattery", () => ApplyPreset(SystemMonitorFeature.Id)));
-        presets.Margin = new Thickness(0, 0, 0, 12);
+        var presets = new SegmentedControl
+        {
+            ItemsSource = new[] { Text("PresetEssential"), Text("PresetWindows"), Text("PresetBattery") }, Height = 30,
+            Margin = new Thickness(0, 0, 0, 12)
+        };
+        presets.SelectionChanged += (_, _) =>
+        {
+            switch (presets.SelectedIndex)
+            {
+                case 0: ApplyPreset(DynamicIslandFeature.Id, SoundFeature.Id, SystemMonitorFeature.Id, KeepAwakeFeature.Id); break;
+                case 1: ApplyPreset(WindowLayoutFeature.Id, AppSwitcherFeature.Id); break;
+                case 2: ApplyPreset(SystemMonitorFeature.Id); break;
+            }
+        };
         hub.Children.Add(presets);
         var filters = new DockPanel { Margin = new Thickness(0, 0, 0, 12) };
         var searchFeatures = new TextBox { Style = OverlayHost.ShellStyle("ShellSearch"), Text = featureSearch,
@@ -381,10 +467,18 @@ internal sealed class TrayApp : IDisposable
             var id = entry.Id;
             var installed = settings.InstalledFeatures.Contains(id);
             var row = new DockPanel();
-            var button = Button(installed ? "Uninstall" : "Install", () => SetFeature(id, !installed));
-            System.Windows.Automation.AutomationProperties.SetName(button, $"{button.Content} · {entry.Name}");
+            var button = new Toggle { IsChecked = installed, VerticalAlignment = VerticalAlignment.Center };
+            button.Click += (_, _) => SetFeature(id, button.IsChecked == true);
+            System.Windows.Automation.AutomationProperties.SetName(button, entry.Name);
             DockPanel.SetDock(button, Dock.Right);
             row.Children.Add(button);
+            if (features.Active(id) is not null)
+            {
+                var options = Button("OpenSettings", () => ShowFeatureSettings(id));
+                System.Windows.Automation.AutomationProperties.SetName(options, $"{options.Content} · {entry.Name}");
+                DockPanel.SetDock(options, Dock.Right);
+                row.Children.Add(options);
+            }
             if (features.Failed(id))
             {
                 var retry = Button("RetryFeature", () =>
@@ -441,7 +535,57 @@ internal sealed class TrayApp : IDisposable
             Header = Text("Permissions"), Tag = "\uE72E", Content = SettingsScroll(permissions)
         });
         tabs.Items.Add(new TabItem { Header = Text("Shortcuts"), Tag = "\uE765", Content = ShortcutSettings.Create(hotkeys, () => settings, Save) });
-        if (previousTabs is not null && selected >= 0 &&
+        if (desktop.Children.Count == 0)
+            desktop.Children.Add(Checkbox("ShowDynamicIsland", settings.InstalledFeatures.Contains(DynamicIslandFeature.Id),
+                enabled => SetFeature(DynamicIslandFeature.Id, enabled)));
+
+        var shape = Checkbox("IslandAttachedNotch", settings.IslandAttachedNotch,
+            value => Save(settings with { IslandAttachedNotch = value }));
+        shape.ToolTip = Text("IslandCapsuleDefault");
+        desktop.Children.Add(Card.Group(shape));
+        if (features.Active(DynamicIslandFeature.Id) is not null)
+            desktop.Children.Add(Button("IslandAdvancedOptions", () => ShowFeatureSettings(DynamicIslandFeature.Id)));
+
+        void SaveBar(MenuBarPreferences value) => Save(settings with { MenuBar = value });
+        var bar = settings.MenuBar ?? new MenuBarPreferences();
+        var format = new PopUpButton { Label = Text("ClockFormat") + " · " + Text(bar.Clock switch
+        {
+            MenuBarClock.TwelveHour => "ClockTwelveHour",
+            MenuBarClock.TwentyFourHour => "ClockTwentyFourHour",
+            _ => "ClockSystemFormat"
+        }) };
+        format.SetMenu(() => new[]
+        {
+            Choice("ClockSystemFormat", MenuBarClock.System),
+            Choice("ClockTwelveHour", MenuBarClock.TwelveHour),
+            Choice("ClockTwentyFourHour", MenuBarClock.TwentyFourHour)
+        });
+        Menus.MenuEntry Choice(string key, MenuBarClock kind) => new(Text(key), Menus.MenuKind.Radio,
+            Checked: bar.Clock == kind, Invoke: () => SaveBar(bar with { Clock = kind }));
+        var accent = new PopUpButton
+        {
+            Label = Text("AccentSource") + " · " + Text(settings.UseBlueAccent ? "AccentBlue" : "AccentWindows")
+        };
+        accent.SetMenu(() => new[]
+        {
+            AccentChoice("AccentWindows", false),
+            AccentChoice("AccentBlue", true)
+        });
+        Menus.MenuEntry AccentChoice(string key, bool blue) => new(Text(key), Menus.MenuKind.Radio,
+            Checked: settings.UseBlueAccent == blue, Invoke: () => Save(settings with { UseBlueAccent = blue }));
+        desktop.Children.Add(Card.Group(
+            Checkbox("SolidMenuBar", bar.Solid, value => SaveBar(bar with { Solid = value })),
+            Checkbox("CompactMenuBar", bar.Compact, value => SaveBar(bar with { Compact = value })),
+            Checkbox("ClockSeconds", bar.ClockSeconds, value => SaveBar(bar with { ClockSeconds = value })),
+            Checkbox("ClockDay", bar.ClockDay, value => SaveBar(bar with { ClockDay = value })),
+            Checkbox("RoundedGlass", settings.RoundedGlass, value => Save(settings with { RoundedGlass = value })),
+            format,
+            accent));
+        tabs.Items.Add(SettingsFrame.Page(Text("SettingsDesktop"), Icon.Desktop, "#8652BA", new ScrollViewer
+        {
+            Content = desktop, VerticalScrollBarVisibility = ScrollBarVisibility.Auto
+        }));
+        if (previousTabs is not null && selected >= 0 && selected < tabs.Items.Count && selected < previousTabs.Items.Count &&
             previousTabs.Items[selected] is TabItem { Content: ScrollViewer previous } &&
             tabs.Items[selected] is TabItem { Content: ScrollViewer replacement })
         {
@@ -454,7 +598,8 @@ internal sealed class TrayApp : IDisposable
             }
         }
         tabs.SelectedIndex = selected;
-        preferences.Content = tabs;
+        SettingsFrame.Decorate(tabs);
+        frame.ShowTabs(tabs);
     }
 
     private static StackPanel SettingsCard(Panel parent, string titleKey, params UIElement[] elements)
@@ -470,10 +615,12 @@ internal sealed class TrayApp : IDisposable
         return contents;
     }
 
-    private static TextBlock SettingsDetail(string text, Thickness margin) => new()
+    private static TextBlock SettingsDetail(string text, Thickness margin)
     {
-        Text = text, Foreground = OverlayHost.ShellBrush("ShellMuted"), TextWrapping = TextWrapping.Wrap, Margin = margin
-    };
+        var label = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, Margin = margin };
+        label.SetResourceReference(TextBlock.ForegroundProperty, "Label.Secondary");
+        return label;
+    }
 
     private static ScrollViewer SettingsScroll(FrameworkElement content) => new()
     {
@@ -575,7 +722,14 @@ internal sealed class TrayApp : IDisposable
         var detail = Text(key + "Detail");
         if (!inUse && capability != Capability.Startup)
             detail += " " + Text("Unused");
-        var card = SettingsCard(panel, key, SettingsDetail(detail, new Thickness(0)));
+        var permission = new DockPanel();
+        var dot = new Border { Width = 8, Height = 8, CornerRadius = new CornerRadius(4),
+            VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) };
+        dot.SetResourceReference(Border.BackgroundProperty, inUse ? "Warning" : "Label.Tertiary");
+        DockPanel.SetDock(dot, Dock.Left);
+        permission.Children.Add(dot);
+        permission.Children.Add(SettingsDetail(detail, new Thickness(0)));
+        var card = SettingsCard(panel, key, permission);
         if (settingsUri is not null)
         {
             var button = Button("OpenSettings", () => Process.Start(new ProcessStartInfo(settingsUri)
@@ -597,6 +751,8 @@ internal sealed class TrayApp : IDisposable
             try
             {
                 settings = next;
+                Material.GlassHost.RoundedGlass = next.RoundedGlass;
+                Theme.ThemeService.UseBlueAccent = next.UseBlueAccent;
                 Ffmpeg.Configure(next.FfmpegPath);
                 hotkeys.Configure(next.Shortcuts, true);
                 features.Apply(next.InstalledFeatures);
@@ -607,6 +763,8 @@ internal sealed class TrayApp : IDisposable
             catch
             {
                 settings = previous;
+                Material.GlassHost.RoundedGlass = previous.RoundedGlass;
+                Theme.ThemeService.UseBlueAccent = previous.UseBlueAccent;
                 Ffmpeg.Configure(previous.FfmpegPath);
                 try
                 {
@@ -622,9 +780,9 @@ internal sealed class TrayApp : IDisposable
                 throw;
             }
         });
-        if (flyout.IsVisible) MonitorService.AnchorToTray(flyout, panelAnchor, settings.Compact);
         RefreshPanel();
         RefreshSettings();
+        RefreshFeatureOptions();
     }
 
     internal static void SetStartup(bool enabled)
@@ -663,7 +821,8 @@ internal sealed class TrayApp : IDisposable
 
     private static CheckBox Checkbox(string key, bool enabled, Action<bool> change)
     {
-        var box = new CheckBox { Content = Text(key), IsChecked = enabled, Margin = new Thickness(0, 0, 0, 10) };
+        var box = new Toggle { Content = new TextBlock { Text = Text(key), TextWrapping = TextWrapping.Wrap }, IsChecked = enabled };
+        System.Windows.Automation.AutomationProperties.SetName(box, Text(key));
         box.Click += (_, _) => change(box.IsChecked == true);
         return box;
     }
@@ -689,6 +848,8 @@ internal sealed class TrayApp : IDisposable
     private FrameworkElement? IslandMixer() => features.Active(SoundFeature.Id)?.SettingsView;
     private FrameworkElement? IslandMonitor() => (features.Active(SystemMonitorFeature.Id) as SystemMonitorFeature)?.IslandView(
         metric => (features.Active(DynamicIslandFeature.Id) as DynamicIslandFeature)?.ShowMetric(metric));
+    private FrameworkElement? NotificationMonitor() =>
+        (features.Active(SystemMonitorFeature.Id) as SystemMonitorFeature)?.NotificationOverview();
     private FrameworkElement? IslandNetwork() => (features.Active(SystemMonitorFeature.Id) as SystemMonitorFeature)?.NetworkView;
     private FrameworkElement? IslandMetric(IslandMetricKind kind) => (features.Active(SystemMonitorFeature.Id) as SystemMonitorFeature)?.MetricView(kind);
 
@@ -754,6 +915,7 @@ internal sealed class TrayApp : IDisposable
             return;
         disposed = true;
         recordingSupport?.Close();
+        featureOptions?.Close();
         features.Dispose();
         tray.Visible = false;
         tray.ContextMenuStrip?.Dispose();

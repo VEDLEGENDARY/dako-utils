@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
-using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Windows;
@@ -14,9 +13,12 @@ using System.Windows.Interop;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
-using NAudio.CoreAudioApi;
+using Dako.ControlCenter;
+using Dako.Material;
+using Dako.MenuBar;
+using Dako.NotificationCenter;
+using Dako.Menus;
 using Windows.Networking.Connectivity;
-using Windows.UI.ViewManagement;
 using Windows.Win32;
 using Windows.Win32.Foundation;
 using Windows.Win32.UI.WindowsAndMessaging;
@@ -31,7 +33,6 @@ internal sealed class IslandTopBar : IDisposable
     private static readonly int AppBarMessage = RegisterWindowMessage("Dako.IslandTopBar.AppBar");
     private static readonly int TaskbarCreated = RegisterWindowMessage("TaskbarCreated");
     private readonly Window window;
-    private readonly UISettings appearance = new();
     private readonly TextBlock clock;
     private readonly TextBlock compactClock;
     private readonly Button dateButton;
@@ -45,6 +46,8 @@ internal sealed class IslandTopBar : IDisposable
     private IDisposable? menuSubscription;
     private volatile WindowsMenuTap? menuTap;
     private readonly Button appMenuButton;
+    private readonly Button windowMenuButton;
+    private readonly Button helpMenuButton;
     private readonly Button explorerButton;
     private readonly Button controlCenterButton;
     private readonly ColumnDefinition notchSpace = new();
@@ -52,6 +55,14 @@ internal sealed class IslandTopBar : IDisposable
     private readonly Grid layout;
     private readonly TopBarControlRow appSlot;
     private readonly TopBarControlRow statusSlot;
+    private readonly Border barPlate;
+    private readonly Dictionary<string, Button> statusButtons;
+    private readonly List<(Button Button, Action Open)> menuTitles = [];
+    private MenuBarPreferences menuBar = new();
+    private AppSettings? configured;
+    private Action<AppSettings>? saveSettings;
+    private string? statusDrag;
+    private bool batteryAvailable = true;
     private readonly Action? compactRoomChanged;
     private double previousCompactRoom = double.NaN;
     private readonly Action reposition;
@@ -61,8 +72,21 @@ internal sealed class IslandTopBar : IDisposable
     private uint foregroundProcess;
     private IntPtr nativeMenuOwner;
     private NativeAppMenuItem[] nativeMenuGroups = [];
-    private ContextMenu? appMenu;
+    private readonly UiaMenuProvider uiaMenuProvider = new();
+    private IReadOnlyList<MenuEntry> uiaMenuRoots = [];
+    private IntPtr uiaMenuOwner;
+    private bool uiaLayoutDirty;
+    private int uiaRequest;
+    private readonly MenuHost menuHost = new();
+    private readonly SystemMenuModel systemMenu = new();
+    private readonly AppMenuModel appMenu = new();
+    private readonly HelpSearch helpSearch = new();
+    private readonly NotificationCenterHost notificationCenter = new();
+    private Func<IReadOnlyList<NotificationWidget>>? notificationWidgets;
+    private bool standardMenus;
     private Window? controlCenter;
+    private Func<KeepAwakeFeature?>? keepAwake;
+    private Func<CaptureFeature?>? capture;
     private Window? pendingControlCenterPlacement;
     private System.Drawing.Point? lastControlCenterPlacement;
     private long nextStatusUpdate;
@@ -84,7 +108,7 @@ internal sealed class IslandTopBar : IDisposable
             ApplyTopBarBackdrop();
         };
 
-        layout = new Grid { Margin = new Thickness(12, 0, 12, 0) };
+        layout = new Grid { Margin = new Thickness(10, 0, 10, 0), Background = Brushes.Transparent };
         layout.ColumnDefinitions.Add(new() { Width = new GridLength(1, GridUnitType.Star) });
         layout.ColumnDefinitions.Add(notchSpace);
         layout.ColumnDefinitions.Add(new() { Width = new GridLength(1, GridUnitType.Star) });
@@ -101,10 +125,19 @@ internal sealed class IslandTopBar : IDisposable
         appMenuButton.Content = application;
         appMenuButton.MaxWidth = 180;
         appMenuButton.IsEnabled = false;
+        windowMenuButton = Button("Window", "Window menu", OpenWindowMenu);
+        helpMenuButton = Button("Help", "Help and menu search", OpenHelpSearch);
+        windowMenuButton.IsEnabled = helpMenuButton.IsEnabled = false;
         explorerButton = Button("Files", "Open File Explorer", () => Open("explorer.exe"));
-        appSlot = new TopBarControlRow([systemButton, appMenuButton, explorerButton], [systemButton, appMenuButton, explorerButton],
+        UIElement[] initialTitles = [systemButton, appMenuButton, windowMenuButton, helpMenuButton, explorerButton];
+        appSlot = new TopBarControlRow(initialTitles, initialTitles,
             alignRight: false, flexible: appMenuButton, minimumFlexibleWidth: 56);
         layout.Children.Add(appSlot);
+        RegisterMenuTitle(systemButton, () => ToggleSystemMenu(false));
+        RegisterMenuTitle(appMenuButton, OpenAppMenu);
+        RegisterMenuTitle(windowMenuButton, OpenWindowMenu);
+        RegisterMenuTitle(helpMenuButton, OpenHelpMenu);
+        menuHost.SwitchMenu = SwitchBarMenu;
 
         batteryButton = Button("\uE83F", "Power and battery", () => Open("ms-settings:powersleep"), icon: true);
         networkButton = Button("\uE871", "Network settings", () => Open("ms-settings:network-status"), icon: true);
@@ -127,22 +160,51 @@ internal sealed class IslandTopBar : IDisposable
         controlCenterButton.Content = controlCenterIcon;
         controlCenterButton.IsVisibleChanged += (_, _) => QueueControlCenterPlacement();
         window.LocationChanged += (_, _) => QueueControlCenterPlacement();
-        dateButton = Button("", "Date and time settings", () => Open("ms-settings:dateandtime"));
-        timeButton = Button("", "Date and time settings", () => Open("ms-settings:dateandtime"));
+        dateButton = Button("", NotificationCenterTitle, ToggleNotificationCenter);
+        timeButton = Button("", NotificationCenterTitle, ToggleNotificationCenter);
         clock = new TextBlock();
         compactClock = new TextBlock();
         dateButton.Content = clock;
         timeButton.Content = compactClock;
-        statusSlot = new TopBarControlRow(
-            [batteryButton, networkButton, search, controlCenterButton, dateButton, timeButton],
-            [dateButton, timeButton, controlCenterButton, networkButton, batteryButton, search],
-            alignRight: true, alternatives: (dateButton, timeButton));
+        var volume = Button("\uE767", "Sound settings", () => Open("ms-settings:sound"), icon: true);
+        statusButtons = new(StringComparer.Ordinal)
+        {
+            ["battery"] = batteryButton, ["network"] = networkButton, ["volume"] = volume,
+            ["search"] = search, ["controls"] = controlCenterButton, ["clock"] = dateButton
+        };
+        foreach (var (id, button) in statusButtons)
+            button.Tag = id;
+        timeButton.Tag = "clock";
+        foreach (var button in statusButtons.Values.Append(timeButton))
+        {
+            button.PreviewMouseLeftButtonDown += (_, args) =>
+            {
+                if ((Keyboard.Modifiers & ModifierKeys.Alt) == 0) return;
+                statusDrag = (string)button.Tag;
+                args.Handled = true;
+            };
+            button.PreviewMouseLeftButtonUp += (_, args) =>
+            {
+                if (statusDrag is not { } source) return;
+                statusDrag = null;
+                args.Handled = true;
+                ReorderStatus(source, (string)button.Tag);
+            };
+        }
+        layout.MouseLeave += (_, _) => statusDrag = null;
+        layout.PreviewMouseRightButtonUp += (_, args) =>
+        {
+            OpenStatusMenu(args.Source as Button ?? (FrameworkElement)layout);
+            args.Handled = true;
+        };
+        statusSlot = new TopBarControlRow([], [], alignRight: true, alternatives: (dateButton, timeButton));
+        ApplyStatusItems();
         Grid.SetColumn(statusSlot, 2);
         layout.Children.Add(statusSlot);
-        window.Content = layout;
+        barPlate = new Border { Child = layout };
+        window.Content = barPlate;
         layout.LayoutUpdated += CompactLayoutUpdated;
-        SystemParameters.StaticPropertyChanged += SystemAppearanceChanged;
-        appearance.AdvancedEffectsEnabledChanged += AdvancedEffectsChanged;
+        Theme.Environment.Changed += RefreshBackdrop;
     }
 
     internal void SetNotchWidth(double width)
@@ -183,7 +245,7 @@ internal sealed class IslandTopBar : IDisposable
 
         Rectangle Move(uint dpi)
         {
-            int height = (int)Math.Round(Height * (dpi == 0 ? 1 : dpi / 96d));
+            int height = (int)Math.Round(window.Height * (dpi == 0 ? 1 : dpi / 96d));
             var area = Reserve(handle, display, height) ?? new Rectangle(workingArea.Location,
                 new System.Drawing.Size(workingArea.Width, height));
             var flags = SET_WINDOW_POS_FLAGS.SWP_NOACTIVATE;
@@ -250,9 +312,11 @@ internal sealed class IslandTopBar : IDisposable
 
     internal void Hide()
     {
+        InvalidateUiaMenus();
+        menuHost.Close();
+        helpSearch.Close();
+        notificationCenter.Close();
         SetMenuInput(null);
-        if (appMenu is not null)
-            appMenu.IsOpen = false;
         controlCenter?.Close();
         window.Hide();
         ReleaseReservation();
@@ -261,14 +325,14 @@ internal sealed class IslandTopBar : IDisposable
     internal void Refresh(IntPtr foreground)
     {
         var now = DateTime.Now;
-        var time = now.ToString("t");
-        var date = now.ToString("ddd MMM d") + "  " + time;
+        var time = menuBar.FormatClock(now, includeDate: false);
+        var date = menuBar.FormatClock(now, includeDate: true);
         if (clock.Text != date)
         {
             clock.Text = date;
             compactClock.Text = time;
-            AutomationProperties.SetName(dateButton, "Date and time settings, " + date);
-            AutomationProperties.SetName(timeButton, "Date and time settings, " + date);
+            AutomationProperties.SetName(dateButton, NotificationCenterTitle + ", " + date);
+            AutomationProperties.SetName(timeButton, NotificationCenterTitle + ", " + date);
             timeButton.ToolTip = date;
         }
         if (Environment.TickCount64 >= nextStatusUpdate)
@@ -276,7 +340,7 @@ internal sealed class IslandTopBar : IDisposable
             nextStatusUpdate = Environment.TickCount64 + 5000;
             RefreshStatus();
         }
-        if (appMenu?.IsOpen == true)
+        if (menuHost.IsOpen || helpSearch.IsOpen || notificationCenter.IsOpen)
             return;
         uint processId = WindowService.IsApplicationWindow(foreground) ? WindowService.ProcessId(foreground) : 0;
         RefreshNativeMenus(processId == 0 ? IntPtr.Zero : foreground);
@@ -299,19 +363,135 @@ internal sealed class IslandTopBar : IDisposable
             catch (System.ComponentModel.Win32Exception) { }
         }
         application.Text = title;
-        AutomationProperties.SetName(appMenuButton, title + " window actions");
+        AutomationProperties.SetName(appMenuButton, title + " menu");
+    }
+
+    internal void Configure(AppSettings settings, Action<AppSettings> save,
+        Func<KeepAwakeFeature?>? keepAwake = null, Func<CaptureFeature?>? capture = null,
+        Func<IReadOnlyList<NotificationWidget>>? notificationWidgets = null)
+    {
+        this.keepAwake = keepAwake;
+        this.capture = capture;
+        this.notificationWidgets = notificationWidgets;
+        saveSettings = save;
+        configured = settings;
+        var preferences = settings.MenuBar ?? new();
+        if (menuBar == preferences) return;
+        bool materialChanged = menuBar.Solid != preferences.Solid;
+        menuBar = preferences;
+        window.Height = menuBar.Compact ? 24 : Height;
+        if (materialChanged && window.IsLoaded)
+            ApplyTopBarBackdrop();
+        ApplyStatusItems();
+    }
+
+    private void ApplyStatusItems()
+    {
+        var ordered = menuBar.OrderedItems().SelectMany(id =>
+            id == "clock" ? new[] { dateButton, timeButton } : [statusButtons[id]]).ToArray();
+        foreach (var button in ordered)
+        {
+            var id = (string)button.Tag;
+            button.Visibility = menuBar.IsVisible(id) && (id != "battery" || batteryAvailable)
+                ? Visibility.Visible : Visibility.Collapsed;
+        }
+        statusSlot.SetItems(ordered, ordered);
+    }
+
+    private void SaveMenuBar(MenuBarPreferences preferences)
+    {
+        if (configured is not { } settings || saveSettings is not { } save)
+            return;
+        save(settings with { MenuBar = preferences });
+    }
+
+    private void ClearRecentItems()
+    {
+        if (configured is { } settings)
+            saveSettings?.Invoke(settings with { RecentItemsClearedAt = DateTimeOffset.UtcNow });
+    }
+
+    private void ReorderStatus(string source, string target)
+    {
+        if (source == target) return;
+        var order = menuBar.OrderedItems().ToList();
+        int destination = order.IndexOf(target);
+        order.Remove(source);
+        order.Insert(destination, source);
+        SaveMenuBar(menuBar with { Order = order.ToArray() });
+    }
+
+    private void OpenStatusMenu(FrameworkElement anchor)
+    {
+        notificationCenter.Close();
+        var entries = menuBar.OrderedItems().Select(id => new MenuEntry(id switch
+        {
+            "battery" => "Battery",
+            "network" => "Network",
+            "volume" => "Volume",
+            "search" => "Search",
+            "controls" => "Control Center",
+            _ => "Clock"
+        }, MenuKind.Check, Checked: menuBar.IsVisible(id), Invoke: () =>
+        {
+            var hidden = (menuBar.Hidden ?? []).ToHashSet(StringComparer.Ordinal);
+            if (!hidden.Remove(id)) hidden.Add(id);
+            SaveMenuBar(menuBar with { Hidden = hidden.ToArray() });
+        })).ToList();
+
+        entries.AddRange([
+            MenuEntry.Separator,
+            new("Solid menu bar", MenuKind.Check, Checked: menuBar.Solid,
+                Invoke: () => SaveMenuBar(menuBar with { Solid = !menuBar.Solid })),
+            new("Compact menu bar", MenuKind.Check, Checked: menuBar.Compact,
+                Invoke: () => SaveMenuBar(menuBar with { Compact = !menuBar.Compact })),
+            new("Clock format", Submenu: [
+                Clock("System format", MenuBarClock.System),
+                Clock("12-hour time", MenuBarClock.TwelveHour),
+                Clock("24-hour time", MenuBarClock.TwentyFourHour),
+                MenuEntry.Separator,
+                new("Show seconds", MenuKind.Check, Checked: menuBar.ClockSeconds,
+                    Invoke: () => SaveMenuBar(menuBar with { ClockSeconds = !menuBar.ClockSeconds })),
+                new("Show day and date", MenuKind.Check, Checked: menuBar.ClockDay,
+                    Invoke: () => SaveMenuBar(menuBar with { ClockDay = !menuBar.ClockDay }))
+            ])
+        ]);
+        menuHost.Show(anchor, entries, menuInput);
+
+        MenuEntry Clock(string label, MenuBarClock format) => new(label, MenuKind.Radio,
+            Checked: menuBar.Clock == format, Invoke: () => SaveMenuBar(menuBar with { Clock = format }));
+    }
+
+    private void RegisterMenuTitle(Button button, Action open)
+    {
+        menuTitles.Add((button, open));
+        button.MouseEnter += (_, _) =>
+        {
+            if (menuHost.Anchor != button && menuTitles.Any(title => title.Button == menuHost.Anchor))
+                open();
+        };
+    }
+
+    private void SwitchBarMenu(int direction)
+    {
+        var visible = menuTitles.Where(title => title.Button.IsVisible && title.Button.IsEnabled).ToArray();
+        int current = Array.FindIndex(visible, title => title.Button == menuHost.Anchor);
+        if (current < 0 || visible.Length < 2) return;
+        visible[(current + direction + visible.Length) % visible.Length].Open();
     }
 
     private void RefreshStatus()
     {
         var power = Forms.SystemInformation.PowerStatus;
         var charge = power.BatteryChargeStatus;
-        if (charge == Forms.BatteryChargeStatus.Unknown || charge.HasFlag(Forms.BatteryChargeStatus.NoSystemBattery))
-            batteryButton.Visibility = Visibility.Collapsed;
-        else
+        bool available = charge != Forms.BatteryChargeStatus.Unknown && !charge.HasFlag(Forms.BatteryChargeStatus.NoSystemBattery);
+        if (batteryAvailable != available)
         {
-            if (batteryButton.Visibility == Visibility.Collapsed)
-                batteryButton.Visibility = Visibility.Hidden;
+            batteryAvailable = available;
+            ApplyStatusItems();
+        }
+        if (available)
+        {
             var fraction = power.BatteryLifePercent;
             var charging = charge.HasFlag(Forms.BatteryChargeStatus.Charging);
             var description = "Battery " + fraction.ToString("P0");
@@ -363,22 +543,75 @@ internal sealed class IslandTopBar : IDisposable
 
     private void OpenAppMenu()
     {
+        notificationCenter.Close();
         var target = WindowService.Foreground;
         if (!WindowService.IsApplicationWindow(target))
             return;
-        ShowAppMenu(CreateAppMenu(target));
+        ShowBarMenu(appMenuButton, BuildAppMenu(target, NativeRoots(target)));
+    }
+
+    private IReadOnlyList<MenuEntry> BuildAppMenu(IntPtr target, IReadOnlyList<MenuEntry> native) =>
+        appMenu.Build(target, application.Text, native, configured ?? new AppSettings());
+
+    private IReadOnlyList<MenuEntry> NativeRoots(IntPtr target)
+    {
+        if (target != nativeMenuOwner) return [];
+        if (nativeMenuGroups.Length == 0)
+            return uiaMenuOwner == target ? uiaMenuRoots : [];
+        return nativeMenuGroups.Select(group => new MenuEntry(group.Caption, Enabled: group.Enabled,
+            Submenu: BarMenuEntries.Native(target, group))).ToArray();
+    }
+
+    private void OpenWindowMenu() =>
+        ShowBarMenu(windowMenuButton, WindowMenu.Build(WindowService.Foreground));
+
+    private void OpenHelpMenu() => ShowBarMenu(helpMenuButton, [new("Search menu commands…", Invoke: OpenHelpSearch)]);
+
+    private void OpenHelpSearch()
+    {
+        notificationCenter.Close();
+        var target = WindowService.Foreground;
+        if (!WindowService.IsApplicationWindow(target))
+            return;
+        menuHost.Close();
+        var native = NativeRoots(target);
+        var appRoots = standardMenus
+            ? new MenuEntry[]
+            {
+                new("Edit", Submenu: AppMenuModel.StandardEdit(target)),
+                new("View", Submenu: AppMenuModel.StandardView(target))
+            }
+            : native;
+        helpSearch.Toggle(helpMenuButton, target, [
+            new(application.Text, Submenu: BuildAppMenu(target, native)),
+            .. appRoots,
+            new("Window", Submenu: WindowMenu.Build(target))
+        ]);
     }
 
     private void RefreshNativeMenus(IntPtr foreground)
     {
-        nativeMenuOwner = foreground;
         IntPtr root = foreground != IntPtr.Zero ? NativeAppMenu.ForWindow(foreground) : IntPtr.Zero;
+        if (nativeMenuOwner != foreground || root != IntPtr.Zero && uiaMenuOwner != IntPtr.Zero)
+            InvalidateUiaMenus();
+        nativeMenuOwner = foreground;
+        if (foreground != IntPtr.Zero && root == IntPtr.Zero && uiaMenuOwner == IntPtr.Zero && window.IsVisible)
+        {
+            uiaMenuOwner = foreground;
+            _ = ReadUiaMenus(foreground, ++uiaRequest);
+        }
         NativeAppMenuItem[] groups = root == IntPtr.Zero ? [] : NativeAppMenu.Items(root)
             .Where(item => item.Submenu != IntPtr.Zero && !string.IsNullOrWhiteSpace(item.Caption)).Take(12).ToArray();
-        if (nativeMenuGroups.SequenceEqual(groups))
+        bool hasApp = foreground != IntPtr.Zero;
+        windowMenuButton.IsEnabled = helpMenuButton.IsEnabled = hasApp;
+        bool useStandardMenus = hasApp && root == IntPtr.Zero && uiaMenuRoots.Count == 0;
+        if (!uiaLayoutDirty && nativeMenuGroups.SequenceEqual(groups) && standardMenus == useStandardMenus)
             return;
 
+        uiaLayoutDirty = false;
         nativeMenuGroups = groups;
+        standardMenus = useStandardMenus;
+        if (menuTitles.Count > 2) menuTitles.RemoveRange(2, menuTitles.Count - 2);
         var controls = new List<UIElement> { systemButton, appMenuButton };
         foreach (var group in groups)
         {
@@ -386,75 +619,71 @@ internal sealed class IslandTopBar : IDisposable
             var button = Button(caption, caption, null);
             button.IsEnabled = group.Enabled;
             button.Click += (_, _) => OpenNativeMenu(button, group);
+            RegisterMenuTitle(button, () => OpenNativeMenu(button, group));
             controls.Add(button);
         }
-        if (groups.Length == 0)
-            controls.Add(explorerButton);
-        var order = controls.ToArray();
-        appSlot.SetItems(order, order);
-    }
-
-    private void OpenNativeMenu(Button placement, NativeAppMenuItem group)
-    {
-        var owner = nativeMenuOwner;
-        if (WindowService.Foreground == owner && CreateNativeMenu(placement, owner, group) is { HasItems: true } menu)
-            ShowAppMenu(menu);
-    }
-
-    private static ContextMenu? CreateNativeMenu(Button placement, IntPtr owner, NativeAppMenuItem group)
-    {
-        var process = WindowService.ProcessId(owner);
-        bool GroupCurrent() => process != 0 && WindowService.IsApplicationWindow(owner) &&
-            WindowService.ProcessId(owner) == process && NativeAppMenu.ForWindow(owner) == group.Parent && NativeAppMenu.IsCurrent(group);
-
-        if (!GroupCurrent())
-            return null;
-        var menu = new ContextMenu { PlacementTarget = placement, Placement = PlacementMode.Bottom };
-        int remaining = 160;
-        AddItems(menu.Items, group.Submenu, GroupCurrent, 0);
-        return menu;
-
-        void AddItems(ItemCollection items, IntPtr parent, Func<bool> parentCurrent, int depth)
+        foreach (var group in uiaMenuRoots)
         {
-            bool separator = false;
-            foreach (var entry in NativeAppMenu.Items(parent))
-            {
-                if (remaining <= 0)
-                    return;
-                if (entry.Separator)
-                {
-                    separator = items.Count > 0;
-                    continue;
-                }
-                var caption = entry.Caption;
-                if (string.IsNullOrWhiteSpace(caption) || (!entry.CanInvoke && entry.Submenu == IntPtr.Zero))
-                    continue;
-                remaining--;
-                var item = new MenuItem { Header = new TextBlock { Text = caption }, InputGestureText = entry.Shortcut,
-                    IsEnabled = entry.Enabled, IsChecked = entry.Checked, IsCheckable = entry.Checked };
-                AutomationProperties.SetName(item, caption);
-                bool EntryCurrent() => parentCurrent() && NativeAppMenu.IsCurrent(entry);
-                if (entry.Submenu != IntPtr.Zero)
-                {
-                    if (depth < 5)
-                        AddItems(item.Items, entry.Submenu, EntryCurrent, depth + 1);
-                    if (!item.HasItems)
-                        item.IsEnabled = false;
-                }
-                else
-                {
-                    item.Click += (_, _) =>
-                    {
-                        if (parentCurrent())
-                            NativeAppMenu.Invoke(owner, entry);
-                    };
-                }
-                if (separator)
-                    items.Add(new Separator());
-                separator = false;
-                items.Add(item);
-            }
+            if (group.Title is not { Length: > 0 } caption || group.Submenu is not { Count: > 0 } children)
+                continue;
+            AddStandardTitle(caption, owner =>
+                owner == uiaMenuOwner && group.StillValid?.Invoke() != false ? children : []);
         }
+        if (standardMenus)
+        {
+            AddStandardTitle("Edit", AppMenuModel.StandardEdit);
+            AddStandardTitle("View", AppMenuModel.StandardView);
+        }
+        controls.Add(windowMenuButton);
+        controls.Add(helpMenuButton);
+        menuTitles.Add((windowMenuButton, OpenWindowMenu));
+        menuTitles.Add((helpMenuButton, OpenHelpMenu));
+        if (groups.Length == 0 && uiaMenuRoots.Count == 0)
+            controls.Add(explorerButton);
+        UIElement[] first = [systemButton, appMenuButton, windowMenuButton, helpMenuButton];
+        appSlot.SetItems(controls.ToArray(), [.. first, .. controls.Except(first)]);
+
+        void AddStandardTitle(string title, Func<IntPtr, IReadOnlyList<MenuEntry>> entries)
+        {
+            var button = Button(title, title, null);
+            void OpenMenu() => ShowBarMenu(button, entries(WindowService.Foreground));
+            button.Click += (_, _) => OpenMenu();
+            RegisterMenuTitle(button, OpenMenu);
+            controls.Add(button);
+        }
+    }
+
+    private async System.Threading.Tasks.Task ReadUiaMenus(IntPtr owner, int request)
+    {
+        var groups = await uiaMenuProvider.ReadAsync(owner);
+        if (request != uiaRequest || !window.IsVisible || WindowService.Foreground != owner ||
+            NativeAppMenu.ForWindow(owner) != IntPtr.Zero || groups.Count == 0)
+            return;
+
+        uiaMenuRoots = groups;
+        uiaLayoutDirty = true;
+        if (!menuHost.IsOpen && !helpSearch.IsOpen && !notificationCenter.IsOpen)
+            RefreshNativeMenus(owner);
+    }
+
+    private void InvalidateUiaMenus()
+    {
+        if (uiaMenuRoots.Count != 0) uiaLayoutDirty = true;
+        uiaMenuRoots = [];
+        uiaMenuOwner = IntPtr.Zero;
+        uiaRequest++;
+        uiaMenuProvider.Invalidate();
+    }
+
+    private void OpenNativeMenu(Button placement, NativeAppMenuItem group) =>
+        ShowBarMenu(placement, BarMenuEntries.Native(nativeMenuOwner, group, initialize: true));
+
+    private void ShowBarMenu(Button placement, IReadOnlyList<MenuEntry> entries)
+    {
+        if (menuHost.Anchor == placement)
+            menuHost.Close();
+        else
+            menuHost.Show(placement, entries, menuInput);
     }
 
     internal void SetMenuInput(InputHookService? input)
@@ -466,8 +695,7 @@ internal sealed class IslandTopBar : IDisposable
         menuInput = input;
         if (input is null)
         {
-            if (appMenu is { IsOpen: true } menu && menu.PlacementTarget == systemButton)
-                menu.IsOpen = false;
+            menuHost.Close();
             return;
         }
         var tap = menuTap = new WindowsMenuTap();
@@ -490,142 +718,50 @@ internal sealed class IslandTopBar : IDisposable
 
     private void ToggleSystemMenu(bool keyboard)
     {
+        notificationCenter.Close();
         if (!systemButton.IsVisible)
             return;
-        if (appMenu is { IsOpen: true } current && current.PlacementTarget == systemButton)
+        if (menuHost.IsOpen && menuHost.Anchor == systemButton)
         {
-            current.IsOpen = false;
+            menuHost.Close();
             return;
         }
-        var menu = new ContextMenu
-        {
-            PlacementTarget = systemButton,
-            Placement = PlacementMode.Bottom,
-            VerticalOffset = 3
-        };
-        bool styled = !SystemParameters.HighContrast;
-        if (styled)
-        {
-            menu.Style = OverlayHost.ShellStyle("SystemMenu");
-            if (!appearance.AdvancedEffectsEnabled)
-                menu.Resources["SystemMenuSurface"] = OverlayHost.ShellBrush("ShellSurface");
-        }
-        var about = Command(menu.Items, ShellStrings.Text("AboutPC"), () => Open("ms-settings:about"));
-        Command(menu.Items, ShellStrings.Text("SystemSettings"), () => Open("ms-settings:"));
-        if (showSettings is not null)
-            Command(menu.Items, ShellStrings.Text("DakoSettingsMenu"), showSettings);
-        Separator(menu.Items);
-        var recent = Command(menu.Items, ShellStrings.Text("RecentItems"));
-        var recentFolder = Environment.GetFolderPath(Environment.SpecialFolder.Recent);
-        foreach (var path in RecentShortcuts(recentFolder))
-            Command(recent.Items, Path.GetFileNameWithoutExtension(path), () => Open(path));
-        if (recent.HasItems)
-            Separator(recent.Items);
-        Command(recent.Items, ShellStrings.Text("OpenRecentFolder"), () => Open(recentFolder)).IsEnabled =
-            Directory.Exists(recentFolder);
-        Command(menu.Items, ShellStrings.Text("TaskManagerMenu"), () => Open("taskmgr.exe"));
-        Separator(menu.Items);
-        Command(menu.Items, ShellStrings.Text("LockPC"), QuickToggles.Lock);
-        Command(menu.Items, ShellStrings.Text("PowerOptionsMenu"), ShowPowerDialog);
-        if (keyboard)
-            menu.Opened += (_, _) => about.Focus();
-        ShowAppMenu(menu);
 
-        MenuItem Command(ItemCollection items, string caption, Action? run = null)
+        menuHost.Show(systemButton, systemMenu.Build(showSettings, configured?.RecentItemsClearedAt, ClearRecentItems), menuInput, keyboard);
+    }
+
+    private static string NotificationCenterTitle =>
+        ShellStrings.Text("IslandNotifications") + " · " + ShellStrings.Text("IslandCalendar");
+
+    private void ToggleNotificationCenter()
+    {
+        if (notificationCenter.IsOpen)
         {
-            var item = new MenuItem
+            notificationCenter.Close();
+            return;
+        }
+        menuHost.Close();
+        helpSearch.Close();
+        controlCenter?.Close();
+        var widgets = (notificationWidgets?.Invoke() ?? []).Select(widget => widget with
+        {
+            Open = () =>
             {
-                Header = new TextBlock { Text = caption, TextTrimming = TextTrimming.CharacterEllipsis }
-            };
-            if (styled)
-                item.Style = OverlayHost.ShellStyle("SystemMenuItem");
-            AutomationProperties.SetName(item, caption);
-            if (run is not null)
-                item.Click += (_, _) => run();
-            items.Add(item);
-            return item;
-        }
-
-        void Separator(ItemCollection items)
-        {
-            var separator = new Separator();
-            if (styled)
-                separator.Style = OverlayHost.ShellStyle("SystemMenuSeparator");
-            items.Add(separator);
-        }
-    }
-
-    internal static string[] RecentShortcuts(string folder)
-    {
-        if (string.IsNullOrEmpty(folder))
-            return [];
-        try
-        {
-            return new DirectoryInfo(folder).EnumerateFiles("*.lnk")
-                .OrderByDescending(file => file.LastWriteTimeUtc)
-                .ThenBy(file => file.Name, StringComparer.OrdinalIgnoreCase)
-                .Take(10)
-                .Select(file => file.FullName)
-                .ToArray();
-        }
-        catch (DirectoryNotFoundException) { return []; }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
-        {
-            SettingsStore.Log(error);
-            return [];
-        }
-    }
-
-    private static void ShowPowerDialog()
-    {
-        object? shell = null;
-        try
-        {
-            shell = Activator.CreateInstance(Type.GetTypeFromProgID("Shell.Application", throwOnError: true)!);
-            ((dynamic)shell!).ShutdownWindows();
-        }
-        catch (COMException) { Open("ms-settings:powersleep"); }
-        finally { if (shell is not null) Marshal.ReleaseComObject(shell); }
-    }
-
-    private void ShowAppMenu(ContextMenu menu)
-    {
-        if (appMenu is { } previous)
-            previous.IsOpen = false;
-        appMenu = menu;
-        menu.Closed += (_, _) =>
-        {
-            if (appMenu == menu)
-                appMenu = null;
-        };
-        menu.IsOpen = true;
-    }
-
-    private ContextMenu CreateAppMenu(IntPtr target)
-    {
-        uint process = WindowService.ProcessId(target);
-        var menu = new ContextMenu { PlacementTarget = appMenuButton, Placement = PlacementMode.Bottom };
-        Add("Restore Window", WindowService.RestoreWindow);
-        Add("Minimize Window", WindowService.Minimize);
-        Add("Maximize Window", WindowService.Maximize);
-        menu.Items.Add(new Separator());
-        Add("Close Window", WindowService.Close);
-        return menu;
-
-        void Add(string caption, Func<IntPtr, bool> command)
-        {
-            var item = new MenuItem { Header = caption };
-            item.Click += (_, _) =>
+                notificationCenter.Close();
+                widget.Open();
+            }
+        }).ToArray();
+        notificationCenter.Show(window, NotificationCenterTitle, () => new NotificationCenterView(
+            () => configured ?? new AppSettings(), widgets, () =>
             {
-                if (process != 0 && WindowService.ProcessId(target) == process)
-                    command(target);
-            };
-            menu.Items.Add(item);
-        }
+                notificationCenter.Close();
+                Open("ms-settings:dateandtime");
+            }));
     }
 
     private void ToggleControlCenter()
     {
+        notificationCenter.Close();
         if (controlCenter is { } current)
         {
             current.Close();
@@ -633,18 +769,14 @@ internal sealed class IslandTopBar : IDisposable
         }
         if (!controlCenterButton.IsVisible)
             return;
-        AudioService? audio = null;
-        try { audio = new AudioService(); }
-        catch (Exception error) when (error is COMException or UnauthorizedAccessException)
-        {
-            SettingsStore.Log(error);
-        }
-        var content = BuildControlCenter(audio, out var refreshSound);
-        var panel = OverlayHost.Create("Dako Control Center", true, content.Width, 240);
+        var screen = Forms.Screen.FromHandle(new WindowInteropHelper(window).Handle);
+        var content = new ControlCenterView(LaunchFromControlCenter, screen.DeviceName, keepAwake, capture);
+        var panel = OverlayHost.Create("Dako Control Center", true, 336, 240);
+        GlassHost.Apply(panel, GlassKind.Acrylic, CornerTier.Region, 20);
         panel.Owner = window;
         panel.WindowStartupLocation = WindowStartupLocation.Manual;
         panel.SizeToContent = SizeToContent.Height;
-        panel.Content = content;
+        panel.Content = content.Root;
         KeyboardNavigation.SetTabNavigation(panel, KeyboardNavigationMode.Cycle);
         panel.Loaded += (_, _) =>
             panel.MoveFocus(new TraversalRequest(FocusNavigationDirection.First));
@@ -656,7 +788,6 @@ internal sealed class IslandTopBar : IDisposable
         };
         panel.SourceInitialized += (_, _) =>
         {
-            ApplyControlCenterBackdrop(panel);
             PositionControlCenter(panel);
         };
         bool closing = false;
@@ -666,26 +797,17 @@ internal sealed class IslandTopBar : IDisposable
             if (!closing)
                 panel.Close();
         };
-        DispatcherTimer? soundUpdates = null;
-        if (refreshSound is not null)
-        {
-            soundUpdates = new DispatcherTimer(DispatcherPriority.Background, window.Dispatcher)
-                { Interval = TimeSpan.FromSeconds(1) };
-            soundUpdates.Tick += (_, _) => refreshSound();
-            panel.Loaded += (_, _) => soundUpdates.Start();
-        }
         panel.Closed += (_, _) =>
         {
             window.LayoutUpdated -= ControlCenterAnchorChanged;
-            soundUpdates?.Stop();
-            audio?.Dispose();
+            content.Dispose();
             if (controlCenter == panel)
             {
                 controlCenter = null;
                 lastControlCenterPlacement = null;
             }
         };
-        content.PreviewKeyDown += (_, args) =>
+        panel.PreviewKeyDown += (_, args) =>
         {
             if (args.Key != Key.Escape)
                 return;
@@ -694,6 +816,19 @@ internal sealed class IslandTopBar : IDisposable
         };
         controlCenter = panel;
         window.LayoutUpdated += ControlCenterAnchorChanged;
+        if (Theme.Environment.MotionOn)
+        {
+            var translation = new TranslateTransform(0, 8);
+            content.Root.RenderTransform = translation;
+            panel.Loaded += (_, _) =>
+            {
+                var duration = TimeSpan.FromMilliseconds(90);
+                content.Root.BeginAnimation(UIElement.OpacityProperty,
+                    new System.Windows.Media.Animation.DoubleAnimation(0, 1, duration));
+                translation.BeginAnimation(TranslateTransform.YProperty,
+                    new System.Windows.Media.Animation.DoubleAnimation(8, 0, duration));
+            };
+        }
         panel.Show();
     }
 
@@ -718,10 +853,10 @@ internal sealed class IslandTopBar : IDisposable
         var handle = new WindowInteropHelper(panel).Handle;
         if (handle == IntPtr.Zero || !controlCenterButton.IsVisible)
             return;
-        var anchor = controlCenterButton.PointToScreen(new Point(controlCenterButton.ActualWidth, controlCenterButton.ActualHeight));
+        var anchor = window.PointToScreen(new Point(window.ActualWidth - 8, window.ActualHeight));
         var area = Forms.Screen.FromHandle(new WindowInteropHelper(window).Handle).WorkingArea;
         double scale = VisualTreeHelper.GetDpi(window).DpiScaleX;
-        panel.MaxHeight = Math.Max(1, area.Height / scale - 10);
+        panel.MaxHeight = Math.Max(1, area.Height / scale * .7);
         int width = (int)Math.Round(panel.Width * scale);
         int height = (int)Math.Ceiling((panel.ActualHeight > 0 ? panel.ActualHeight : panel.Height) * scale);
         var position = ControlCenterPosition(anchor, area, width, height, scale);
@@ -733,189 +868,12 @@ internal sealed class IslandTopBar : IDisposable
 
     internal static System.Drawing.Point ControlCenterPosition(Point anchor, Rectangle area, int width, int height, double scale)
     {
-        int gap = (int)Math.Round(5 * scale);
+        int gap = (int)Math.Round(8 * scale);
         int left = area.Left + gap;
         int top = area.Top + gap;
         return new System.Drawing.Point(
             Math.Clamp((int)Math.Round(anchor.X) - width, left, Math.Max(left, area.Right - width - gap)),
             Math.Clamp((int)Math.Round(anchor.Y) + gap, top, Math.Max(top, area.Bottom - height - gap)));
-    }
-
-    private void ApplyControlCenterBackdrop(Window panel)
-    {
-        var acrylic = ApplyBackdrop(panel, SystemParameters.HighContrast, appearance.AdvancedEffectsEnabled, corners: 2);
-        if (panel.Content is Border content)
-        {
-            content.Background = acrylic ? Brushes.Transparent : panel.Background;
-            if (content.Child is ScrollViewer scroll)
-                scroll.Foreground = panel.Foreground;
-        }
-    }
-
-    private Border BuildControlCenter(AudioService? audio, out Action? refreshSound)
-    {
-        var stack = new StackPanel();
-        stack.Children.Add(new TextBlock { Text = "Control Center", FontSize = 17, FontWeight = FontWeights.SemiBold,
-            Margin = new Thickness(2, 0, 0, 10) });
-        var tiles = new UniformGrid { Columns = 2, Rows = 2 };
-        AddLink("Wi-Fi", "ms-settings:network-wifi");
-        AddLink("Bluetooth", "ms-settings:bluetooth");
-        AddLink("Display", "ms-settings:display");
-        AddLink("Notifications", "ms-settings:notifications");
-        stack.Children.Add(tiles);
-
-        refreshSound = null;
-        if (audio is not null)
-            stack.Children.Add(BuildSoundControls(audio, out refreshSound));
-        var sound = new Button { Content = "Sound settings", Style = OverlayHost.ShellStyle("ShellButton"),
-            Margin = new Thickness(2, 8, 2, 0) };
-        sound.Click += (_, _) => LaunchFromControlCenter("ms-settings:sound");
-        stack.Children.Add(sound);
-        return new Border { Width = 304, Padding = new Thickness(12), CornerRadius = new CornerRadius(18),
-            Background = OverlayHost.ShellBrush("ShellSurface"),
-            BorderBrush = OverlayHost.ShellBrush("ShellBorder"), BorderThickness = new Thickness(1),
-            Child = new ScrollViewer { Content = stack, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-                HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled } };
-
-        void AddLink(string title, string uri)
-        {
-            var tile = new Button { Content = title, Style = OverlayHost.ShellStyle("ShellButton"),
-                Margin = new Thickness(2), MinHeight = 42 };
-            tile.Click += (_, _) => LaunchFromControlCenter(uri);
-            tiles.Children.Add(tile);
-        }
-    }
-
-    private static StackPanel BuildSoundControls(AudioService audio, out Action refresh)
-    {
-        var sound = new StackPanel { Margin = new Thickness(2, 10, 2, 0) };
-        var deviceRows = new StackPanel { Margin = new Thickness(0, 5, 0, 3) };
-        var outputLabel = new TextBlock { TextTrimming = TextTrimming.CharacterEllipsis };
-        var outputList = new ScrollViewer { Content = deviceRows, MaxHeight = 160,
-            VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
-        var outputs = new Expander { Header = outputLabel, Foreground = Brushes.White, Content = outputList };
-        sound.Children.Add(outputs);
-        var volumeRow = new DockPanel();
-        var mute = new Button { Style = OverlayHost.ShellStyle("ShellButton"), Margin = new Thickness(0, 0, 6, 0),
-            Padding = new Thickness(6, 2, 6, 2) };
-        DockPanel.SetDock(mute, Dock.Left);
-        volumeRow.Children.Add(mute);
-        var volume = new Slider { Minimum = 0, Maximum = 100, SmallChange = 1, LargeChange = 5,
-            VerticalAlignment = VerticalAlignment.Center, Style = OverlayHost.ShellStyle("MixerSlider") };
-        AutomationProperties.SetName(volume, "Output volume");
-        volumeRow.Children.Add(volume);
-        sound.Children.Add(volumeRow);
-        var status = new TextBlock { Visibility = Visibility.Collapsed, TextWrapping = TextWrapping.Wrap };
-        sound.Children.Add(status);
-
-        AudioEndpoint? selected = null;
-        bool refreshing = false;
-        var choices = new System.Collections.Generic.List<(RadioButton Button, AudioEndpoint Endpoint)>();
-        RefreshDevices();
-        outputs.Expanded += (_, _) => RefreshDevices();
-        mute.Click += (_, _) =>
-        {
-            RefreshDevices();
-            if (mute.IsEnabled)
-                Apply(endpoint => audio.SetEndpoint(endpoint.Id, mute: !endpoint.Muted), refresh: true);
-        };
-        volume.ValueChanged += (_, args) =>
-        {
-            if (!refreshing)
-                Apply(endpoint => audio.SetEndpoint(endpoint.Id, volume: (float)(args.NewValue / 100)), refresh: false);
-        };
-        refresh = () =>
-        {
-            if (!volume.IsMouseCaptureWithin)
-                RefreshDevices();
-        };
-        return sound;
-
-        void RefreshDevices()
-        {
-            refreshing = true;
-            try
-            {
-                var devices = audio.Endpoints(DataFlow.Render);
-                var active = audio.Default(DataFlow.Render);
-                selected = devices.FirstOrDefault(device => AudioService.SameEndpoint(device.Id, active));
-                if (!choices.Select(choice => choice.Endpoint.Id).SequenceEqual(devices.Select(device => device.Id)))
-                {
-                    deviceRows.Children.Clear();
-                    choices.Clear();
-                    foreach (var device in devices)
-                    {
-                        var choice = new RadioButton { Content = device.Name, Foreground = Brushes.White,
-                            Margin = new Thickness(4, 3, 4, 3) };
-                        choice.Click += (_, _) => SelectOutput(device.Id);
-                        choices.Add((choice, device));
-                        deviceRows.Children.Add(choice);
-                    }
-                }
-                foreach (var choice in choices)
-                    choice.Button.IsChecked = AudioService.SameEndpoint(choice.Endpoint.Id, active);
-                outputLabel.Text = selected is null ? "Sound Output" : "Sound Output · " + selected.Name;
-                mute.Content = selected?.Muted == true ? "Unmute" : "Mute";
-                volume.Value = (selected?.Volume ?? 0) * 100;
-                volume.IsEnabled = mute.IsEnabled = selected is not null;
-                status.Visibility = selected is null ? Visibility.Visible : Visibility.Collapsed;
-                status.Text = "No active sound output.";
-            }
-            catch (Exception error) when (error is COMException or UnauthorizedAccessException or InvalidOperationException)
-            {
-                SettingsStore.Log(error);
-                volume.IsEnabled = mute.IsEnabled = false;
-                ShowError();
-            }
-            finally { refreshing = false; }
-        }
-
-        void SelectOutput(string id)
-        {
-            bool failed = false;
-            try
-            {
-                if (!AudioService.SameEndpoint(audio.Default(DataFlow.Render), id))
-                    audio.Switch(id, DataFlow.Render);
-            }
-            catch (Exception error) when (error is COMException or UnauthorizedAccessException or InvalidOperationException)
-            {
-                SettingsStore.Log(error);
-                failed = true;
-            }
-            RefreshDevices();
-            if (failed)
-                ShowError();
-        }
-
-        void Apply(Action<AudioEndpoint> write, bool refresh)
-        {
-            if (selected is null)
-                return;
-            try
-            {
-                if (!AudioService.SameEndpoint(audio.Default(DataFlow.Render), selected.Id))
-                {
-                    RefreshDevices();
-                    return;
-                }
-                write(selected);
-                if (refresh)
-                    RefreshDevices();
-            }
-            catch (Exception error) when (error is COMException or UnauthorizedAccessException or InvalidOperationException)
-            {
-                SettingsStore.Log(error);
-                RefreshDevices();
-                ShowError();
-            }
-        }
-
-        void ShowError()
-        {
-            status.Text = "Windows audio settings are unavailable.";
-            status.Visibility = Visibility.Visible;
-        }
     }
 
     private void LaunchFromControlCenter(string uri)
@@ -924,27 +882,19 @@ internal sealed class IslandTopBar : IDisposable
         Open(uri);
     }
 
-    private void SystemAppearanceChanged(object? sender, PropertyChangedEventArgs args)
+    private void RefreshBackdrop()
     {
-        if (args.PropertyName == nameof(SystemParameters.HighContrast))
-            QueueBackdropRefresh();
+        if (window.IsLoaded) ApplyTopBarBackdrop();
     }
 
-    private void AdvancedEffectsChanged(UISettings sender, object args) => QueueBackdropRefresh();
-
-    private void QueueBackdropRefresh()
+    private void ApplyTopBarBackdrop()
     {
-        _ = window.Dispatcher.BeginInvoke(() =>
-        {
-            if (window.IsLoaded)
-                ApplyTopBarBackdrop();
-            if (controlCenter is { IsLoaded: true } panel)
-                ApplyControlCenterBackdrop(panel);
-        });
+        bool glass = ApplyBackdrop(window, Theme.Environment.HighContrast, Theme.Environment.TransparencyOn && !menuBar.Solid, corners: 1);
+        if (glass)
+            barPlate.SetResourceReference(Border.BackgroundProperty, "Glass.Plate");
+        else
+            barPlate.Background = Brushes.Transparent;
     }
-
-    private void ApplyTopBarBackdrop() =>
-        ApplyBackdrop(window, SystemParameters.HighContrast, appearance.AdvancedEffectsEnabled, corners: 1);
 
     private static bool ApplyBackdrop(Window targetWindow, bool highContrast, bool effectsEnabled, int corners)
     {
@@ -955,8 +905,8 @@ internal sealed class IslandTopBar : IDisposable
         }
         else
         {
-            targetWindow.Background = OverlayHost.ShellBrush("ShellSurface");
-            targetWindow.Foreground = OverlayHost.ShellBrush("ShellForeground");
+            targetWindow.SetResourceReference(Control.BackgroundProperty, "ShellSurface");
+            targetWindow.SetResourceReference(Control.ForegroundProperty, "ShellForeground");
         }
         if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22621))
             return false;
@@ -964,7 +914,7 @@ internal sealed class IslandTopBar : IDisposable
         var source = HwndSource.FromHwnd(new WindowInteropHelper(targetWindow).Handle);
         if (source?.CompositionTarget is not { } target)
             return false;
-        int dark = 1;
+        int dark = Theme.Environment.IsDark ? 1 : 0;
         DwmSetWindowAttribute(source.Handle, 33, in corners, sizeof(int));
         if (!highContrast && effectsEnabled)
         {
@@ -1006,12 +956,16 @@ internal sealed class IslandTopBar : IDisposable
 
     public void Dispose()
     {
+        menuHost.Dispose();
+        systemMenu.Dispose();
+        appMenu.Dispose();
+        helpSearch.Dispose();
+        notificationCenter.Dispose();
+        InvalidateUiaMenus();
+        uiaMenuProvider.Dispose();
         SetMenuInput(null);
         layout.LayoutUpdated -= CompactLayoutUpdated;
-        SystemParameters.StaticPropertyChanged -= SystemAppearanceChanged;
-        appearance.AdvancedEffectsEnabledChanged -= AdvancedEffectsChanged;
-        if (appMenu is not null)
-            appMenu.IsOpen = false;
+        Theme.Environment.Changed -= RefreshBackdrop;
         controlCenter?.Close();
         ReleaseReservation();
         window.Close();
