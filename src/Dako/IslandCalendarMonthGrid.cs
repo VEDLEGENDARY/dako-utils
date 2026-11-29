@@ -14,10 +14,12 @@ namespace Dako;
 internal sealed class IslandCalendarMonthGrid : Grid
 {
     private readonly Action<DateTime> select;
+    private readonly bool shellTheme;
 
-    internal IslandCalendarMonthGrid(Action<DateTime> select)
+    internal IslandCalendarMonthGrid(Action<DateTime> select, bool shellTheme = false)
     {
         this.select = select;
+        this.shellTheme = shellTheme;
         PreviewKeyDown += (_, args) => IslandCalendarDayNavigation.Handle(this, args);
     }
 
@@ -40,8 +42,11 @@ internal sealed class IslandCalendarMonthGrid : Grid
         for (int column = 0; column < 7; column++)
         {
             var label = new TextBlock { Text = StringInfo.GetNextTextElement(CultureInfo.CurrentUICulture.DateTimeFormat.GetAbbreviatedDayName(first.AddDays(column).DayOfWeek)),
-                FontSize = 9, FontWeight = FontWeights.Medium, TextAlignment = TextAlignment.Center,
-                Foreground = new SolidColorBrush(Color.FromArgb(115, 255, 255, 255)) };
+                FontSize = 9, FontWeight = FontWeights.Medium, TextAlignment = TextAlignment.Center };
+            if (shellTheme)
+                label.SetResourceReference(TextBlock.ForegroundProperty, "Label.Secondary");
+            else
+                label.Foreground = new SolidColorBrush(Color.FromArgb(115, 255, 255, 255));
             SetColumn(label, column);
             Children.Add(label);
         }
@@ -54,21 +59,47 @@ internal sealed class IslandCalendarMonthGrid : Grid
             var colors = events.Where(item => item.OccursOn(date)).OrderByDescending(item => item.AllDay)
                 .ThenBy(item => item.Start).Select(item => item.CalendarColor).Distinct().Take(3).ToArray();
             var content = new StackPanel { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
-            content.Children.Add(new Border { Width = circle, Height = circle, CornerRadius = new CornerRadius(circle / 2),
-                Background = today ? new SolidColorBrush(Color.FromRgb(255, 92, 99)) : chosen ? Brushes.White : Brushes.Transparent,
-                BorderBrush = chosen && today ? new SolidColorBrush(Color.FromArgb(204, 255, 255, 255)) : Brushes.Transparent,
-                BorderThickness = new Thickness(chosen && today ? 1.5 : 0),
-                Child = new TextBlock { Text = date.Day.ToString(CultureInfo.CurrentCulture), FontSize = Math.Min(11, circle * .62),
-                    FontWeight = today || chosen ? FontWeights.Bold : FontWeights.Medium,
-                    Foreground = chosen && !today ? Brushes.Black : new SolidColorBrush(Color.FromArgb(today || inMonth ? (byte)255 : (byte)102, 255, 255, 255)),
-                    HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center } });
+            var number = new TextBlock { Text = date.Day.ToString(CultureInfo.CurrentCulture), FontSize = Math.Min(11, circle * .62),
+                FontWeight = today || chosen ? FontWeights.Bold : FontWeights.Medium,
+                HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+            var dateBadge = new Border { Width = circle, Height = circle, CornerRadius = new CornerRadius(circle / 2), Child = number };
+            if (shellTheme)
+            {
+                number.SetResourceReference(TextBlock.ForegroundProperty, chosen ? "Accent.Text" :
+                    today ? "Selection.Text" : inMonth ? "Label.Primary" : "Label.Secondary");
+                if (chosen || today)
+                    dateBadge.SetResourceReference(Border.BackgroundProperty, chosen ? "Accent" : "ShellSelection");
+                if (today && !chosen)
+                {
+                    dateBadge.BorderThickness = new Thickness(1);
+                    dateBadge.SetResourceReference(Border.BorderBrushProperty, "Selection.Stroke");
+                }
+            }
+            else
+            {
+                dateBadge.Background = today ? new SolidColorBrush(Color.FromRgb(255, 92, 99)) : chosen ? Brushes.White : Brushes.Transparent;
+                dateBadge.BorderBrush = chosen && today ? new SolidColorBrush(Color.FromArgb(204, 255, 255, 255)) : Brushes.Transparent;
+                dateBadge.BorderThickness = new Thickness(chosen && today ? 1.5 : 0);
+                number.Foreground = chosen && !today ? Brushes.Black :
+                    new SolidColorBrush(Color.FromArgb(today || inMonth ? (byte)255 : (byte)102, 255, 255, 255));
+            }
+            content.Children.Add(dateBadge);
             var dots = new StackPanel { Height = 3, Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
             for (int color = 0; color < colors.Length; color++)
-                dots.Children.Add(new Ellipse { Width = 3, Height = 3, Fill = new SolidColorBrush(colors[color]),
-                    Margin = new Thickness(color == 0 ? 0 : 2, 0, 0, 0), IsHitTestVisible = false });
+            {
+                var dot = new Ellipse { Width = 3, Height = 3, Margin = new Thickness(color == 0 ? 0 : 2, 0, 0, 0),
+                    IsHitTestVisible = false };
+                if (shellTheme)
+                    dot.SetResourceReference(Shape.FillProperty, "Label.Primary");
+                else
+                    dot.Fill = new SolidColorBrush(colors[color]);
+                dots.Children.Add(dot);
+            }
             content.Children.Add(dots);
             var button = new Button { Content = content, Tag = date, Height = rowHeight,
-                Style = OverlayHost.ShellStyle("CalendarMonthDayButton"), Padding = new Thickness(0) };
+                Style = OverlayHost.ShellStyle(shellTheme ? "ShellButton" : "CalendarMonthDayButton"), Padding = new Thickness(0) };
+            if (shellTheme)
+                button.Background = button.BorderBrush = Brushes.Transparent;
             AutomationProperties.SetName(button, date.ToString("D", CultureInfo.CurrentUICulture));
             AutomationProperties.SetItemStatus(button, string.Join(", ", new[] { today ? ShellStrings.Text("IslandCalendarToday") : string.Empty,
                 colors.Length > 0 ? ShellStrings.Text("IslandCalendarHasEvents") : string.Empty,
