@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using Dako.Controls;
 
 namespace Dako;
 
@@ -11,6 +12,9 @@ internal static class ShortcutSettings
     internal static FrameworkElement Create(HotkeyService hotkeys, Func<AppSettings> read, Action<AppSettings> save)
     {
         var rows = new StackPanel { Margin = new Thickness(0, 0, 10, 0) };
+        var globalReset = UtilityUi.Button("Reset All Shortcuts", () => save(read() with { Shortcuts = new() }));
+        globalReset.HorizontalAlignment = HorizontalAlignment.Right;
+        rows.Children.Add(globalReset);
         foreach (var entry in hotkeys.List())
         {
             var row = new DockPanel();
@@ -31,11 +35,36 @@ internal static class ShortcutSettings
             {
                 Text = entry.Current.Name, IsReadOnly = true, Width = 130, IsReadOnlyCaretVisible = false,
                 ToolTip = entry.Current.Key != 0 && !entry.Available ? "Unavailable or reserved. Press a new chord here." : "Press a new chord here.",
-                VerticalContentAlignment = VerticalAlignment.Center
+                VerticalContentAlignment = VerticalAlignment.Center, Visibility = Visibility.Collapsed
             };
             System.Windows.Automation.AutomationProperties.SetName(editor, entry.Caption + " shortcut");
-            editor.GotKeyboardFocus += (_, _) => { hotkeys.BeginCapture(); editor.Text = "Press shortcut…"; };
-            editor.LostKeyboardFocus += (_, _) => { hotkeys.EndCapture(); editor.Text = entry.Current.Name; };
+            var caps = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            foreach (var keyCap in entry.Current.Name.Split('+', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
+                caps.Children.Add(new KeyCap(keyCap) { Margin = new Thickness(3, 0, 0, 0) });
+            var record = UtilityUi.Button("Record…", () =>
+            {
+                editor.Visibility = Visibility.Visible;
+                caps.Visibility = Visibility.Collapsed;
+                editor.Focus();
+            });
+            System.Windows.Automation.AutomationProperties.SetName(record, $"Record {entry.Caption} shortcut");
+            DockPanel.SetDock(record, Dock.Right);
+            row.Children.Add(record);
+            DockPanel.SetDock(caps, Dock.Right);
+            row.Children.Add(caps);
+            editor.GotKeyboardFocus += (_, _) =>
+            {
+                hotkeys.BeginCapture();
+                editor.Text = "Press shortcut…";
+                editor.SetResourceReference(Control.BorderBrushProperty, "Accent");
+            };
+            editor.LostKeyboardFocus += (_, _) =>
+            {
+                hotkeys.EndCapture();
+                editor.Text = entry.Current.Name;
+                editor.Visibility = Visibility.Collapsed;
+                caps.Visibility = Visibility.Visible;
+            };
             editor.PreviewKeyDown += (_, input) =>
             {
                 var key = input.Key == Key.System ? input.SystemKey : input.Key;
@@ -66,7 +95,7 @@ internal static class ShortcutSettings
                 Margin = new Thickness(0, 0, 0, 5), Child = row
             });
         }
-        if (rows.Children.Count == 0)
+        if (rows.Children.Count == 1)
             rows.Children.Add(new TextBlock { Text = "Install a feature with a shortcut to customize it here." });
         return new ScrollViewer
         {

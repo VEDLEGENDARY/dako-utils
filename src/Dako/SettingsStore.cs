@@ -12,6 +12,11 @@ internal sealed record AppSettings
     public string? FfmpegPath { get; init; }
     public int Version { get; init; } = 1;
     public bool Compact { get; init; }
+    public string TrayPanelCardOrder { get; init; } = string.Empty;
+    public bool RoundedGlass { get; init; }
+    public bool UseBlueAccent { get; init; }
+    public DateTimeOffset? RecentItemsClearedAt { get; init; }
+    public MenuBarPreferences MenuBar { get; init; } = new();
     public int ClipboardRetentionDays { get; init; }
     public List<string> QuickPanelFavorites { get; init; } = [];
     public List<RadialProfile> RadialProfiles { get; init; } = [];
@@ -79,6 +84,7 @@ internal sealed record AppSettings
     public int IslandHoverMilliseconds { get; init; } = 250;
     public int IslandCloseMilliseconds { get; init; } = 180;
     public bool IslandCompact { get; init; }
+    public bool IslandAttachedNotch { get; init; }
     public bool IslandTopBar { get; init; } = true;
     public bool WindowsKeySystemMenu { get; init; } = true;
     public bool IslandBrightnessEnabled { get; init; }
