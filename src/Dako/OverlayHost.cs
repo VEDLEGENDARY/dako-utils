@@ -11,11 +11,8 @@ namespace Dako;
 
 internal static class OverlayHost
 {
-    private static ResourceDictionary? shellTheme;
-    private static ResourceDictionary ShellTheme =>
-        shellTheme ??= new ResourceDictionary { Source = new Uri("/Dako;component/ShellTheme.xaml", UriKind.Relative) };
-    internal static Style ShellStyle(string key) => (Style)ShellTheme[key];
-    internal static Brush ShellBrush(string key) => (Brush)ShellTheme[key];
+    internal static Style ShellStyle(string key) => (Style)Application.Current.FindResource(key);
+    internal static Brush ShellBrush(string key) => (Brush)Application.Current.FindResource(key);
 
     private const int ToolWindow = 0x80;
     private const int NoActivate = 0x08000000;
@@ -33,10 +30,14 @@ internal static class OverlayHost
         {
             Title = title, WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize,
             AllowsTransparency = layered, ShowActivated = acceptsFocus, ShowInTaskbar = false, Topmost = true,
-            Width = width, Height = height, Background = layered ? Brushes.Transparent : ShellBrush("ShellSurface"),
-            Foreground = ShellBrush("ShellForeground"),
+            Width = width, Height = height,
             WindowStartupLocation = WindowStartupLocation.CenterScreen
         };
+        if (layered)
+            window.Background = Brushes.Transparent;
+        else
+            window.SetResourceReference(Window.BackgroundProperty, "ShellSurface");
+        window.SetResourceReference(Window.ForegroundProperty, "ShellForeground");
         if (!acceptsFocus)
             window.SourceInitialized += (_, _) =>
             {

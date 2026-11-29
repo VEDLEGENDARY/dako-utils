@@ -10,11 +10,16 @@ namespace Dako;
 
 internal static class UtilityUi
 {
-    internal static TextBlock Text(string value, double size = 12) => new()
+    internal static TextBlock Text(string value, double size = 12)
     {
-        Text = value, FontSize = size, Foreground = OverlayHost.ShellBrush("ShellForeground"), TextWrapping = TextWrapping.Wrap,
-        Margin = new Thickness(0, 3, 0, 3), FontWeight = size >= 16 ? FontWeights.SemiBold : FontWeights.Normal
-    };
+        var label = new TextBlock
+        {
+            Text = value, FontSize = size, TextWrapping = TextWrapping.Wrap,
+            Margin = new Thickness(0, 3, 0, 3), FontWeight = size >= 16 ? FontWeights.SemiBold : FontWeights.Normal
+        };
+        label.SetResourceReference(TextBlock.ForegroundProperty, "Label.Primary");
+        return label;
+    }
 
     internal static Button Button(string label, Action select)
     {
@@ -118,8 +123,11 @@ internal static class UtilityUi
         DockPanel.SetDock(header, Dock.Top);
         layout.Children.Add(header);
         layout.Children.Add(body);
-        return new Border { Child = layout, CornerRadius = new CornerRadius(17), BorderThickness = new Thickness(1),
-            Background = OverlayHost.ShellBrush("ShellSurface"), BorderBrush = OverlayHost.ShellBrush("ShellBorder") };
+        var surface = new Border { Child = layout, CornerRadius = new CornerRadius(17) };
+        surface.SetResourceReference(Border.BackgroundProperty, "ShellSurface");
+        surface.SetResourceReference(Border.BorderBrushProperty, "ShellBorder");
+        surface.SetResourceReference(Border.BorderThicknessProperty, "Glass.BorderThickness");
+        return surface;
     }
 
     private static DockPanel DocumentFrame(Window window, FrameworkElement body)
@@ -178,7 +186,7 @@ internal static class UtilityUi
 
     internal static CheckBox Toggle(string text, bool value, Action<bool> change)
     {
-        var control = new CheckBox { Content = text, IsChecked = value, Foreground = Brushes.White, Margin = new Thickness(0, 5, 0, 5) };
+        var control = new CheckBox { Content = text, IsChecked = value, Margin = new Thickness(0, 5, 0, 5) };
         control.Click += (_, _) => change(control.IsChecked == true);
         return control;
     }

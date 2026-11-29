@@ -45,6 +45,7 @@ internal static class Program
             if (stop)
                 return;
             var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+            using var theme = new Theme.ThemeService(app);
             using var tray = new TrayApp();
             var closeWait = ThreadPool.RegisterWaitForSingleObject(quit, (_, _) =>
                 app.Dispatcher.BeginInvoke(tray.Quit), null, Timeout.Infinite, true);
