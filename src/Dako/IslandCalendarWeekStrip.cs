@@ -1,0 +1,74 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Shapes;
+
+namespace Dako;
+
+internal sealed class IslandCalendarWeekStrip : Grid
+{
+    private readonly Action<DateTime> select;
+
+    internal IslandCalendarWeekStrip(Action<DateTime> select)
+    {
+        this.select = select;
+        PreviewKeyDown += (_, args) => IslandCalendarDayNavigation.Handle(this, args);
+    }
+
+    internal void Update(DateTime focus, DateTime? selected, DateTime now, IReadOnlyList<IslandAppointment> events)
+    {
+        DateTime? focused = IsKeyboardFocusWithin && Keyboard.FocusedElement is Button { Tag: DateTime day } ? day : null;
+        Button? replacement = null;
+        Height = 52;
+        Children.Clear();
+        ColumnDefinitions.Clear();
+        var first = IslandCalendar.WeekStart(focus);
+        for (int index = 0; index < 7; index++)
+        {
+            if (index > 0)
+                ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(4) });
+            ColumnDefinitions.Add(new ColumnDefinition());
+            var date = first.AddDays(index);
+            bool today = date.Date == now.Date;
+            bool chosen = selected?.Date == date.Date;
+            var dayEvents = events.Where(item => item.OccursOn(date)).OrderByDescending(item => item.AllDay).ThenBy(item => item.Start).ToArray();
+            var colors = dayEvents.Select(item => item.CalendarColor).Distinct().Take(3).ToArray();
+            var content = new StackPanel { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
+            content.Children.Add(new TextBlock { Text = StringInfo.GetNextTextElement(CultureInfo.CurrentUICulture.DateTimeFormat.GetAbbreviatedDayName(date.DayOfWeek)),
+                FontSize = 9, FontWeight = FontWeights.Medium, TextAlignment = TextAlignment.Center,
+                Foreground = new SolidColorBrush(Color.FromArgb(115, 255, 255, 255)), Margin = new Thickness(0, 0, 0, 2) });
+            content.Children.Add(new Border { Width = 26, Height = 26, CornerRadius = new CornerRadius(13),
+                Background = today ? new SolidColorBrush(Color.FromRgb(255, 92, 99)) : chosen ? Brushes.White : Brushes.Transparent,
+                BorderBrush = chosen && today ? new SolidColorBrush(Color.FromArgb(204, 255, 255, 255)) : Brushes.Transparent,
+                BorderThickness = new Thickness(chosen && today ? 1.5 : 0), Margin = new Thickness(0, 0, 0, 2),
+                Child = new TextBlock { Text = date.Day.ToString(CultureInfo.CurrentCulture), FontSize = 12,
+                    FontWeight = today || chosen ? FontWeights.Bold : FontWeights.Medium,
+                    Foreground = chosen && !today ? Brushes.Black : Brushes.White,
+                    HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center } });
+            var dots = new StackPanel { Orientation = Orientation.Horizontal, Height = 3, HorizontalAlignment = HorizontalAlignment.Center };
+            for (int color = 0; color < colors.Length; color++)
+                dots.Children.Add(new Ellipse { Width = 3, Height = 3, Fill = new SolidColorBrush(colors[color]),
+                    Margin = new Thickness(color == 0 ? 0 : 2, 0, 0, 0), IsHitTestVisible = false });
+            content.Children.Add(dots);
+            var button = new Button { Content = content, Height = 52, Padding = new Thickness(0), Tag = date,
+                Style = OverlayHost.ShellStyle("CalendarDayButton"), Background = Brushes.Transparent };
+            AutomationProperties.SetName(button, date.ToString("D", CultureInfo.CurrentUICulture));
+            AutomationProperties.SetItemStatus(button, string.Join(", ", new[] { today ? ShellStrings.Text("IslandCalendarToday") : string.Empty,
+                dayEvents.Length > 0 ? ShellStrings.Text("IslandCalendarHasEvents") : string.Empty,
+                chosen ? ShellStrings.Text("IslandCalendarSelectedDay") : string.Empty }.Where(value => value.Length > 0)));
+            button.ToolTip = date.ToString("D", CultureInfo.CurrentUICulture);
+            button.Click += (_, _) => select(date);
+            SetColumn(button, index * 2);
+            Children.Add(button);
+            if (focused == date)
+                replacement = button;
+        }
+        replacement?.Focus();
+    }
+}
