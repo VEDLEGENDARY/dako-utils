@@ -6,6 +6,8 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
+using Dako.Motion;
+using MotionSpring = Dako.Motion.Spring;
 
 namespace Dako;
 
@@ -29,6 +31,7 @@ internal static class IslandButtonMotion
         button.SetValue(StateProperty, (bool)args.NewValue ? new State(button) : null);
     }
 
+    // Keyframe callers outside the button behavior still use this analytic spring.
     internal readonly record struct Spring(double From, double To, double Velocity, double Response, double Damping)
     {
         internal (double Value, double Velocity) Sample(double seconds)
@@ -77,13 +80,11 @@ internal static class IslandButtonMotion
         private Point originalOrigin;
         private double originalOpacity;
         private bool connected;
-        private Spring scaleSpring;
-        private Spring opacitySpring;
-        private Spring hoverSpring;
         private Border? hoverSurface;
-        private AnimationClock? scaleClock;
-        private AnimationClock? opacityClock;
-        private AnimationClock? hoverClock;
+        private SpringDriver? scaleDriver;
+        private SpringDriver? opacityDriver;
+        private SpringDriver? hoverDriver;
+        private bool motion;
 
         internal State(Button button)
         {
@@ -107,7 +108,12 @@ internal static class IslandButtonMotion
             originalOpacity = button.Opacity;
             button.ApplyTemplate();
             hoverSurface = button.Template?.FindName("Hover", button) as Border;
-            hoverSpring = new Spring(hoverSurface?.Opacity ?? 0, hoverSurface?.Opacity ?? 0, 0, .32, .75);
+            scaleDriver = new SpringDriver(1, MotionSpring.Hover, value => scale.ScaleX = scale.ScaleY = value, .0001);
+            opacityDriver = new SpringDriver(originalOpacity, MotionSpring.Hover, value =>
+                button.SetCurrentValue(UIElement.OpacityProperty, Math.Clamp(value, 0, 1)), .0005);
+            if (hoverSurface is { } surface)
+                hoverDriver = new SpringDriver(surface.Opacity, MotionSpring.Hover, value =>
+                    surface.SetCurrentValue(UIElement.OpacityProperty, Math.Clamp(value, 0, 1)), .0005);
             var group = new TransformGroup();
             group.Children.Add(originalTransform);
             group.Children.Add(scale);
@@ -117,63 +123,41 @@ internal static class IslandButtonMotion
             button.MouseLeave += HoverChanged;
             button.IsEnabledChanged += EnabledStateChanged;
             Pressed.AddValueChanged(button, PressedChanged);
-            SystemParameters.StaticPropertyChanged += PreferenceChanged;
+            motion = Theme.Environment.MotionOn;
+            Theme.Environment.Changed += PreferenceChanged;
             Update(press: false, animate: false);
         }
 
         private void HoverChanged(object sender, MouseEventArgs args) => Update(press: false);
         private void PressedChanged(object? sender, EventArgs args) => Update(press: true);
         private void EnabledStateChanged(object sender, DependencyPropertyChangedEventArgs args) => Update(press: false, animate: false);
-        private void PreferenceChanged(object? sender, PropertyChangedEventArgs args)
+        private void PreferenceChanged()
         {
-            if (args.PropertyName == nameof(SystemParameters.ClientAreaAnimation))
-                button.Dispatcher.InvokeAsync(() => { if (connected) Update(press: false, animate: false); });
+            bool enabled = Theme.Environment.MotionOn;
+            if (motion == enabled)
+                return;
+            motion = enabled;
+            Update(press: false, animate: false);
         }
 
         private void Update(bool press, bool animate = true)
         {
-            bool motion = SystemParameters.ClientAreaAnimation;
             bool active = button.IsEnabled && button.IsMouseOver;
             double targetScale = !motion || !GetLifts(button) ? 1 : button.IsPressed ? .965 : active ? 1.022 : 1;
             double targetOpacity = originalOpacity * (!button.IsEnabled ? .4 : button.IsPressed ? .8 : 1);
-            double response = press ? .28 : .32;
-            double damping = press ? .7 : .75;
-            var nextScale = new Spring(scale.ScaleX, targetScale, CurrentVelocity(scaleSpring, scaleClock), response, damping);
-            var nextOpacity = new Spring(button.Opacity, targetOpacity, CurrentVelocity(opacitySpring, opacityClock), response, damping);
-            var nextHover = new Spring(hoverClock?.CurrentState == ClockState.Active ? hoverSurface?.Opacity ?? 0 : hoverSpring.To,
-                active ? 1 : 0, CurrentVelocity(hoverSpring, hoverClock), response, damping);
-            scale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
-            scale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
-            button.BeginAnimation(UIElement.OpacityProperty, null);
-            hoverSurface?.BeginAnimation(UIElement.OpacityProperty, null);
-            scale.ScaleX = scale.ScaleY = targetScale;
-            button.SetCurrentValue(UIElement.OpacityProperty, targetOpacity);
-            scaleClock = opacityClock = hoverClock = null;
-            scaleSpring = nextScale;
-            opacitySpring = nextOpacity;
-            hoverSpring = nextHover;
-            if (!animate || !motion)
-                return;
-            if (nextScale.From != nextScale.To || nextScale.Velocity != 0)
+            var spring = press ? MotionSpring.Press : MotionSpring.Hover;
+            Retarget(scaleDriver, targetScale);
+            Retarget(opacityDriver, targetOpacity);
+            Retarget(hoverDriver, active ? 1 : 0);
+
+            void Retarget(SpringDriver? driver, double target)
             {
-                scaleClock = (AnimationClock)nextScale.Frames(.0001).CreateClock(true);
-                scale.ApplyAnimationClock(ScaleTransform.ScaleXProperty, scaleClock);
-                scale.ApplyAnimationClock(ScaleTransform.ScaleYProperty, scaleClock);
-            }
-            if (nextOpacity.From != nextOpacity.To || nextOpacity.Velocity != 0)
-            {
-                opacityClock = (AnimationClock)nextOpacity.Frames(.0005, opacity: true).CreateClock(true);
-                button.ApplyAnimationClock(UIElement.OpacityProperty, opacityClock);
-            }
-            if (hoverSurface is not null && (nextHover.From != nextHover.To || nextHover.Velocity != 0))
-            {
-                hoverClock = (AnimationClock)nextHover.Frames(.0005, opacity: true).CreateClock(true);
-                hoverSurface.ApplyAnimationClock(UIElement.OpacityProperty, hoverClock);
+                if (animate && motion)
+                    driver?.To(target, spring);
+                else
+                    driver?.SnapTo(target);
             }
         }
-
-        private static double CurrentVelocity(Spring spring, AnimationClock? clock) => clock?.CurrentState == ClockState.Active
-            ? spring.Sample(clock.CurrentTime?.TotalSeconds ?? 0).Velocity : 0;
 
         private void Disconnect()
         {
@@ -184,13 +168,14 @@ internal static class IslandButtonMotion
             button.MouseLeave -= HoverChanged;
             button.IsEnabledChanged -= EnabledStateChanged;
             Pressed.RemoveValueChanged(button, PressedChanged);
-            SystemParameters.StaticPropertyChanged -= PreferenceChanged;
-            scale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
-            scale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
-            button.BeginAnimation(UIElement.OpacityProperty, null);
-            hoverSurface?.BeginAnimation(UIElement.OpacityProperty, null);
+            Theme.Environment.Changed -= PreferenceChanged;
+            scaleDriver?.Dispose();
+            opacityDriver?.Dispose();
+            hoverDriver?.Dispose();
+            scaleDriver = opacityDriver = hoverDriver = null;
+            hoverSurface?.InvalidateProperty(UIElement.OpacityProperty);
+            hoverSurface = null;
             scale.ScaleX = scale.ScaleY = 1;
-            scaleClock = opacityClock = hoverClock = null;
             button.SetCurrentValue(UIElement.RenderTransformProperty, originalTransform);
             button.SetCurrentValue(UIElement.RenderTransformOriginProperty, originalOrigin);
             button.SetCurrentValue(UIElement.OpacityProperty, originalOpacity);
