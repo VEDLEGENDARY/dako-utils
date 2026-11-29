@@ -192,17 +192,22 @@ internal sealed class WindowLayoutFeature(HotkeyService hotkeys, Func<IntPtr> pa
     private bool Restore(IntPtr window) =>
         previous.TryGetValue(window, out var placement) && WindowService.Restore(window, placement) && previous.Remove(window);
 
-    private bool Center(IntPtr window)
+    private bool Center(IntPtr window) => SavePosition(window, () => CenterWindow(window));
+
+    internal static bool CenterWindow(IntPtr window)
     {
-        return SavePosition(window, () =>
-        {
-            var old = WindowService.Bounds(window);
-            var area = Screen.FromHandle(window).WorkingArea;
-            var target = new Rectangle(area.Left + (area.Width - old.Width) / 2, area.Top + (area.Height - old.Height) / 2,
-                old.Width, old.Height);
-            return WindowService.Place(window, target, false);
-        });
+        if (!WindowService.IsApplicationWindow(window) || WindowService.IsFullscreen(window))
+            return false;
+        var bounds = WindowService.Bounds(window);
+        var area = Screen.FromHandle(window).WorkingArea;
+        var target = new Rectangle(area.Left + (area.Width - bounds.Width) / 2,
+            area.Top + (area.Height - bounds.Height) / 2, bounds.Width, bounds.Height);
+        return WindowService.Place(window, target, false);
     }
+
+    internal static bool TileWindow(IntPtr window, int index) =>
+        WindowService.IsApplicationWindow(window) && !WindowService.IsFullscreen(window) &&
+        WindowService.Place(window, Groups[0].Tiles[index].Within(Screen.FromHandle(window).WorkingArea), true);
 
     private bool MoveDisplay(IntPtr window, int direction)
     {
@@ -213,16 +218,21 @@ internal sealed class WindowLayoutFeature(HotkeyService hotkeys, Func<IntPtr> pa
             if (displays.Length < 2)
                 return false;
             var index = Array.FindIndex(displays, screen => screen.DeviceName == source.DeviceName);
-            if (index < 0)
-                return false;
-            var from = source.WorkingArea;
-            var to = displays[(index + direction + displays.Length) % displays.Length].WorkingArea;
-            var bounds = WindowService.Bounds(window);
-            var width = Math.Min(bounds.Width, to.Width);
-            var height = Math.Min(bounds.Height, to.Height);
-            var x = to.Left + Math.Clamp(bounds.Left - from.Left, 0, to.Width - width);
-            var y = to.Top + Math.Clamp(bounds.Top - from.Top, 0, to.Height - height);
-            return WindowService.Place(window, new(x, y, width, height), width != bounds.Width || height != bounds.Height);
+            return index >= 0 && MoveWindow(window, displays[(index + direction + displays.Length) % displays.Length]);
         });
+    }
+
+    internal static bool MoveWindow(IntPtr window, Screen destination)
+    {
+        if (!WindowService.IsApplicationWindow(window) || WindowService.IsFullscreen(window))
+            return false;
+        var from = Screen.FromHandle(window).WorkingArea;
+        var to = destination.WorkingArea;
+        var bounds = WindowService.Bounds(window);
+        var width = Math.Min(bounds.Width, to.Width);
+        var height = Math.Min(bounds.Height, to.Height);
+        var x = to.Left + Math.Clamp(bounds.Left - from.Left, 0, to.Width - width);
+        var y = to.Top + Math.Clamp(bounds.Top - from.Top, 0, to.Height - height);
+        return WindowService.Place(window, new(x, y, width, height), width != bounds.Width || height != bounds.Height);
     }
 }

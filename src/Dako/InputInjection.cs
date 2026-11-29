@@ -18,6 +18,14 @@ internal static class InputInjection
 
     internal static bool KeyPress(ushort key) => Send([Key(key, false), Key(key, true)]) == 2;
 
+    internal static bool ControlKeyPress(ushort key)
+    {
+        const ushort control = 0xA2;
+        if (Held(control) || Held(0xA3))
+            return KeyPress(key);
+        return Send([Key(control, false), Key(key, false), Key(key, true), Key(control, true)]) == 4;
+    }
+
     // Release Win after a neutral key so Explorer does not also open Start.
     internal static bool FinishMenuTap(ushort win) =>
         Send([Key(0xE8, false), Key(0xE8, true), Key(win, true)]) == 3;
