@@ -1,0 +1,51 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="Dako" Manufacturer="Dako" Version="$(var.Version)"
+           UpgradeCode="B7C52667-09BF-4FF2-AEDB-98F278E4EED4" Scope="perUser">
+    <SummaryInformation Description="Dako desktop utilities" />
+    <MajorUpgrade AllowSameVersionUpgrades="yes" DowngradeErrorMessage="A newer version of Dako is installed."
+                  Schedule="afterInstallInitialize" />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="mszip" />
+    <Property Id="INSTALLFOLDER" Secure="yes">
+      <RegistrySearch Id="PreviousInstallFolder" Root="HKCU" Key="Software\Dako\Installer"
+                      Name="InstallFolder" Type="raw" />
+    </Property>
+
+    <StandardDirectory Id="LocalAppDataFolder">
+      <Directory Id="Programs" Name="Programs">
+        <Directory Id="INSTALLFOLDER" Name="Dako">
+          <Component Id="Application" Guid="435DC388-ACB7-4B96-B424-7D2E4B6F6735">
+            <File Id="DakoExe" Source="$(var.Payload)\Dako.exe" />
+            <RegistryValue Root="HKCU" Key="Software\Dako\Installer"
+                           Name="Installed" Value="1" Type="integer" KeyPath="yes" />
+            <RegistryValue Root="HKCU" Key="Software\Dako\Installer"
+                           Name="InstallFolder" Value="[INSTALLFOLDER]" Type="string" />
+            <RemoveFolder Id="RemoveDakoDirectory" On="uninstall" />
+          </Component>
+        </Directory>
+      </Directory>
+    </StandardDirectory>
+
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Component Id="StartShortcut">
+        <Shortcut Id="DakoShortcut" Name="Dako" Target="[#DakoExe]"
+                  Arguments="--settings" WorkingDirectory="INSTALLFOLDER" />
+        <RegistryValue Root="HKCU" Key="Software\Dako\Installer"
+                       Name="StartMenu" Value="1" Type="integer" KeyPath="yes" />
+      </Component>
+    </StandardDirectory>
+
+    <Feature Id="DakoFeature" Title="Dako" Level="1">
+      <ComponentRef Id="Application" />
+      <ComponentRef Id="StartShortcut" />
+    </Feature>
+
+    <CustomAction Id="QuitDako" FileRef="DakoExe" ExeCommand="--shutdown"
+                  Execute="deferred" Impersonate="yes" Return="ignore" />
+    <CustomAction Id="RemoveStartup" FileRef="DakoExe" ExeCommand="--remove-startup"
+                  Execute="deferred" Impersonate="yes" Return="ignore" />
+    <InstallExecuteSequence>
+      <Custom Action="QuitDako" Before="RemoveStartup" Condition='REMOVE~="ALL"' />
+      <Custom Action="RemoveStartup" Before="RemoveFiles" Condition='REMOVE~="ALL" AND NOT UPGRADINGPRODUCTCODE' />
+    </InstallExecuteSequence>
+  </Package>
+</Wix>
