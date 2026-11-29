@@ -25,8 +25,8 @@ internal sealed class MenuHost : IDisposable
     private readonly Dispatcher dispatcher = Dispatcher.CurrentDispatcher;
     private readonly DispatcherTimer hover = new(DispatcherPriority.Input);
     private readonly DispatcherTimer blink = new(DispatcherPriority.Input);
-    private IDisposable? subscription;
-    private InputHookService? ownedInput;
+    private readonly HashSet<MenuInputCapture> captures = [];
+    private MenuInputCapture? activeCapture;
     private WindowEvents? foregroundEvents;
     private PixelRect[] bounds = [];
     private char[] mnemonics = [];
@@ -70,14 +70,20 @@ internal sealed class MenuHost : IDisposable
         anchorBounds = ScreenBounds(anchor);
         int opened = Volatile.Read(ref session);
         IntPtr foreground = WindowService.Foreground;
-        OpenLevel(entries, anchor, null, keyboard);
-        if (input is null)
-            input = ownedInput = new InputHookService();
         try
         {
-            subscription = input.Subscribe(key => Keyboard(key, opened), mouse => Mouse(mouse, opened), priority: true);
+            activeCapture = new MenuInputCapture(input, ClassifyKey, key => Queue(opened, () => Navigate(key)),
+                mouse => Mouse(mouse, opened), capture => captures.Remove(capture));
+            captures.Add(activeCapture);
         }
-        catch (Win32Exception error) { SettingsStore.Log(error); }
+        catch (Win32Exception error)
+        {
+            SettingsStore.Log(error);
+            Close();
+            return;
+        }
+        try { OpenLevel(entries, anchor, null, keyboard); }
+        catch { Close(); throw; }
         try
         {
             foregroundEvents = new WindowEvents(3, 3, (_, target) =>
@@ -89,15 +95,11 @@ internal sealed class MenuHost : IDisposable
         catch (InvalidOperationException error) { SettingsStore.Log(error); }
     }
 
-    internal void Close() => Close(false);
-
-    private void Close(bool animate)
+    internal void Close()
     {
         Interlocked.Increment(ref session);
-        subscription?.Dispose();
-        subscription = null;
-        ownedInput?.Dispose();
-        ownedInput = null;
+        activeCapture?.Close();
+        activeCapture = null;
         foregroundEvents?.Dispose();
         foregroundEvents = null;
         StopHover();
@@ -105,11 +107,16 @@ internal sealed class MenuHost : IDisposable
         onBlink = null;
         prefix = "";
         Anchor = null;
-        DismissFrom(0, animate);
+        DismissFrom(0);
         RefreshInputState();
     }
 
-    public void Dispose() => Close();
+    public void Dispose()
+    {
+        Close();
+        foreach (var capture in captures.ToArray())
+            capture.Dispose();
+    }
 
     private void OpenLevel(IReadOnlyList<MenuEntry> entries, FrameworkElement anchor, MenuItemView? parent, bool keyboard)
     {
@@ -220,7 +227,7 @@ internal sealed class MenuHost : IDisposable
 
         void Invoke()
         {
-            Close(ThemeEnvironment.MotionOn);
+            Close();
             if (entry.StillValid?.Invoke() != false)
                 entry.Invoke();
         }
@@ -258,17 +265,17 @@ internal sealed class MenuHost : IDisposable
         int index = levels.IndexOf(level);
         if (index < 0)
             return;
-        DismissFrom(index + 1, false);
+        DismissFrom(index + 1);
         RefreshInputState();
     }
 
-    private void DismissFrom(int index, bool animate)
+    private void DismissFrom(int index)
     {
         for (int i = levels.Count - 1; i >= index; i--)
         {
             var level = levels[i];
             levels.RemoveAt(i);
-            level.Close(animate);
+            level.Close();
         }
     }
 
@@ -291,23 +298,23 @@ internal sealed class MenuHost : IDisposable
         return false;
     }
 
-    private bool Keyboard(InputHookService.InputEvent key, int opened)
+    private MenuKeystroke? ClassifyKey(InputHookService.InputEvent key)
     {
-        if (opened != Volatile.Read(ref session) || (key.Flags & 0x10) != 0)
-            return false;
-        int code = key.Code;
-        bool down = (key.Flags & 0x80) == 0;
-        bool alt = (key.Flags & 0x20) != 0;
         if (InputInjection.Held(0x11) || InputInjection.Held(0x5B) || InputInjection.Held(0x5C))
-            return false;
-        char letter = ReadCharacter(code);
-        if (alt && (letter == '\0' || !Volatile.Read(ref mnemonics).Contains(char.ToUpperInvariant(letter))))
-            return false;
-        if (letter == '\0' && code is not (0x1B or 0x0D or 0x20 or >= 0x23 and <= 0x28))
-            return false;
-        if (down)
-            Queue(opened, () => Navigate(code, letter, alt));
-        return true;
+            return null;
+        int code = key.Code;
+        bool alt = (key.Flags & 0x20) != 0;
+        bool shift = InputInjection.Held(0x10);
+        bool printable = code is >= 0x30 and <= 0x39 or >= 0x41 and <= 0x5A or >= 0x60 and <= 0x6F
+            or >= 0xBA and <= 0xC0 or >= 0xDB and <= 0xDF or 0xE2;
+        char character = printable ? ReadCharacter(code, shift) : '\0';
+        if (alt)
+            return character != '\0' && Volatile.Read(ref mnemonics).Contains(char.ToUpperInvariant(character))
+                ? new MenuKeystroke(code, character, true, shift)
+                : null;
+        return printable || code is 0x08 or 0x09 or 0x0C or 0x0D or 0x1B or >= 0x20 and <= 0x28 or 0x2D or 0x2E
+            ? new MenuKeystroke(code, character, false, shift)
+            : null;
     }
 
     private void Queue(int opened, Action action)
@@ -319,13 +326,15 @@ internal sealed class MenuHost : IDisposable
         }, DispatcherPriority.Input);
     }
 
-    private void Navigate(int code, char character, bool alt)
+    private void Navigate(MenuKeystroke key)
     {
+        int code = key.Code;
+        char character = key.Character;
         if (blink.IsEnabled && code != 0x1B)
             return;
         StopHover();
         var level = levels[^1];
-        if (alt)
+        if (key.Alt)
         {
             var match = level.Items.FirstOrDefault(item => item.Entry.CanSelect &&
                 item.Entry.Mnemonic is char mnemonic && char.ToUpperInvariant(mnemonic) == char.ToUpperInvariant(character));
@@ -358,6 +367,22 @@ internal sealed class MenuHost : IDisposable
                 if (level.Selected is { } selection)
                     Activate(level, selection, true);
                 return;
+            case 0x08:
+                if (prefix.Length > 0)
+                {
+                    prefix = prefix[..^1];
+                    if (prefix.Length > 0 && FindPrefix(prefix) is { } previous)
+                        FocusRow(previous);
+                }
+                return;
+            case 0x0C:
+            case 0x2D:
+            case 0x2E:
+                prefix = "";
+                return;
+            case 0x09:
+            case 0x21:
+            case 0x22:
             case 0x23:
             case 0x24:
             case 0x26:
@@ -366,16 +391,21 @@ internal sealed class MenuHost : IDisposable
                 if (items.Length == 0)
                     return;
                 int current = Array.IndexOf(items, level.Selected);
+                int previousIndex = current <= 0 ? items.Length - 1 : current - 1;
                 int index = code switch
                 {
+                    0x21 => Math.Max(0, current - level.PageRows),
+                    0x22 => Math.Min(items.Length - 1, current + level.PageRows),
                     0x23 => items.Length - 1,
                     0x24 => 0,
-                    0x26 => current <= 0 ? items.Length - 1 : current - 1,
+                    0x26 => previousIndex,
+                    0x09 when key.Shift => previousIndex,
                     _ => (current + 1) % items.Length
                 };
                 FocusRow(items[index]);
                 return;
             default:
+                if (character == '\0') return;
                 long timestamp = Environment.TickCount64;
                 prefix = timestamp - lastCharacter > 700 ? character.ToString() : prefix + character;
                 lastCharacter = timestamp;
@@ -396,12 +426,10 @@ internal sealed class MenuHost : IDisposable
         }
     }
 
-    private static char ReadCharacter(int key)
+    private static char ReadCharacter(int key, bool shift)
     {
-        if (key is not (>= 0x30 and <= 0x5A or >= 0x60 and <= 0x6F or >= 0xBA and <= 0xE2))
-            return '\0';
         var state = new byte[256];
-        if (InputInjection.Held(0x10))
+        if (shift)
             state[0x10] = 0x80;
         if (key is >= 0x60 and <= 0x69)
             state[0x90] = 1;
@@ -423,6 +451,7 @@ internal sealed class MenuHost : IDisposable
     {
         private readonly Window window;
         private readonly ScrollViewer scroll;
+        private readonly DockPanel panel;
         private readonly DispatcherTimer scrollTimer = new(DispatcherPriority.Background)
         { Interval = TimeSpan.FromMilliseconds(33) };
         private double scrollStep;
@@ -431,6 +460,7 @@ internal sealed class MenuHost : IDisposable
         internal GlassSurface Surface { get; }
         internal MenuItemView? Selected { get; set; }
         internal bool KeyboardSelection { get; set; }
+        internal int PageRows => Math.Max(1, (int)Math.Floor(scroll.ViewportHeight / 24));
         internal PixelRect Bounds { get; private set; }
 
         internal Level(IReadOnlyList<MenuEntry> entries, MenuItemView? parent, double maxHeight)
@@ -470,7 +500,7 @@ internal sealed class MenuHost : IDisposable
             scroll = new ScrollViewer { Content = content, Focusable = false, VerticalScrollBarVisibility = ScrollBarVisibility.Hidden,
                 HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
             scrollTimer.Tick += (_, _) => scroll.ScrollToVerticalOffset(scroll.VerticalOffset + scrollStep);
-            var panel = new DockPanel();
+            panel = new DockPanel();
             if (content.DesiredSize.Height + edgeAndPadding > maxHeight)
             {
                 ScrollBand(Dock.Top, "⌃", -4);
@@ -513,11 +543,12 @@ internal sealed class MenuHost : IDisposable
             {
                 int duration = Parent is null ? 90 : 70;
                 var shift = new TranslateTransform();
-                Surface.RenderTransform = shift;
-                Surface.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(duration)));
+                panel.RenderTransform = shift;
+                panel.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(duration))
+                { FillBehavior = FillBehavior.Stop });
                 if (Parent is null)
                     shift.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(-4, 0, TimeSpan.FromMilliseconds(duration))
-                    { EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut } });
+                    { EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut }, FillBehavior = FillBehavior.Stop });
             }
             window.Show();
 
@@ -539,18 +570,11 @@ internal sealed class MenuHost : IDisposable
             }
         }
 
-        internal void Close(bool animate)
+        internal void Close()
         {
             scrollTimer.Stop();
-            if (!animate)
-            {
-                window.Close();
-                return;
-            }
-            OverlayHost.SetClickThrough(window, true);
-            var fade = new DoubleAnimation(0, TimeSpan.FromMilliseconds(150));
-            fade.Completed += (_, _) => window.Close();
-            window.BeginAnimation(UIElement.OpacityProperty, fade);
+            // The non-layered HWND owns the DWM backdrop independently of the WPF visuals.
+            window.Close();
         }
     }
 

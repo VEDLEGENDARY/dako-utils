@@ -49,7 +49,7 @@ internal sealed class CaptureFeature(HotkeyService hotkeys, Func<IntPtr> lastApp
     public void Start()
     {
         active = true;
-        shortcut = hotkeys.Register("capture.open", "Open Screen Capture", 3, 0x53, Open);
+        shortcut = hotkeys.Register("capture.open", ShellStrings.Text("CaptureOpenToolbar"), 3, 0x53, Open);
     }
 
     public void Dispose()
@@ -71,7 +71,7 @@ internal sealed class CaptureFeature(HotkeyService hotkeys, Func<IntPtr> lastApp
         shortcut?.Dispose();
         shortcut = null;
     }
-    public FrameworkElement SettingsView => UtilityUi.Button("Open Screen Capture", Open);
+    public FrameworkElement SettingsView => UtilityUi.Button(ShellStrings.Text("CaptureOpenToolbar"), Open);
 
     internal void Open()
     {
@@ -97,7 +97,7 @@ internal sealed class CaptureFeature(HotkeyService hotkeys, Func<IntPtr> lastApp
         }, () =>
         {
             menu?.Close();
-            UtilityUi.Show(toolsMenu, "Capture Tools", 400, 560, BuildMenu, window => toolsMenu = window);
+            UtilityUi.Show(toolsMenu, ShellStrings.Text("CaptureToolsTitle"), 400, 560, BuildMenu, window => toolsMenu = window);
         });
         menu = toolbar;
         toolbar.Closed += (_, _) => menu = null;
@@ -171,7 +171,7 @@ internal sealed class CaptureFeature(HotkeyService hotkeys, Func<IntPtr> lastApp
         {
             owner?.Close();
             if (action == CaptureAction.Window && !WindowService.Activate(target))
-                throw new InvalidOperationException("Open a window and try again.");
+                throw new InvalidOperationException(ShellStrings.Text("CaptureOpenWindow"));
             await Task.Delay(190 + (confirmRegion ? 0 : delay), cancellation.Token);
             if (!active)
                 return;
@@ -231,7 +231,7 @@ internal sealed class CaptureFeature(HotkeyService hotkeys, Func<IntPtr> lastApp
         catch (Exception error)
         {
             SettingsStore.Log(error);
-            MessageBox.Show(error.Message, "Screen Capture");
+            MessageBox.Show(error.Message, ShellStrings.Text("ScreenCapture"));
         }
         finally { operation = null; }
     }

@@ -286,7 +286,7 @@
   <data name="ClockTwentyFourHour" xml:space="preserve"><value>Format 24 heures</value></data>
   <data name="ClockSeconds" xml:space="preserve"><value>Afficher les secondes</value></data>
   <data name="ClockDay" xml:space="preserve"><value>Afficher le jour et la date</value></data>
-  <data name="RoundedGlass" xml:space="preserve"><value>Coins du verre arrondis</value></data>
+  <data name="RoundedGlass" xml:space="preserve"><value>Coins arrondis du verre (expérimental)</value></data>
   <data name="IslandAttachedNotch" xml:space="preserve"><value>Utiliser une encoche attachée</value></data>
   <data name="IslandCapsuleDefault" xml:space="preserve"><value>La capsule est la forme par défaut sous Windows.</value></data>
   <data name="IslandAdvancedOptions" xml:space="preserve"><value>Options de Dynamic Island</value></data>
@@ -295,4 +295,107 @@
   <data name="AccentSource" xml:space="preserve"><value>Source de la couleur d’accentuation</value></data>
   <data name="AccentWindows" xml:space="preserve"><value>Couleur Windows</value></data>
   <data name="AccentBlue" xml:space="preserve"><value>Bleu Dako</value></data>
+  <data name="SystemMenuStore" xml:space="preserve"><value>Microsoft Store…</value></data>
+  <data name="SystemMenuForceQuit" xml:space="preserve"><value>Forcer à quitter…</value></data>
+  <data name="SystemMenuSleep" xml:space="preserve"><value>Mettre en veille</value></data>
+  <data name="SystemMenuRestart" xml:space="preserve"><value>Redémarrer</value></data>
+  <data name="SystemMenuRestartQuestion" xml:space="preserve"><value>Redémarrer ce PC ?</value></data>
+  <data name="SystemMenuShutDown" xml:space="preserve"><value>Arrêter</value></data>
+  <data name="SystemMenuShutDownQuestion" xml:space="preserve"><value>Arrêter ce PC ?</value></data>
+  <data name="SystemMenuSignOut" xml:space="preserve"><value>Se déconnecter</value></data>
+  <data name="SystemMenuSignOutUser" xml:space="preserve"><value>Déconnecter {0}…</value></data>
+  <data name="SystemMenuSignOutQuestion" xml:space="preserve"><value>Déconnecter {0} ?</value></data>
+  <data name="SystemMenuApplications" xml:space="preserve"><value>Applications</value></data>
+  <data name="SystemMenuDocuments" xml:space="preserve"><value>Documents</value></data>
+  <data name="SystemMenuFolders" xml:space="preserve"><value>Dossiers</value></data>
+  <data name="SystemMenuCancel" xml:space="preserve"><value>Annuler</value></data>
+  <data name="SystemMenuSleepFailed" xml:space="preserve"><value>Windows n’a pas pu mettre ce PC en veille.</value></data>
+  <data name="QuitAppsTitle" xml:space="preserve"><value>Quitter des applications</value></data>
+  <data name="CaptureAction" xml:space="preserve"><value>Capturer</value></data>
+  <data name="CaptureRecordAction" xml:space="preserve"><value>Enregistrer</value></data>
+  <data name="CaptureEntireScreen" xml:space="preserve"><value>Capturer tout l’écran</value></data>
+  <data name="CaptureWindowMode" xml:space="preserve"><value>Capturer la fenêtre</value></data>
+  <data name="CaptureSelectionMode" xml:space="preserve"><value>Capturer la sélection</value></data>
+  <data name="CaptureRecordScreen" xml:space="preserve"><value>Enregistrer tout l’écran</value></data>
+  <data name="CaptureRecordSelection" xml:space="preserve"><value>Enregistrer la sélection</value></data>
+  <data name="CaptureOptions" xml:space="preserve"><value>Options</value></data>
+  <data name="CaptureOptionsAutomation" xml:space="preserve"><value>Options de capture</value></data>
+  <data name="CaptureSaveTo" xml:space="preserve"><value>Enregistrer dans</value></data>
+  <data name="CapturePicturesFolder" xml:space="preserve"><value>Images / Captures d’écran</value></data>
+  <data name="CaptureClipboard" xml:space="preserve"><value>Presse-papiers</value></data>
+  <data name="CaptureNoDelay" xml:space="preserve"><value>Sans délai</value></data>
+  <data name="CaptureDelaySeconds" xml:space="preserve"><value>{0} secondes</value></data>
+  <data name="CaptureShowPointer" xml:space="preserve"><value>Afficher le pointeur de la souris</value></data>
+  <data name="CaptureRecordMicrophone" xml:space="preserve"><value>Enregistrer le microphone</value></data>
+  <data name="CaptureRecordSystemAudio" xml:space="preserve"><value>Enregistrer l’audio du système</value></data>
+  <data name="CaptureTrackClicks" xml:space="preserve"><value>Détecter les clics pour le zoom</value></data>
+  <data name="CaptureMoreTools" xml:space="preserve"><value>Autres outils de capture…</value></data>
+  <data name="CaptureRegionConfirmHint" xml:space="preserve"><value>Faites glisser pour sélectionner · Entrée capture · Échap annule</value></data>
+  <data name="CapturePreviewTitle" xml:space="preserve"><value>Aperçu de la capture d’écran</value></data>
+  <data name="CaptureEditScreenshot" xml:space="preserve"><value>Modifier la capture d’écran</value></data>
+  <data name="CaptureDismissPreview" xml:space="preserve"><value>Fermer l’aperçu de la capture d’écran</value></data>
+  <data name="CapturePreviewCopy" xml:space="preserve"><value>Copier</value></data>
+  <data name="CapturePreviewSave" xml:space="preserve"><value>Enregistrer…</value></data>
+  <data name="CapturePreviewEdit" xml:space="preserve"><value>Modifier</value></data>
+  <data name="CapturePreviewDelete" xml:space="preserve"><value>Supprimer</value></data>
+  <data name="CapturePngImage" xml:space="preserve"><value>Image PNG</value></data>
+  <data name="CaptureFolderUnavailable" xml:space="preserve"><value>Le dossier des captures d’écran est indisponible.</value></data>
+  <data name="CaptureOpenToolbar" xml:space="preserve"><value>Ouvrir la capture d’écran</value></data>
+  <data name="CaptureToolsTitle" xml:space="preserve"><value>Outils de capture</value></data>
+  <data name="CaptureOpenWindow" xml:space="preserve"><value>Ouvrez une fenêtre et réessayez.</value></data>
+  <data name="ControlCenterAirplaneSettings" xml:space="preserve"><value>Paramètres du mode Avion…</value></data>
+  <data name="ControlCenterAppearanceSettings" xml:space="preserve"><value>Paramètres des couleurs…</value></data>
+  <data name="ControlCenterAudioChooseDevice" xml:space="preserve"><value>{0} · Choisir un appareil</value></data>
+  <data name="ControlCenterAudioNoDevices" xml:space="preserve"><value>{0} · Aucun appareil actif</value></data>
+  <data name="ControlCenterAudioOutputChanged" xml:space="preserve"><value>Le périphérique de sortie a changé. Réessayez.</value></data>
+  <data name="ControlCenterAudioReadFailed" xml:space="preserve"><value>{0} · Impossible de lire les périphériques</value></data>
+  <data name="ControlCenterAudioSwitchFailed" xml:space="preserve"><value>Impossible de changer de périphérique ({0}).</value></data>
+  <data name="ControlCenterAudioUnavailable" xml:space="preserve"><value>{0} · Audio indisponible</value></data>
+  <data name="ControlCenterAudioVolumeFailed" xml:space="preserve"><value>Impossible de modifier le volume ou la sourdine de la sortie.</value></data>
+  <data name="ControlCenterBluetooth" xml:space="preserve"><value>Bluetooth</value></data>
+  <data name="ControlCenterBluetoothFailed" xml:space="preserve"><value>Impossible de modifier le Bluetooth.</value></data>
+  <data name="ControlCenterBrightnessFailed" xml:space="preserve"><value>Impossible de modifier la luminosité. Réessayez ou ouvrez les paramètres d’affichage.</value></data>
+  <data name="ControlCenterBrightnessLevel" xml:space="preserve"><value>{0} · {1} %</value></data>
+  <data name="ControlCenterBrightnessUnavailable" xml:space="preserve"><value>Le réglage de la luminosité est indisponible pour cet écran.</value></data>
+  <data name="ControlCenterBuiltInDisplay" xml:space="preserve"><value>Écran intégré</value></data>
+  <data name="ControlCenterCapture" xml:space="preserve"><value>Capturer</value></data>
+  <data name="ControlCenterCast" xml:space="preserve"><value>Projeter…</value></data>
+  <data name="ControlCenterChanging" xml:space="preserve"><value>Modification…</value></data>
+  <data name="ControlCenterChecking" xml:space="preserve"><value>Vérification…</value></data>
+  <data name="ControlCenterCheckingBrightness" xml:space="preserve"><value>Vérification de la luminosité…</value></data>
+  <data name="ControlCenterConfiguredPowerMode" xml:space="preserve"><value>Mode d’alimentation configuré · {0}</value></data>
+  <data name="ControlCenterDarkMode" xml:space="preserve"><value>Mode sombre</value></data>
+  <data name="ControlCenterDarkModeFailed" xml:space="preserve"><value>Impossible de modifier le mode sombre.</value></data>
+  <data name="ControlCenterDisplayBrightness" xml:space="preserve"><value>Luminosité de l’écran</value></data>
+  <data name="ControlCenterDisplaySettings" xml:space="preserve"><value>Paramètres d’affichage…</value></data>
+  <data name="ControlCenterHotspot" xml:space="preserve"><value>Point d’accès mobile</value></data>
+  <data name="ControlCenterHotspotFailed" xml:space="preserve"><value>Impossible de modifier le point d’accès mobile.</value></data>
+  <data name="ControlCenterInput" xml:space="preserve"><value>Entrée</value></data>
+  <data name="ControlCenterInputDevice" xml:space="preserve"><value>Périphérique d’entrée</value></data>
+  <data name="ControlCenterKeepAwakeOn" xml:space="preserve"><value>Maintien en éveil · Activé</value></data>
+  <data name="ControlCenterMute" xml:space="preserve"><value>Couper le son</value></data>
+  <data name="ControlCenterNetworkSettings" xml:space="preserve"><value>Paramètres réseau…</value></data>
+  <data name="ControlCenterNightLight" xml:space="preserve"><value>Éclairage nocturne</value></data>
+  <data name="ControlCenterOff" xml:space="preserve"><value>Désactivé</value></data>
+  <data name="ControlCenterOn" xml:space="preserve"><value>Activé</value></data>
+  <data name="ControlCenterOutput" xml:space="preserve"><value>Sortie</value></data>
+  <data name="ControlCenterOutputDevice" xml:space="preserve"><value>Périphérique de sortie</value></data>
+  <data name="ControlCenterPowerBalanced" xml:space="preserve"><value>Équilibré</value></data>
+  <data name="ControlCenterPowerEfficiency" xml:space="preserve"><value>Meilleure efficacité énergétique</value></data>
+  <data name="ControlCenterPowerFailed" xml:space="preserve"><value>Impossible de modifier le mode d’alimentation.</value></data>
+  <data name="ControlCenterPowerMode" xml:space="preserve"><value>Mode d’alimentation</value></data>
+  <data name="ControlCenterPowerOnBattery" xml:space="preserve"><value>Mode d’alimentation sur batterie</value></data>
+  <data name="ControlCenterPowerPerformance" xml:space="preserve"><value>Performances optimales</value></data>
+  <data name="ControlCenterPowerPluggedIn" xml:space="preserve"><value>Mode d’alimentation sur secteur</value></data>
+  <data name="ControlCenterPowerSettings" xml:space="preserve"><value>Paramètres d’alimentation…</value></data>
+  <data name="ControlCenterPowerSourceChanged" xml:space="preserve"><value>La source d’alimentation a changé. Rouvrez le mode d’alimentation pour choisir à nouveau.</value></data>
+  <data name="ControlCenterPowerUnavailable" xml:space="preserve"><value>Le mode d’alimentation est indisponible.</value></data>
+  <data name="ControlCenterPowerUnverified" xml:space="preserve"><value>Impossible de confirmer le nouveau mode d’alimentation.</value></data>
+  <data name="ControlCenterSoundDevices" xml:space="preserve"><value>Périphériques audio</value></data>
+  <data name="ControlCenterSoundSettings" xml:space="preserve"><value>Paramètres audio…</value></data>
+  <data name="ControlCenterTitle" xml:space="preserve"><value>Centre de contrôle Dako</value></data>
+  <data name="ControlCenterUnavailable" xml:space="preserve"><value>Indisponible</value></data>
+  <data name="ControlCenterUnmute" xml:space="preserve"><value>Rétablir le son</value></data>
+  <data name="ControlCenterWifi" xml:space="preserve"><value>Wi-Fi</value></data>
+  <data name="ControlCenterWifiFailed" xml:space="preserve"><value>Impossible de modifier le Wi-Fi.</value></data>
 </root>

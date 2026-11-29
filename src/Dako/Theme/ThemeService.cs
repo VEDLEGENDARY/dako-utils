@@ -12,6 +12,7 @@ internal sealed class ThemeService : IDisposable
     private readonly ResourceDictionary dark = Load("Theme/Tokens.Dark.xaml");
     private readonly ResourceDictionary light = Load("Theme/Tokens.Light.xaml");
     private ResourceDictionary? active;
+    private Environment.Palette? applied;
 
     internal static bool UseBlueAccent
     {
@@ -38,9 +39,16 @@ internal sealed class ThemeService : IDisposable
 
     private void Rebuild()
     {
-        bool isDark = Environment.IsDark;
+        var appearance = Environment.ReadPalette();
+        bool isDark = appearance.Dark;
+        bool highContrast = appearance.HighContrast.HasValue;
+        var accent = appearance.HighContrast?.Highlight ?? (useBlueAccent
+            ? isDark ? Color.FromRgb(10, 132, 255) : Color.FromRgb(0, 122, 255)
+            : appearance.Accent);
+        var effective = appearance with { Accent = accent };
+        if (applied == effective) return;
+        applied = effective;
         var palette = isDark ? dark : light;
-        bool highContrast = Environment.HighContrast;
         var resources = app.Resources;
         if (palette != active)
         {
@@ -49,9 +57,6 @@ internal sealed class ThemeService : IDisposable
             active = palette;
         }
 
-        var accent = highContrast ? SystemColors.HighlightColor : useBlueAccent
-            ? (isDark ? Color.FromRgb(10, 132, 255) : Color.FromRgb(0, 122, 255))
-            : Environment.Accent;
         var surface = ((SolidColorBrush)palette["Glass.PlateSolid"]).Color;
         var strong = ((SolidColorBrush)palette["Label.Primary"]).Color;
         var focus = Contrast(accent, surface) >= 3 ? accent : Color.FromRgb(strong.R, strong.G, strong.B);

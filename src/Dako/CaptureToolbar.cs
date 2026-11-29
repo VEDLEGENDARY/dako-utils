@@ -26,7 +26,7 @@ internal static class CaptureToolbar
         Action<Window, CaptureOptions> capture, Action moreTools)
     {
         const double width = 380, height = 44;
-        var window = OverlayHost.Create("Screen Capture", true, width, height);
+        var window = OverlayHost.Create(ShellStrings.Text("ScreenCapture"), true, width, height);
         window.WindowStartupLocation = WindowStartupLocation.Manual;
         GlassHost.Apply(window, GlassKind.Acrylic, CornerTier.Region, 22);
         OverlayHost.ExcludeFromCapture(window);
@@ -39,24 +39,23 @@ internal static class CaptureToolbar
 
         var run = new Button
         {
-            Content = "Capture",
             IsDefault = true,
-            Width = 66,
+            MinWidth = 66,
             Height = 28,
             Style = OverlayHost.ShellStyle("ShellButton"),
-            Padding = new Thickness(0)
+            Padding = new Thickness(7, 0, 7, 0)
         };
 
-        AddMode(CaptureToolbarMode.Screen, "Capture Entire Screen", Icon.Display);
-        AddMode(CaptureToolbarMode.Window, "Capture Window", Icon.Window);
-        AddMode(CaptureToolbarMode.Area, "Capture Selection", Icon.Region);
+        AddMode(CaptureToolbarMode.Screen, "CaptureEntireScreen", Icon.Display);
+        AddMode(CaptureToolbarMode.Window, "CaptureWindowMode", Icon.Window);
+        AddMode(CaptureToolbarMode.Area, "CaptureSelectionMode", Icon.Region);
         AddSeparator();
-        AddMode(CaptureToolbarMode.RecordScreen, "Record Entire Screen", Icon.Video);
-        AddMode(CaptureToolbarMode.RecordArea, "Record Selection", Icon.Record);
+        AddMode(CaptureToolbarMode.RecordScreen, "CaptureRecordScreen", Icon.Video);
+        AddMode(CaptureToolbarMode.RecordArea, "CaptureRecordSelection", Icon.Record);
         AddSeparator();
 
-        var options = new PopUpButton { Label = "Options", Width = 70, Margin = new Thickness(3, 0, 5, 0) };
-        AutomationProperties.SetName(options, "Capture options");
+        var options = new PopUpButton { Label = ShellStrings.Text("CaptureOptions"), MinWidth = 70, Margin = new Thickness(3, 0, 5, 0) };
+        AutomationProperties.SetName(options, ShellStrings.Text("CaptureOptionsAutomation"));
         options.Click += (_, _) =>
         {
             if (menu.IsOpen) menu.Close();
@@ -68,7 +67,16 @@ internal static class CaptureToolbar
         run.SetResourceReference(Control.ForegroundProperty, "Accent.Text");
         run.Click += (_, _) => capture(window, current);
         layout.Children.Add(run);
+        var unbounded = new Size(double.PositiveInfinity, double.PositiveInfinity);
+        foreach (var label in new[] { "CaptureAction", "CaptureRecordAction" })
+        {
+            run.Content = ShellStrings.Text(label);
+            run.Measure(unbounded);
+            run.MinWidth = Math.Max(run.MinWidth, run.DesiredSize.Width);
+        }
         UpdateRun();
+        layout.Measure(unbounded);
+        window.Width = Math.Max(width, layout.DesiredSize.Width + 12);
 
         window.SourceInitialized += (_, _) => Place();
         window.DpiChanged += (_, _) => Place();
@@ -91,8 +99,9 @@ internal static class CaptureToolbar
         void Place() => OverlayHost.Position(window, display.WorkingArea, false,
             gap: (int)Math.Round(20 * VisualTreeHelper.GetDpi(window).DpiScaleY));
 
-        void AddMode(CaptureToolbarMode mode, string label, Icon icon)
+        void AddMode(CaptureToolbarMode mode, string labelKey, Icon icon)
         {
+            var label = ShellStrings.Text(labelKey);
             var regularGlyph = IconRegistry.Create(icon, 20);
             var selectedGlyph = IconRegistry.Create(icon, 20, "Selection.Text");
             var disabledGlyph = IconRegistry.Create(icon, 20, "Label.Disabled");
@@ -128,42 +137,43 @@ internal static class CaptureToolbar
         }
 
         void UpdateRun() => run.Content = current.Mode is CaptureToolbarMode.RecordArea or CaptureToolbarMode.RecordScreen
-            ? "Record" : "Capture";
+            ? ShellStrings.Text("CaptureRecordAction") : ShellStrings.Text("CaptureAction");
 
         IReadOnlyList<MenuEntry> Entries()
         {
             var entries = new List<MenuEntry>
             {
-                new("Save To", Submenu:
+                new(ShellStrings.Text("CaptureSaveTo"), Submenu:
                 [
-                    Destination("Pictures / Screenshots", CaptureDestination.Pictures),
-                    Destination("Desktop", CaptureDestination.Desktop),
-                    Destination("Documents", CaptureDestination.Documents),
-                    Destination("Clipboard", CaptureDestination.Clipboard)
+                    Destination("CapturePicturesFolder", CaptureDestination.Pictures),
+                    Destination("SettingsDesktop", CaptureDestination.Desktop),
+                    Destination("SystemMenuDocuments", CaptureDestination.Documents),
+                    Destination("CaptureClipboard", CaptureDestination.Clipboard)
                 ]),
-                new("Timer", Submenu:
+                new(ShellStrings.Text("IslandTimer"), Submenu:
                 [
-                    Delay("None", 0), Delay("5 seconds", 5), Delay("10 seconds", 10)
+                    Delay(0), Delay(5), Delay(10)
                 ]),
-                new("Show Mouse Pointer", MenuKind.Check, Checked: current.ShowPointer,
+                new(ShellStrings.Text("CaptureShowPointer"), MenuKind.Check, Checked: current.ShowPointer,
                     Enabled: current.Mode is not (CaptureToolbarMode.RecordArea or CaptureToolbarMode.RecordScreen),
                     Invoke: () => current = current with { ShowPointer = !current.ShowPointer }),
-                new("Record Microphone", MenuKind.Check, Checked: current.Microphone,
+                new(ShellStrings.Text("CaptureRecordMicrophone"), MenuKind.Check, Checked: current.Microphone,
                     Invoke: () => current = current with { Microphone = !current.Microphone }),
-                new("Record System Audio", MenuKind.Check, Checked: current.SystemAudio,
+                new(ShellStrings.Text("CaptureRecordSystemAudio"), MenuKind.Check, Checked: current.SystemAudio,
                     Invoke: () => current = current with { SystemAudio = !current.SystemAudio })
             };
             if (input is not null)
-                entries.Add(new("Track Clicks for Zoom", MenuKind.Check, Checked: current.ClickZoom,
+                entries.Add(new(ShellStrings.Text("CaptureTrackClicks"), MenuKind.Check, Checked: current.ClickZoom,
                     Invoke: () => current = current with { ClickZoom = !current.ClickZoom }));
             entries.Add(MenuEntry.Separator);
-            entries.Add(new("More Capture Tools…", Invoke: moreTools));
+            entries.Add(new(ShellStrings.Text("CaptureMoreTools"), Invoke: moreTools));
             return entries;
         }
 
-        MenuEntry Destination(string label, CaptureDestination destination) => new(label, MenuKind.Radio,
+        MenuEntry Destination(string labelKey, CaptureDestination destination) => new(ShellStrings.Text(labelKey), MenuKind.Radio,
             Checked: current.Destination == destination, Invoke: () => current = current with { Destination = destination });
-        MenuEntry Delay(string label, int seconds) => new(label, MenuKind.Radio,
+        MenuEntry Delay(int seconds) => new(seconds == 0 ? ShellStrings.Text("CaptureNoDelay") :
+            string.Format(ShellStrings.Text("CaptureDelaySeconds"), seconds), MenuKind.Radio,
             Checked: current.Delay == seconds, Invoke: () => current = current with { Delay = seconds });
     }
 }

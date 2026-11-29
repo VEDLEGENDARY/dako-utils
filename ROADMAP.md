@@ -8,6 +8,8 @@ The overhaul adds a live theme, shared glass and motion, non-activating menus, C
 
 ## Baseline verification
 
+The checks below were recorded on the baseline. The [UI reference gallery](UI/README.md) contains the versioned captures. Diagnostic logs, screenshots under `artifacts/`, and packaged binaries are local outputs.
+
 | Checkpoint | Evidence | What it establishes |
 | --- | --- | --- |
 | 0.1.16 package | x64 and ARM64 MSI architectures, versions and SHA-256 checksums were checked. Published x64 opened Settings and shut down cleanly with a temporary settings overlay. The local settings hash matched before and after. | Package identification and an x64 launch. ARM64 runtime, physical input and a paired Mac capture still need testing. |

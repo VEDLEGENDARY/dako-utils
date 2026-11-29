@@ -33,10 +33,12 @@ internal sealed class CaptureThumbnails
     internal void Show(BitmapSource image, string? path, Forms.Screen display, InputHookService? input, Action edit)
     {
         if (cards.Count == 3) cards[^1].Window.Close();
-        var window = OverlayHost.Create("Screenshot Preview", false, 160, 100);
+        var window = OverlayHost.Create(ShellStrings.Text("CapturePreviewTitle"), false, 160, 100);
         var menu = new MenuHost();
         var preview = new Grid { Background = Brushes.Transparent, ClipToBounds = true };
         var surface = new GlassSurface { CornerRadius = new CornerRadius(12), Child = preview, Padding = new Thickness(4) };
+        var editLabel = ShellStrings.Text("CaptureEditScreenshot");
+        var dismissLabel = ShellStrings.Text("CaptureDismissPreview");
         var open = new Button
         {
             Style = OverlayHost.ShellStyle("ShellButton"),
@@ -44,10 +46,10 @@ internal sealed class CaptureThumbnails
             Padding = new Thickness(0),
             HorizontalContentAlignment = HorizontalAlignment.Stretch,
             VerticalContentAlignment = VerticalAlignment.Stretch,
-            ToolTip = "Edit screenshot"
+            ToolTip = editLabel
         };
         open.SetResourceReference(Control.BackgroundProperty, "Glass.PlateSolid");
-        AutomationProperties.SetName(open, "Edit screenshot");
+        AutomationProperties.SetName(open, editLabel);
         preview.Children.Add(open);
         var close = new Button
         {
@@ -60,11 +62,11 @@ internal sealed class CaptureThumbnails
             Padding = new Thickness(0),
             HorizontalAlignment = HorizontalAlignment.Right,
             VerticalAlignment = VerticalAlignment.Top,
-            ToolTip = "Dismiss screenshot preview"
+            ToolTip = dismissLabel
         };
         close.SetResourceReference(Control.BorderBrushProperty, "Separator");
         close.SetResourceReference(Control.BorderThicknessProperty, "Focus.Thickness");
-        AutomationProperties.SetName(close, "Dismiss screenshot preview");
+        AutomationProperties.SetName(close, dismissLabel);
         close.Click += (_, _) => window.Close();
         preview.Children.Add(close);
 
@@ -149,11 +151,11 @@ internal sealed class CaptureThumbnails
             Pause();
             menu.Show(surface,
             [
-                new("Copy", Invoke: () => Perform(() => Clipboard.SetImage(image))),
-                new("Save…", Invoke: () => Perform(SaveAs)),
-                new("Edit", Invoke: OpenEditor),
+                new(ShellStrings.Text("CapturePreviewCopy"), Invoke: () => Perform(() => Clipboard.SetImage(image))),
+                new(ShellStrings.Text("CapturePreviewSave"), Invoke: () => Perform(SaveAs)),
+                new(ShellStrings.Text("CapturePreviewEdit"), Invoke: OpenEditor),
                 MenuEntry.Separator,
-                new("Delete", Invoke: () => Perform(() =>
+                new(ShellStrings.Text("CapturePreviewDelete"), Invoke: () => Perform(() =>
                 {
                     if (path is not null && File.Exists(path))
                         Microsoft.VisualBasic.FileIO.FileSystem.DeleteFile(path,
@@ -205,7 +207,7 @@ internal sealed class CaptureThumbnails
             var save = new Microsoft.Win32.SaveFileDialog
             {
                 FileName = path is null ? CaptureFiles.NewFileName() : Path.GetFileName(path),
-                Filter = "PNG image|*.png",
+                Filter = ShellStrings.Text("CapturePngImage") + "|*.png",
                 DefaultExt = ".png"
             };
             if (save.ShowDialog() != true) return;
@@ -224,7 +226,7 @@ internal sealed class CaptureThumbnails
         static void Report(Exception error)
         {
             SettingsStore.Log(error);
-            MessageBox.Show(error.Message, "Screenshot Preview");
+            MessageBox.Show(error.Message, ShellStrings.Text("CapturePreviewTitle"));
         }
     }
 
@@ -265,7 +267,7 @@ internal static class CaptureFiles
             _ => Environment.SpecialFolder.MyPictures
         });
         if (string.IsNullOrEmpty(folder))
-            throw new IOException("The screenshot folder is unavailable.");
+            throw new IOException(ShellStrings.Text("CaptureFolderUnavailable"));
         if (destination == CaptureDestination.Pictures)
             folder = Path.Combine(folder, "Screenshots");
         Directory.CreateDirectory(folder);

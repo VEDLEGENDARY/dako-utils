@@ -1,7 +1,9 @@
 using System;
 using System.Runtime.InteropServices;
+using System.Threading;
 using System.Windows;
 using System.Windows.Media;
+using System.Windows.Threading;
 using Microsoft.Win32;
 using Windows.UI.ViewManagement;
 
@@ -10,6 +12,13 @@ namespace Dako.Theme;
 internal static class Environment
 {
     private static readonly UISettings? Settings = CreateSettings();
+    private static Appearance? published;
+    private static int queued;
+
+    internal readonly record struct ContrastColors(Color Window, Color Text, Color Control, Color Disabled,
+        Color Highlight, Color HighlightText);
+    internal readonly record struct Palette(bool Dark, Color Accent, ContrastColors? HighContrast);
+    private readonly record struct Appearance(Palette Palette, bool Transparency, bool Motion, double TextScale);
 
     internal static event Action? Changed;
 
@@ -38,8 +47,16 @@ internal static class Environment
     internal static bool HighContrast => SystemParameters.HighContrast;
     internal static double TextScale => Settings?.TextScaleFactor ?? 1;
 
+    internal static Palette ReadPalette() => new(IsDark, Accent, HighContrast
+        ? new ContrastColors(SystemColors.WindowColor, SystemColors.WindowTextColor, SystemColors.ControlColor,
+            SystemColors.GrayTextColor, SystemColors.HighlightColor, SystemColors.HighlightTextColor)
+        : null);
+
+    private static Appearance ReadAppearance() => new(ReadPalette(), TransparencyOn, MotionOn, TextScale);
+
     internal static void Start()
     {
+        published = ReadAppearance();
         if (Settings is not null)
         {
             Settings.ColorValuesChanged += OnColorChanged;
@@ -52,6 +69,7 @@ internal static class Environment
 
     internal static void Stop()
     {
+        published = null;
         if (Settings is not null)
         {
             Settings.ColorValuesChanged -= OnColorChanged;
@@ -78,6 +96,15 @@ internal static class Environment
     {
         var dispatcher = Application.Current?.Dispatcher;
         if (dispatcher is null || dispatcher.HasShutdownStarted) return;
-        dispatcher.BeginInvoke(() => Changed?.Invoke());
+        if (Interlocked.Exchange(ref queued, 1) != 0) return;
+        dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() =>
+        {
+            Interlocked.Exchange(ref queued, 0);
+            if (published is null) return;
+            var appearance = ReadAppearance();
+            if (published == appearance) return;
+            published = appearance;
+            Changed?.Invoke();
+        }));
     }
 }

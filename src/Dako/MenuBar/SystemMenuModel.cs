@@ -31,21 +31,24 @@ internal sealed class SystemMenuModel : IDisposable
         };
         if (showSettings is not null)
             entries.Add(new(ShellStrings.Text("DakoSettingsMenu"), Invoke: showSettings));
-        entries.Add(new("Microsoft Store…", Invoke: () => Open("ms-windows-store:")));
+        entries.Add(new(ShellStrings.Text("SystemMenuStore"), Invoke: () => Open("ms-windows-store:")));
         entries.Add(MenuEntry.Separator);
         entries.Add(new(ShellStrings.Text("RecentItems"), Submenu: RecentItems(clearedAt, clearRecentItems)));
         entries.Add(MenuEntry.Separator);
-        entries.Add(new("Force Quit…", Invoke: OpenQuitPicker));
+        entries.Add(new(ShellStrings.Text("SystemMenuForceQuit"), Invoke: OpenQuitPicker));
         entries.Add(MenuEntry.Separator);
         if (GetPwrCapabilities(out var power) &&
             (power.StandbyS1 != 0 || power.StandbyS2 != 0 || power.StandbyS3 != 0 || power.ModernStandby != 0))
-            entries.Add(new("Sleep", Invoke: Sleep));
-        entries.Add(new("Restart…", Invoke: () => Confirm("Restart", "Restart this PC?", () => Power("/r /t 0"))));
-        entries.Add(new("Shut Down…", Invoke: () => Confirm("Shut Down", "Shut down this PC?", () => Power("/s /t 0"))));
+            entries.Add(new(ShellStrings.Text("SystemMenuSleep"), Invoke: Sleep));
+        var restart = ShellStrings.Text("SystemMenuRestart");
+        var shutdown = ShellStrings.Text("SystemMenuShutDown");
+        entries.Add(new(restart + "…", Invoke: () => Confirm(restart, ShellStrings.Text("SystemMenuRestartQuestion"), () => Power("/r /t 0"))));
+        entries.Add(new(shutdown + "…", Invoke: () => Confirm(shutdown, ShellStrings.Text("SystemMenuShutDownQuestion"), () => Power("/s /t 0"))));
         entries.Add(MenuEntry.Separator);
         entries.Add(new(ShellStrings.Text("LockPC"), Shortcut: "Win+L", Invoke: QuickToggles.Lock));
-        entries.Add(new($"Sign Out {Environment.UserName}…", Invoke: () =>
-            Confirm("Sign Out", $"Sign out {Environment.UserName}?", () => Power("/l"))));
+        entries.Add(new(string.Format(ShellStrings.Text("SystemMenuSignOutUser"), Environment.UserName), Invoke: () =>
+            Confirm(ShellStrings.Text("SystemMenuSignOut"),
+                string.Format(ShellStrings.Text("SystemMenuSignOutQuestion"), Environment.UserName), () => Power("/l"))));
         return entries;
     }
 
@@ -53,9 +56,9 @@ internal sealed class SystemMenuModel : IDisposable
     {
         List<MenuEntry> items = [];
         var shortcuts = ReadRecent(clearedAt);
-        AddGroup("Applications", RecentKind.App);
-        AddGroup("Documents", RecentKind.Document);
-        AddGroup("Folders", RecentKind.Folder);
+        AddGroup(ShellStrings.Text("SystemMenuApplications"), RecentKind.App);
+        AddGroup(ShellStrings.Text("SystemMenuDocuments"), RecentKind.Document);
+        AddGroup(ShellStrings.Text("SystemMenuFolders"), RecentKind.Folder);
         if (items.Count > 0)
             items.Add(MenuEntry.Separator);
         items.Add(new(ShellStrings.Text("OpenRecentFolder"), Enabled: Directory.Exists(RecentFolder), Invoke: () => Open(RecentFolder)));
@@ -121,7 +124,7 @@ internal sealed class SystemMenuModel : IDisposable
     private void OpenQuitPicker()
     {
         var keep = WindowService.Foreground;
-        UtilityUi.Show(quitPicker, "Quit Apps", 620, 415,
+        UtilityUi.Show(quitPicker, ShellStrings.Text("QuitAppsTitle"), 620, 415,
             window => QuitAppsFeature.Build(window, keep, () => Open("taskmgr.exe")), value => quitPicker = value);
     }
 
@@ -131,7 +134,7 @@ internal sealed class SystemMenuModel : IDisposable
         GlassHost.Apply(window, GlassKind.Acrylic);
         UtilityUi.ApplyTheme(window.Resources);
         var actions = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
-        var cancel = UtilityUi.Button("Cancel", window.Close);
+        var cancel = UtilityUi.Button(ShellStrings.Text("SystemMenuCancel"), window.Close);
         cancel.IsCancel = true;
         var apply = UtilityUi.Button(operation, () =>
         {
@@ -179,7 +182,7 @@ internal sealed class SystemMenuModel : IDisposable
         catch (Exception error) when (error is Win32Exception or UnauthorizedAccessException)
         {
             SettingsStore.Log(error);
-            MessageBox.Show("Windows could not put this PC to sleep.", Program.AppName);
+            MessageBox.Show(ShellStrings.Text("SystemMenuSleepFailed"), Program.AppName);
         }
     }
 

@@ -146,7 +146,7 @@ internal sealed class IslandTopBar : IDisposable
             if (commandBar?.Invoke() is { } command) command.Open();
             else if (!InputInjection.OpenSearch()) Open("search-ms:");
         }, icon: true);
-        controlCenterButton = Button("", "Control Center", ToggleControlCenter);
+        controlCenterButton = Button("", ShellStrings.Text("ControlCenterTitle"), ToggleControlCenter);
         var controlCenterIcon = new System.Windows.Shapes.Path
         {
             Data = Geometry.Parse("M4.5,2.25 H11.5 A2.25,2.25 0 0 1 11.5,6.75 H4.5 A2.25,2.25 0 0 1 4.5,2.25 Z " +
@@ -771,7 +771,7 @@ internal sealed class IslandTopBar : IDisposable
             return;
         var screen = Forms.Screen.FromHandle(new WindowInteropHelper(window).Handle);
         var content = new ControlCenterView(LaunchFromControlCenter, screen.DeviceName, keepAwake, capture);
-        var panel = OverlayHost.Create("Dako Control Center", true, 336, 240);
+        var panel = OverlayHost.Create(ShellStrings.Text("ControlCenterTitle"), true, 336, 240);
         GlassHost.Apply(panel, GlassKind.Acrylic, CornerTier.Region, 20);
         panel.Owner = window;
         panel.WindowStartupLocation = WindowStartupLocation.Manual;

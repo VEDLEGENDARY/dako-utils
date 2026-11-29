@@ -34,6 +34,14 @@ internal static class GlassHost
     internal static readonly DependencyProperty ActiveProperty = DependencyProperty.RegisterAttached(
         "Active", typeof(bool), typeof(GlassHost), new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.Inherits));
 
+    internal static readonly DependencyProperty EffectiveRadiusProperty = DependencyProperty.RegisterAttached(
+        "EffectiveRadius", typeof(double), typeof(GlassHost),
+        new FrameworkPropertyMetadata(double.NaN, FrameworkPropertyMetadataOptions.Inherits, (element, _) =>
+        {
+            if (element is GlassSurface surface)
+                surface.CoerceValue(GlassSurface.CornerRadiusProperty);
+        }));
+
     internal static void Apply(Window window, GlassKind kind, CornerTier tier = CornerTier.Dwm8, double radiusDip = 20)
     {
         var interop = new WindowInteropHelper(window);
@@ -60,12 +68,14 @@ internal static class GlassHost
             var source = HwndSource.FromHwnd(hwnd);
             if (source?.CompositionTarget is null || window.AllowsTransparency) return;
             var target = source.CompositionTarget;
-            bool clipped = false;
+            RegionShape? appliedRegion = null;
+            int previousCorner = 0;
+            bool nativeRounding = false;
             Refresh();
             ThemeEnvironment.Changed += Refresh;
             if (tier == CornerTier.Region)
             {
-                RoundedGlassChanged += Refresh;
+                RoundedGlassChanged += UpdateCorners;
                 window.SizeChanged += Resize;
                 window.DpiChanged += Rescale;
             }
@@ -98,11 +108,26 @@ internal static class GlassHost
 
             void UpdateCorners()
             {
-                bool clip = tier == CornerTier.Region && RoundedGlass && !ThemeEnvironment.HighContrast &&
-                    radiusDip > 0 && ApplyRegion(window, hwnd, radiusDip);
-                if (!clip && clipped) SetWindowRgn(hwnd, IntPtr.Zero, true);
-                clipped = clip;
-                SetAttribute(hwnd, CornerPreference, clip ? 1 : tier == CornerTier.DwmSmall ? 3 : 2);
+                if (source.IsDisposed) return;
+                double scale = VisualTreeHelper.GetDpi(window).DpiScaleX;
+                var desired = tier == CornerTier.Region && RoundedGlass && !ThemeEnvironment.HighContrast
+                    ? GetRegionShape(hwnd, radiusDip * scale) : null;
+                if (desired is { } region && (desired == appliedRegion || ApplyRegion(hwnd, region)))
+                    appliedRegion = region;
+                else if (appliedRegion is not null && SetWindowRgn(hwnd, IntPtr.Zero, true) != 0)
+                    appliedRegion = null;
+
+                int corner = appliedRegion is not null ? 1 : tier == CornerTier.DwmSmall ? 3 : 2;
+                if (corner != previousCorner)
+                {
+                    nativeRounding = SetAttribute(hwnd, CornerPreference, corner);
+                    previousCorner = corner;
+                }
+                double radius = appliedRegion is { } clipped
+                    ? clipped.Diameter / (2 * scale)
+                    : !nativeRounding ? 0 : corner == 3 ? 4 : 8;
+                if ((double)window.GetValue(EffectiveRadiusProperty) != radius)
+                    window.SetValue(EffectiveRadiusProperty, radius);
             }
 
             void Resize(object sender, SizeChangedEventArgs args) => UpdateCorners();
@@ -112,7 +137,7 @@ internal static class GlassHost
                 ThemeEnvironment.Changed -= Refresh;
                 if (tier == CornerTier.Region)
                 {
-                    RoundedGlassChanged -= Refresh;
+                    RoundedGlassChanged -= UpdateCorners;
                     window.SizeChanged -= Resize;
                     window.DpiChanged -= Rescale;
                 }
@@ -121,15 +146,21 @@ internal static class GlassHost
         }
     }
 
-    private static bool ApplyRegion(Window window, IntPtr hwnd, double radius)
+    private readonly record struct RegionShape(int Width, int Height, int Diameter);
+
+    private static RegionShape? GetRegionShape(IntPtr hwnd, double radius)
     {
-        if (!GetWindowRect(hwnd, out var bounds)) return false;
-        var dpi = VisualTreeHelper.GetDpi(window);
+        if (radius <= 0 || !GetWindowRect(hwnd, out var bounds)) return null;
         int width = bounds.Right - bounds.Left;
         int height = bounds.Bottom - bounds.Top;
-        int diameter = Math.Clamp((int)Math.Round(radius * 2 * dpi.DpiScaleX), 0, Math.Min(width, height));
-        if (diameter < 2) return false;
-        var region = CreateRoundRectRgn(0, 0, width + 1, height + 1, diameter, diameter);
+        if (width < 2 || height < 2) return null;
+        int diameter = (int)Math.Min(Math.Round(radius * 2), Math.Min(width, height));
+        return diameter >= 2 ? new RegionShape(width, height, diameter) : null;
+    }
+
+    private static bool ApplyRegion(IntPtr hwnd, RegionShape shape)
+    {
+        var region = CreateRoundRectRgn(0, 0, shape.Width + 1, shape.Height + 1, shape.Diameter, shape.Diameter);
         if (region == IntPtr.Zero) return false;
         if (SetWindowRgn(hwnd, region, true) != 0) return true;
         DeleteObject(region);

@@ -286,7 +286,7 @@
   <data name="ClockTwentyFourHour" xml:space="preserve"><value>24-hour time</value></data>
   <data name="ClockSeconds" xml:space="preserve"><value>Show seconds</value></data>
   <data name="ClockDay" xml:space="preserve"><value>Show day and date</value></data>
-  <data name="RoundedGlass" xml:space="preserve"><value>Rounded glass corners</value></data>
+  <data name="RoundedGlass" xml:space="preserve"><value>Experimental rounded glass corners</value></data>
   <data name="IslandAttachedNotch" xml:space="preserve"><value>Use attached notch shape</value></data>
   <data name="IslandCapsuleDefault" xml:space="preserve"><value>Capsule is the default shape on Windows.</value></data>
   <data name="IslandAdvancedOptions" xml:space="preserve"><value>Dynamic Island options</value></data>
@@ -295,4 +295,107 @@
   <data name="AccentSource" xml:space="preserve"><value>Accent source</value></data>
   <data name="AccentWindows" xml:space="preserve"><value>Windows accent</value></data>
   <data name="AccentBlue" xml:space="preserve"><value>Dako blue</value></data>
+  <data name="SystemMenuStore" xml:space="preserve"><value>Microsoft Store…</value></data>
+  <data name="SystemMenuForceQuit" xml:space="preserve"><value>Force Quit…</value></data>
+  <data name="SystemMenuSleep" xml:space="preserve"><value>Sleep</value></data>
+  <data name="SystemMenuRestart" xml:space="preserve"><value>Restart</value></data>
+  <data name="SystemMenuRestartQuestion" xml:space="preserve"><value>Restart this PC?</value></data>
+  <data name="SystemMenuShutDown" xml:space="preserve"><value>Shut Down</value></data>
+  <data name="SystemMenuShutDownQuestion" xml:space="preserve"><value>Shut down this PC?</value></data>
+  <data name="SystemMenuSignOut" xml:space="preserve"><value>Sign Out</value></data>
+  <data name="SystemMenuSignOutUser" xml:space="preserve"><value>Sign Out {0}…</value></data>
+  <data name="SystemMenuSignOutQuestion" xml:space="preserve"><value>Sign out {0}?</value></data>
+  <data name="SystemMenuApplications" xml:space="preserve"><value>Applications</value></data>
+  <data name="SystemMenuDocuments" xml:space="preserve"><value>Documents</value></data>
+  <data name="SystemMenuFolders" xml:space="preserve"><value>Folders</value></data>
+  <data name="SystemMenuCancel" xml:space="preserve"><value>Cancel</value></data>
+  <data name="SystemMenuSleepFailed" xml:space="preserve"><value>Windows could not put this PC to sleep.</value></data>
+  <data name="QuitAppsTitle" xml:space="preserve"><value>Quit Apps</value></data>
+  <data name="CaptureAction" xml:space="preserve"><value>Capture</value></data>
+  <data name="CaptureRecordAction" xml:space="preserve"><value>Record</value></data>
+  <data name="CaptureEntireScreen" xml:space="preserve"><value>Capture Entire Screen</value></data>
+  <data name="CaptureWindowMode" xml:space="preserve"><value>Capture Window</value></data>
+  <data name="CaptureSelectionMode" xml:space="preserve"><value>Capture Selection</value></data>
+  <data name="CaptureRecordScreen" xml:space="preserve"><value>Record Entire Screen</value></data>
+  <data name="CaptureRecordSelection" xml:space="preserve"><value>Record Selection</value></data>
+  <data name="CaptureOptions" xml:space="preserve"><value>Options</value></data>
+  <data name="CaptureOptionsAutomation" xml:space="preserve"><value>Capture options</value></data>
+  <data name="CaptureSaveTo" xml:space="preserve"><value>Save To</value></data>
+  <data name="CapturePicturesFolder" xml:space="preserve"><value>Pictures / Screenshots</value></data>
+  <data name="CaptureClipboard" xml:space="preserve"><value>Clipboard</value></data>
+  <data name="CaptureNoDelay" xml:space="preserve"><value>None</value></data>
+  <data name="CaptureDelaySeconds" xml:space="preserve"><value>{0} seconds</value></data>
+  <data name="CaptureShowPointer" xml:space="preserve"><value>Show Mouse Pointer</value></data>
+  <data name="CaptureRecordMicrophone" xml:space="preserve"><value>Record Microphone</value></data>
+  <data name="CaptureRecordSystemAudio" xml:space="preserve"><value>Record System Audio</value></data>
+  <data name="CaptureTrackClicks" xml:space="preserve"><value>Track Clicks for Zoom</value></data>
+  <data name="CaptureMoreTools" xml:space="preserve"><value>More Capture Tools…</value></data>
+  <data name="CaptureRegionConfirmHint" xml:space="preserve"><value>Drag to select · Enter captures · Esc cancels</value></data>
+  <data name="CapturePreviewTitle" xml:space="preserve"><value>Screenshot Preview</value></data>
+  <data name="CaptureEditScreenshot" xml:space="preserve"><value>Edit screenshot</value></data>
+  <data name="CaptureDismissPreview" xml:space="preserve"><value>Dismiss screenshot preview</value></data>
+  <data name="CapturePreviewCopy" xml:space="preserve"><value>Copy</value></data>
+  <data name="CapturePreviewSave" xml:space="preserve"><value>Save…</value></data>
+  <data name="CapturePreviewEdit" xml:space="preserve"><value>Edit</value></data>
+  <data name="CapturePreviewDelete" xml:space="preserve"><value>Delete</value></data>
+  <data name="CapturePngImage" xml:space="preserve"><value>PNG image</value></data>
+  <data name="CaptureFolderUnavailable" xml:space="preserve"><value>The screenshot folder is unavailable.</value></data>
+  <data name="CaptureOpenToolbar" xml:space="preserve"><value>Open Screen Capture</value></data>
+  <data name="CaptureToolsTitle" xml:space="preserve"><value>Capture Tools</value></data>
+  <data name="CaptureOpenWindow" xml:space="preserve"><value>Open a window and try again.</value></data>
+  <data name="ControlCenterAirplaneSettings" xml:space="preserve"><value>Airplane mode settings…</value></data>
+  <data name="ControlCenterAppearanceSettings" xml:space="preserve"><value>Color settings…</value></data>
+  <data name="ControlCenterAudioChooseDevice" xml:space="preserve"><value>{0} · Choose a device</value></data>
+  <data name="ControlCenterAudioNoDevices" xml:space="preserve"><value>{0} · No active devices</value></data>
+  <data name="ControlCenterAudioOutputChanged" xml:space="preserve"><value>The output device changed. Try again.</value></data>
+  <data name="ControlCenterAudioReadFailed" xml:space="preserve"><value>{0} · Could not read devices</value></data>
+  <data name="ControlCenterAudioSwitchFailed" xml:space="preserve"><value>Could not switch the device ({0}).</value></data>
+  <data name="ControlCenterAudioUnavailable" xml:space="preserve"><value>{0} · Audio unavailable</value></data>
+  <data name="ControlCenterAudioVolumeFailed" xml:space="preserve"><value>Could not change the output volume or mute state.</value></data>
+  <data name="ControlCenterBluetooth" xml:space="preserve"><value>Bluetooth</value></data>
+  <data name="ControlCenterBluetoothFailed" xml:space="preserve"><value>Could not change Bluetooth.</value></data>
+  <data name="ControlCenterBrightnessFailed" xml:space="preserve"><value>Could not change brightness. Try again or open Display settings.</value></data>
+  <data name="ControlCenterBrightnessLevel" xml:space="preserve"><value>{0} · {1}%</value></data>
+  <data name="ControlCenterBrightnessUnavailable" xml:space="preserve"><value>Brightness is unavailable for this display.</value></data>
+  <data name="ControlCenterBuiltInDisplay" xml:space="preserve"><value>Built-in display</value></data>
+  <data name="ControlCenterCapture" xml:space="preserve"><value>Capture</value></data>
+  <data name="ControlCenterCast" xml:space="preserve"><value>Cast…</value></data>
+  <data name="ControlCenterChanging" xml:space="preserve"><value>Changing…</value></data>
+  <data name="ControlCenterChecking" xml:space="preserve"><value>Checking…</value></data>
+  <data name="ControlCenterCheckingBrightness" xml:space="preserve"><value>Checking brightness…</value></data>
+  <data name="ControlCenterConfiguredPowerMode" xml:space="preserve"><value>Configured power mode · {0}</value></data>
+  <data name="ControlCenterDarkMode" xml:space="preserve"><value>Dark mode</value></data>
+  <data name="ControlCenterDarkModeFailed" xml:space="preserve"><value>Could not change dark mode.</value></data>
+  <data name="ControlCenterDisplayBrightness" xml:space="preserve"><value>Display brightness</value></data>
+  <data name="ControlCenterDisplaySettings" xml:space="preserve"><value>Display settings…</value></data>
+  <data name="ControlCenterHotspot" xml:space="preserve"><value>Mobile hotspot</value></data>
+  <data name="ControlCenterHotspotFailed" xml:space="preserve"><value>Could not change the mobile hotspot.</value></data>
+  <data name="ControlCenterInput" xml:space="preserve"><value>Input</value></data>
+  <data name="ControlCenterInputDevice" xml:space="preserve"><value>Input device</value></data>
+  <data name="ControlCenterKeepAwakeOn" xml:space="preserve"><value>Keep awake · On</value></data>
+  <data name="ControlCenterMute" xml:space="preserve"><value>Mute</value></data>
+  <data name="ControlCenterNetworkSettings" xml:space="preserve"><value>Network settings…</value></data>
+  <data name="ControlCenterNightLight" xml:space="preserve"><value>Night light</value></data>
+  <data name="ControlCenterOff" xml:space="preserve"><value>Off</value></data>
+  <data name="ControlCenterOn" xml:space="preserve"><value>On</value></data>
+  <data name="ControlCenterOutput" xml:space="preserve"><value>Output</value></data>
+  <data name="ControlCenterOutputDevice" xml:space="preserve"><value>Output device</value></data>
+  <data name="ControlCenterPowerBalanced" xml:space="preserve"><value>Balanced</value></data>
+  <data name="ControlCenterPowerEfficiency" xml:space="preserve"><value>Best power efficiency</value></data>
+  <data name="ControlCenterPowerFailed" xml:space="preserve"><value>Could not change the power mode.</value></data>
+  <data name="ControlCenterPowerMode" xml:space="preserve"><value>Power mode</value></data>
+  <data name="ControlCenterPowerOnBattery" xml:space="preserve"><value>Power mode on battery</value></data>
+  <data name="ControlCenterPowerPerformance" xml:space="preserve"><value>Best performance</value></data>
+  <data name="ControlCenterPowerPluggedIn" xml:space="preserve"><value>Power mode when plugged in</value></data>
+  <data name="ControlCenterPowerSettings" xml:space="preserve"><value>Power settings…</value></data>
+  <data name="ControlCenterPowerSourceChanged" xml:space="preserve"><value>The power source changed. Reopen Power mode to choose again.</value></data>
+  <data name="ControlCenterPowerUnavailable" xml:space="preserve"><value>Power mode is unavailable.</value></data>
+  <data name="ControlCenterPowerUnverified" xml:space="preserve"><value>Could not confirm the new power mode.</value></data>
+  <data name="ControlCenterSoundDevices" xml:space="preserve"><value>Sound devices</value></data>
+  <data name="ControlCenterSoundSettings" xml:space="preserve"><value>Sound settings…</value></data>
+  <data name="ControlCenterTitle" xml:space="preserve"><value>Dako Control Center</value></data>
+  <data name="ControlCenterUnavailable" xml:space="preserve"><value>Unavailable</value></data>
+  <data name="ControlCenterUnmute" xml:space="preserve"><value>Unmute</value></data>
+  <data name="ControlCenterWifi" xml:space="preserve"><value>Wi-Fi</value></data>
+  <data name="ControlCenterWifiFailed" xml:space="preserve"><value>Could not change Wi-Fi.</value></data>
 </root>

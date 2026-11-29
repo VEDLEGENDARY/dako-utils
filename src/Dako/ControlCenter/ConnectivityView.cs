@@ -2,42 +2,62 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
+using Dako.Controls;
 using Dako.Icons;
+using Dako.Menus;
 using Windows.Devices.Radios;
 using Windows.Networking.Connectivity;
 using Windows.Networking.NetworkOperators;
+using static Dako.ShellStrings;
 
 namespace Dako.ControlCenter;
 
 internal sealed class ConnectivityView : IDisposable
 {
-    private readonly Action<string> open;
     private readonly ModuleTile wifi;
     private readonly ModuleTile bluetooth;
     private readonly ModuleTile hotspot;
+    private readonly TextBlock failure = new()
+    {
+        FontSize = 11, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(4, 4, 4, 0), Visibility = Visibility.Collapsed
+    };
     private bool reading;
     private bool changing;
     private bool radioReadFailed;
     private bool hotspotReadFailed;
+    private bool paused;
     private bool closed;
 
     internal ConnectivityView(Action<string> open)
     {
-        this.open = open;
-        wifi = new(Icon.Wifi, "Wi-Fi", "Checking…", () => _ = ToggleRadio(RadioKind.WiFi));
-        bluetooth = new(Icon.Bluetooth, "Bluetooth", "Checking…", () => _ = ToggleRadio(RadioKind.Bluetooth));
-        hotspot = new(Icon.Hotspot, "Hotspot", "Checking…", () => _ = ToggleHotspot());
+        wifi = new(Icon.Wifi, Text("ControlCenterWifi"), Text("ControlCenterChecking"), () => _ = ToggleRadio(RadioKind.WiFi));
+        bluetooth = new(Icon.Bluetooth, Text("ControlCenterBluetooth"), Text("ControlCenterChecking"), () => _ = ToggleRadio(RadioKind.Bluetooth));
+        hotspot = new(Icon.Hotspot, Text("ControlCenterHotspot"), Text("ControlCenterChecking"), () => _ = ToggleHotspot());
         Panel.Children.Add(wifi);
         Panel.Children.Add(bluetooth);
         Panel.Children.Add(hotspot);
+        failure.SetResourceReference(TextBlock.ForegroundProperty, "Label.Primary");
+        AutomationProperties.SetLiveSetting(failure, AutomationLiveSetting.Polite);
+        Panel.Children.Add(failure);
+        var settings = new PopUpButton { Label = Text("ControlCenterNetworkSettings"), Margin = new Thickness(0, 3, 0, 0) };
+        AutomationProperties.SetName(settings, Text("ControlCenterNetworkSettings"));
+        settings.SetMenu(() =>
+        [
+            new MenuEntry(Text("ControlCenterWifi"), Invoke: () => open("ms-settings:network-wifi")),
+            new MenuEntry(Text("ControlCenterBluetooth"), Invoke: () => open("ms-settings:bluetooth")),
+            new MenuEntry(Text("ControlCenterHotspot"), Invoke: () => open("ms-settings:network-mobilehotspot"))
+        ]);
+        Panel.Children.Add(settings);
     }
 
     internal StackPanel Panel { get; } = new();
 
     internal void Refresh()
     {
-        if (closed || changing || reading) return;
+        if (closed || paused || changing || reading) return;
         RefreshHotspot();
         _ = RefreshRadios();
     }
@@ -48,7 +68,7 @@ internal sealed class ConnectivityView : IDisposable
         try
         {
             var radios = await Radio.GetRadiosAsync();
-            if (closed || changing) return;
+            if (closed || paused || changing) return;
             var wireless = FindRadio(radios, RadioKind.WiFi);
             var ssid = wireless?.State == RadioState.On ? ConnectedSsid() : null;
             UpdateRadio(wifi, wireless, ssid);
@@ -59,9 +79,9 @@ internal sealed class ConnectivityView : IDisposable
         {
             if (!radioReadFailed) SettingsStore.Log(error);
             radioReadFailed = true;
-            if (closed || changing) return;
-            wifi.Update("Unavailable · Settings");
-            bluetooth.Update("Unavailable · Settings");
+            if (closed || paused || changing) return;
+            wifi.Update(Text("ControlCenterUnavailable"));
+            bluetooth.Update(Text("ControlCenterUnavailable"));
         }
         finally { reading = false; }
     }
@@ -86,9 +106,9 @@ internal sealed class ConnectivityView : IDisposable
         var state = radio?.State;
         tile.Update(state switch
         {
-            RadioState.On => string.IsNullOrWhiteSpace(activeDetail) ? "On" : activeDetail,
-            RadioState.Off => "Off",
-            _ => "Unavailable · Settings"
+            RadioState.On => string.IsNullOrWhiteSpace(activeDetail) ? Text("ControlCenterOn") : activeDetail,
+            RadioState.Off => Text("ControlCenterOff"),
+            _ => Text("ControlCenterUnavailable")
         }, state == RadioState.On);
     }
 
@@ -99,10 +119,10 @@ internal sealed class ConnectivityView : IDisposable
             var state = GetTethering()?.TetheringOperationalState;
             hotspot.Update(state switch
             {
-                TetheringOperationalState.On => "On",
-                TetheringOperationalState.Off => "Off",
-                TetheringOperationalState.InTransition => "Changing…",
-                _ => "Unavailable · Settings"
+                TetheringOperationalState.On => Text("ControlCenterOn"),
+                TetheringOperationalState.Off => Text("ControlCenterOff"),
+                TetheringOperationalState.InTransition => Text("ControlCenterChanging"),
+                _ => Text("ControlCenterUnavailable")
             }, state == TetheringOperationalState.On);
             hotspotReadFailed = false;
         }
@@ -110,20 +130,20 @@ internal sealed class ConnectivityView : IDisposable
         {
             if (!hotspotReadFailed) SettingsStore.Log(error);
             hotspotReadFailed = true;
-            hotspot.Update("Unavailable · Settings");
+            hotspot.Update(Text("ControlCenterUnavailable"));
         }
     }
 
     private async Task ToggleRadio(RadioKind kind)
     {
-        if (closed || changing) return;
+        if (closed || paused || changing) return;
         var tile = kind == RadioKind.WiFi ? wifi : bluetooth;
         var changed = false;
         SetBusy(tile);
         try
         {
-            if (await Radio.RequestAccessAsync() == RadioAccessStatus.Allowed && !closed &&
-                FindRadio(await Radio.GetRadiosAsync(), kind) is { } radio && !closed)
+            if (await Radio.RequestAccessAsync() == RadioAccessStatus.Allowed && !closed && !paused &&
+                FindRadio(await Radio.GetRadiosAsync(), kind) is { } radio && !closed && !paused)
             {
                 var state = radio.State;
                 if (state is RadioState.On or RadioState.Off)
@@ -133,7 +153,7 @@ internal sealed class ConnectivityView : IDisposable
         }
         catch (Exception error) when (ControlCenterView.Unavailable(error)) { SettingsStore.Log(error); }
         finally { changing = false; }
-        Finish(tile, changed, kind == RadioKind.WiFi ? "ms-settings:network-wifi" : "ms-settings:bluetooth");
+        Finish(changed, kind == RadioKind.WiFi ? "ControlCenterWifiFailed" : "ControlCenterBluetoothFailed");
     }
 
     private static NetworkOperatorTetheringManager? GetTethering() =>
@@ -143,7 +163,7 @@ internal sealed class ConnectivityView : IDisposable
 
     private async Task ToggleHotspot()
     {
-        if (closed || changing) return;
+        if (closed || paused || changing) return;
         var tile = hotspot;
         var changed = false;
         SetBusy(tile);
@@ -164,27 +184,30 @@ internal sealed class ConnectivityView : IDisposable
         }
         catch (Exception error) when (ControlCenterView.Unavailable(error)) { SettingsStore.Log(error); }
         finally { changing = false; }
-        Finish(tile, changed, "ms-settings:network-mobilehotspot");
+        Finish(changed, "ControlCenterHotspotFailed");
     }
 
     private void SetBusy(ModuleTile tile)
     {
         changing = true;
-        tile.Update("Changing…");
-        tile.IsEnabled = false;
+        failure.Visibility = Visibility.Collapsed;
+        tile.Update(Text("ControlCenterChanging"));
+        wifi.IsEnabled = bluetooth.IsEnabled = hotspot.IsEnabled = false;
     }
 
-    private void Finish(ModuleTile tile, bool changed, string fallback)
+    private void Finish(bool changed, string error)
     {
         if (closed) return;
-        tile.IsEnabled = true;
-        if (changed) Refresh();
-        else
+        wifi.IsEnabled = bluetooth.IsEnabled = hotspot.IsEnabled = true;
+        if (!changed)
         {
-            tile.Update("Open settings");
-            open(fallback);
+            failure.Text = Text(error);
+            failure.Visibility = Visibility.Visible;
         }
+        Refresh();
     }
 
+    internal void Resume() => paused = false;
+    internal void Pause() => paused = true;
     public void Dispose() => closed = true;
 }

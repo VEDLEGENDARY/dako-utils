@@ -58,7 +58,7 @@ internal sealed class CaptureRegion
         guide.Children.Add(size);
         capture = new Button
         {
-            Content = "Capture",
+            Content = ShellStrings.Text("CaptureAction"),
             Style = OverlayHost.ShellStyle("ShellButton"),
             HorizontalAlignment = HorizontalAlignment.Right,
             VerticalAlignment = VerticalAlignment.Top,

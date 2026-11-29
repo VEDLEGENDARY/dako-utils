@@ -25,14 +25,14 @@ internal sealed class QuitAppsFeature(HotkeyService hotkeys, Func<IntPtr> lastAp
     {
         var foreground = WindowService.Foreground;
         var keep = WindowService.IsApplicationWindow(foreground) ? foreground : lastApp();
-        UtilityUi.Show(overlay, "Quit Apps", 620, 415, window => Build(window, keep), value => overlay = value);
+        UtilityUi.Show(overlay, ShellStrings.Text("QuitAppsTitle"), 620, 415, window => Build(window, keep), value => overlay = value);
     }
 
     internal static FrameworkElement Build(Window window, IntPtr keep, Action? taskManager = null)
     {
         var keepProcess = WindowService.ProcessId(keep);
         var root = new DockPanel { Margin = new Thickness(14) };
-        var header = UtilityUi.Text("Quit Apps", 17);
+        var header = UtilityUi.Text(ShellStrings.Text("QuitAppsTitle"), 17);
         DockPanel.SetDock(header, Dock.Top);
         root.Children.Add(header);
         var search = new TextBox { ToolTip = "Search window titles", Margin = new Thickness(0, 0, 0, 6) };

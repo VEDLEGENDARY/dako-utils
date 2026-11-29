@@ -6,7 +6,6 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
-using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
 using Dako.Controls;
@@ -15,6 +14,7 @@ using Dako.Material;
 using Dako.Menus;
 using Microsoft.Win32;
 using NAudio.CoreAudioApi;
+using static Dako.ShellStrings;
 using ThemeEnvironment = Dako.Theme.Environment;
 
 namespace Dako.ControlCenter;
@@ -29,12 +29,17 @@ internal sealed class ControlCenterView : IDisposable
     private readonly Func<CaptureFeature?>? capture;
     private readonly ConnectivityView connectivity;
     private readonly ModuleTile dark;
+    private readonly TextBlock darkStatus = new()
+    {
+        FontSize = 11, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(3, 4, 3, 0), Visibility = Visibility.Collapsed
+    };
     private readonly Button awake;
     private readonly BrightnessView brightness;
-    private readonly ModuleSlider volume = Slider(Icon.Sound, "Output volume");
+    private readonly PowerModeView power;
+    private readonly ModuleSlider volume = Slider(Icon.Sound, Text("IslandOutputVolume"));
     private readonly Button mute;
-    private readonly PopUpButton output = new() { Label = "Output" };
-    private readonly PopUpButton input = new() { Label = "Input" };
+    private readonly PopUpButton output = new() { Label = Text("ControlCenterOutput") };
+    private readonly PopUpButton input = new() { Label = Text("ControlCenterInput") };
     private readonly TextBlock soundStatus = new() { FontSize = 11, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0) };
     private readonly StackPanel playback = new() { Orientation = Orientation.Horizontal };
     private readonly Card playing;
@@ -46,6 +51,7 @@ internal sealed class ControlCenterView : IDisposable
     private MediaSnapshot? track;
     private bool refreshingAudio;
     private bool refreshingMedia;
+    private bool running;
     private bool closed;
 
     internal ControlCenterView(Action<string> open, string displayDevice, Func<KeepAwakeFeature?>? keepAwake, Func<CaptureFeature?>? capture)
@@ -58,11 +64,17 @@ internal sealed class ControlCenterView : IDisposable
 
         connectivity = new(open);
         brightness = new(displayDevice, open);
-        dark = new(Icon.Moon, "Dark Mode", "Appearance", ToggleDark);
+        power = new(open);
+        dark = new(Icon.Moon, Text("ControlCenterDarkMode"), Text("ControlCenterChecking"), ToggleDark);
+        ToolTipService.SetShowOnDisabled(dark, true);
         var appearance = new StackPanel();
-        appearance.Children.Add(new ModuleTile(Icon.Focus, "Focus", "Settings", () => open("ms-settings:quietmomentshome")));
+        appearance.Children.Add(new ModuleTile(Icon.Focus, Text("IslandPomodoroFocus"), Text("Settings"), () => open("ms-settings:quiethours")));
         appearance.Children.Add(dark);
-        appearance.Children.Add(new ModuleTile(Icon.Brightness, "Night Light", "Settings", () => open("ms-settings:nightlight")));
+        appearance.Children.Add(new ModuleTile(Icon.Brightness, Text("ControlCenterNightLight"), Text("Settings"), () => open("ms-settings:nightlight")));
+        darkStatus.SetResourceReference(TextBlock.ForegroundProperty, "Label.Primary");
+        AutomationProperties.SetLiveSetting(darkStatus, AutomationLiveSetting.Polite);
+        appearance.Children.Add(darkStatus);
+        appearance.Children.Add(UtilityUi.Button(Text("ControlCenterAppearanceSettings"), () => open("ms-settings:colors")));
         var top = new Grid();
         top.ColumnDefinitions.Add(new() { Width = new GridLength(3, GridUnitType.Star) });
         top.ColumnDefinitions.Add(new() { Width = new GridLength(2, GridUnitType.Star) });
@@ -73,11 +85,11 @@ internal sealed class ControlCenterView : IDisposable
 
         var modules = new StackPanel();
         modules.Children.Add(top);
-        modules.Children.Add(Section("Display", brightness.Panel));
+        modules.Children.Add(Section(Text("IslandDisplay"), brightness.Panel));
 
         var sound = new StackPanel();
         var volumeRow = new DockPanel();
-        mute = UtilityUi.Button("Mute", () => ChangeAudio(null, endpoint?.Muted != true));
+        mute = UtilityUi.Button(Text("ControlCenterMute"), () => ChangeAudio(null, endpoint?.Muted != true));
         DockPanel.SetDock(mute, Dock.Right);
         mute.Margin = new Thickness(6, 0, 0, 0);
         volumeRow.Children.Add(mute);
@@ -90,64 +102,65 @@ internal sealed class ControlCenterView : IDisposable
         endpoints.Children.Add(output);
         endpoints.Children.Add(input);
         output.HorizontalAlignment = input.HorizontalAlignment = HorizontalAlignment.Stretch;
-        AutomationProperties.SetName(output, "Output device");
-        AutomationProperties.SetName(input, "Input device");
+        AutomationProperties.SetName(output, Text("ControlCenterOutputDevice"));
+        AutomationProperties.SetName(input, Text("ControlCenterInputDevice"));
         output.SetMenu(() => EndpointMenu(DataFlow.Render));
         input.SetMenu(() => EndpointMenu(DataFlow.Capture));
-        var expander = new Expander { Header = "Sound devices", Content = endpoints, Margin = new Thickness(0, 3, 0, 0) };
+        var expander = new Expander { Header = Text("ControlCenterSoundDevices"), Content = endpoints, Margin = new Thickness(0, 3, 0, 0) };
         expander.SetResourceReference(Control.ForegroundProperty, "Label.Primary");
         sound.Children.Add(expander);
-        volume.ValueChanged += (_, _) => { if (!refreshingAudio) ChangeAudio((float)(volume.Value / 100), null); };
-        modules.Children.Add(Section("Sound", sound));
+        volume.ValueChanged += OnVolumeChanged;
+        modules.Children.Add(Section(Text("Sound"), sound));
 
-        playing = Section("Now Playing", playback);
+        playing = Section(Text("IslandNowPlaying"), playback);
         playing.Visibility = Visibility.Collapsed;
         modules.Children.Add(playing);
         var shortcuts = new UniformGrid { Columns = 2 };
-        awake = UtilityUi.Button("Keep Awake", () => this.keepAwake?.Invoke()?.Toggle());
+        awake = UtilityUi.Button(Text("IslandKeepAwake"), () => this.keepAwake?.Invoke()?.Toggle());
         shortcuts.Children.Add(awake);
-        shortcuts.Children.Add(UtilityUi.Button("Power Mode", () => open("ms-settings:powersleep")));
-        shortcuts.Children.Add(UtilityUi.Button("Capture", () =>
+        shortcuts.Children.Add(power.Button);
+        shortcuts.Children.Add(UtilityUi.Button(Text("ControlCenterCapture"), () =>
         {
             if (this.capture?.Invoke() is not { } feature) { open("ms-screenclip:"); return; }
             shortcuts.Dispatcher.BeginInvoke(() => feature.Open());
             Window.GetWindow(shortcuts)?.Close();
         }));
-        shortcuts.Children.Add(UtilityUi.Button("Cast", () => open("ms-settings-connectabledevices:devicediscovery")));
-        modules.Children.Add(new Card { Child = shortcuts, Padding = new Thickness(4) });
-        modules.Children.Add(UtilityUi.Button("Sound Settings…", () => open("ms-settings:sound")));
-        modules.Children.Add(UtilityUi.Button("Airplane mode", () => open("ms-settings:network-airplanemode")));
+        shortcuts.Children.Add(UtilityUi.Button(Text("ControlCenterCast"), () => open("ms-settings-connectabledevices:devicediscovery")));
+        var shortcutGroup = new StackPanel();
+        shortcutGroup.Children.Add(shortcuts);
+        shortcutGroup.Children.Add(power.Status);
+        modules.Children.Add(new Card { Child = shortcutGroup, Padding = new Thickness(4) });
+        modules.Children.Add(UtilityUi.Button(Text("ControlCenterSoundSettings"), () => open("ms-settings:sound")));
+        modules.Children.Add(UtilityUi.Button(Text("ControlCenterAirplaneSettings"), () => open("ms-settings:network-airplanemode")));
         Root = new GlassSurface { Padding = new Thickness(12), Child = new ScrollViewer { Content = modules,
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled } };
         UtilityUi.ApplyTheme(Root.Resources);
-        Root.Loaded += (_, _) =>
-        {
-            Refresh();
-            RefreshDevices();
-            refresh.Start();
-            deviceRefresh.Start();
-        };
-        refresh.Tick += (_, _) => Refresh();
-        deviceRefresh.Tick += (_, _) => RefreshDevices();
-        // TODO(ui): Add inline expansion for connectivity and display modules.
+        Root.Loaded += OnLoaded;
+        Root.Unloaded += OnUnloaded;
+        refresh.Tick += OnRefreshTick;
+        deviceRefresh.Tick += OnDeviceTick;
     }
 
     internal GlassSurface Root { get; }
 
     private void RefreshDevices()
     {
-        if (closed) return;
+        if (!running) return;
         connectivity.Refresh();
         _ = brightness.Refresh();
+        power.Refresh();
     }
 
     private void Refresh()
     {
-        if (closed) return;
-        dark.Update(ThemeEnvironment.IsDark ? "On" : "Off", ThemeEnvironment.IsDark);
+        if (!running) return;
+        bool adjustable = !ThemeEnvironment.HighContrast;
+        bool isDark = adjustable && ThemeEnvironment.IsDark;
+        dark.IsEnabled = adjustable;
+        dark.Update(Text(!adjustable ? "ControlCenterUnavailable" : isDark ? "ControlCenterOn" : "ControlCenterOff"), isDark);
         var feature = keepAwake?.Invoke();
         awake.IsEnabled = feature is not null;
-        awake.Content = feature?.IsActive == true ? "Keep Awake · On" : "Keep Awake";
+        awake.Content = Text(feature?.IsActive == true ? "ControlCenterKeepAwakeOn" : "IslandKeepAwake");
         RefreshAudio();
         _ = RefreshPlayback();
     }
@@ -157,17 +170,17 @@ internal sealed class ControlCenterView : IDisposable
         refreshingAudio = true;
         try
         {
-            endpoint = ReadAudioDevice(DataFlow.Render, output, "output", ref outputReadFailed);
-            ReadAudioDevice(DataFlow.Capture, input, "input", ref inputReadFailed);
+            endpoint = ReadAudioDevice(DataFlow.Render, output, Text("ControlCenterOutput"), ref outputReadFailed);
+            ReadAudioDevice(DataFlow.Capture, input, Text("ControlCenterInput"), ref inputReadFailed);
             volume.IsEnabled = mute.IsEnabled = endpoint is not null;
             if (endpoint is { } selected)
             {
                 if (!volume.IsMouseCaptureWithin)
                     volume.Value = selected.Volume * 100;
-                mute.Content = selected.Muted ? "Unmute" : "Mute";
+                mute.Content = Text(selected.Muted ? "ControlCenterUnmute" : "ControlCenterMute");
             }
             else
-                mute.Content = "Mute";
+                mute.Content = Text("ControlCenterMute");
             UpdateSoundStatus();
         }
         finally { refreshingAudio = false; }
@@ -177,7 +190,7 @@ internal sealed class ControlCenterView : IDisposable
     {
         if (audio is null)
         {
-            SetDeviceLabel(button, $"Audio {kind} unavailable");
+            SetDeviceLabel(button, string.Format(Text("ControlCenterAudioUnavailable"), kind));
             return null;
         }
         try
@@ -185,7 +198,8 @@ internal sealed class ControlCenterView : IDisposable
             string? id = audio.Default(flow);
             var endpoints = audio.Endpoints(flow);
             var active = endpoints.FirstOrDefault(item => AudioService.SameEndpoint(item.Id, id));
-            SetDeviceLabel(button, active?.Name ?? (endpoints.Length == 0 ? $"No active {kind} devices" : $"Choose an {kind} device"));
+            SetDeviceLabel(button, active?.Name ?? string.Format(Text(endpoints.Length == 0
+                ? "ControlCenterAudioNoDevices" : "ControlCenterAudioChooseDevice"), kind));
             readFailed = false;
             return active;
         }
@@ -193,7 +207,7 @@ internal sealed class ControlCenterView : IDisposable
         {
             if (!readFailed) SettingsStore.Log(error);
             readFailed = true;
-            SetDeviceLabel(button, $"Audio {kind} unavailable");
+            SetDeviceLabel(button, string.Format(Text("ControlCenterAudioUnavailable"), kind));
             return null;
         }
     }
@@ -208,14 +222,16 @@ internal sealed class ControlCenterView : IDisposable
 
     private MenuEntry[] EndpointMenu(DataFlow flow)
     {
-        string kind = flow == DataFlow.Render ? "output" : "input";
-        var settings = new MenuEntry("Open Sound Settings…", Invoke: () => open("ms-settings:sound"));
-        if (audio is null) return [new($"Audio {kind} unavailable", MenuKind.Header), settings];
+        string kind = Text(flow == DataFlow.Render ? "ControlCenterOutput" : "ControlCenterInput");
+        var settings = new MenuEntry(Text("ControlCenterSoundSettings"), Invoke: () => open("ms-settings:sound"));
+        if (audio is null)
+            return [new(string.Format(Text("ControlCenterAudioUnavailable"), kind), MenuKind.Header), settings];
         try
         {
             string? active = audio.Default(flow);
             var devices = audio.Endpoints(flow);
-            if (devices.Length == 0) return [new($"No active {kind} devices", MenuKind.Header), settings];
+            if (devices.Length == 0)
+                return [new(string.Format(Text("ControlCenterAudioNoDevices"), kind), MenuKind.Header), settings];
             return
             [
                 .. devices.Select(item => new MenuEntry(item.Name, MenuKind.Radio,
@@ -226,13 +242,13 @@ internal sealed class ControlCenterView : IDisposable
         catch (Exception error) when (Unavailable(error))
         {
             SettingsStore.Log(error);
-            return [new($"Could not read audio {kind} devices", MenuKind.Header), settings];
+            return [new(string.Format(Text("ControlCenterAudioReadFailed"), kind), MenuKind.Header), settings];
         }
     }
 
     private void SwitchAudio(string id, DataFlow flow, string kind)
     {
-        if (closed || audio is null) return;
+        if (!running || audio is null) return;
         try
         {
             audio.Switch(id, flow);
@@ -241,19 +257,19 @@ internal sealed class ControlCenterView : IDisposable
         catch (Exception error) when (Unavailable(error))
         {
             SettingsStore.Log(error);
-            audioError = $"Could not switch the {kind} device.";
+            audioError = string.Format(Text("ControlCenterAudioSwitchFailed"), kind);
         }
         RefreshAudio();
     }
 
     private void ChangeAudio(float? value, bool? muted)
     {
-        if (closed || audio is null || endpoint is not { } selected) return;
+        if (!running || audio is null || endpoint is not { } selected) return;
         try
         {
             if (!AudioService.SameEndpoint(selected.Id, audio.Default(DataFlow.Render)))
             {
-                audioError = "The output device changed. Try again.";
+                audioError = Text("ControlCenterAudioOutputChanged");
                 RefreshAudio();
                 return;
             }
@@ -263,7 +279,7 @@ internal sealed class ControlCenterView : IDisposable
         catch (Exception error) when (Unavailable(error))
         {
             SettingsStore.Log(error);
-            audioError = "Could not change the output volume or mute state.";
+            audioError = Text("ControlCenterAudioVolumeFailed");
         }
         if (muted.HasValue) RefreshAudio();
         else UpdateSoundStatus();
@@ -271,7 +287,7 @@ internal sealed class ControlCenterView : IDisposable
 
     private void UpdateSoundStatus()
     {
-        var message = audioError ?? (endpoint is null ? "No output device is available." : "");
+        var message = audioError ?? (endpoint is null ? Text("IslandNoAudioOutput") : "");
         soundStatus.Text = message;
         soundStatus.Visibility = message.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
         AutomationProperties.SetHelpText(volume, message);
@@ -279,7 +295,7 @@ internal sealed class ControlCenterView : IDisposable
 
     private void ToggleDark()
     {
-        if (ThemeEnvironment.HighContrast) { open("ms-settings:colors"); return; }
+        if (!running || ThemeEnvironment.HighContrast) return;
         try
         {
             using var key = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
@@ -287,8 +303,14 @@ internal sealed class ControlCenterView : IDisposable
             key.SetValue("AppsUseLightTheme", light, RegistryValueKind.DWord);
             key.SetValue("SystemUsesLightTheme", light, RegistryValueKind.DWord);
             SendNotifyMessage(new IntPtr(0xFFFF), 0x1A, IntPtr.Zero, "ImmersiveColorSet");
+            darkStatus.Visibility = Visibility.Collapsed;
         }
-        catch (Exception error) when (Unavailable(error)) { SettingsStore.Log(error); open("ms-settings:colors"); }
+        catch (Exception error) when (Unavailable(error) || error is System.Security.SecurityException)
+        {
+            SettingsStore.Log(error);
+            darkStatus.Text = Text("ControlCenterDarkModeFailed");
+            darkStatus.Visibility = Visibility.Visible;
+        }
     }
 
     private async Task RefreshPlayback()
@@ -298,30 +320,51 @@ internal sealed class ControlCenterView : IDisposable
         try
         {
             var next = await media.ReadAsync(track?.Session, track?.Artwork, track?.Title, track?.Artist);
-            if (closed) return;
+            if (!running) return;
             if (next is null)
             {
                 track = null;
                 playing.Visibility = Visibility.Collapsed;
                 return;
             }
-            if (track?.Title == next.Title && track.Artwork == next.Artwork &&
-                track.Playing == next.Playing && track.CanToggle == next.CanToggle) return;
+            var previous = track;
             track = next;
+            if (previous?.Title == next.Title && previous.Artwork == next.Artwork &&
+                previous.Playing == next.Playing && CanChangePlayback(previous) == CanChangePlayback(next)) return;
             playback.Children.Clear();
             if (next.Artwork is not null)
                 playback.Children.Add(new Image { Source = next.Artwork, Width = 40, Height = 40, Margin = new Thickness(0, 0, 6, 0) });
             playback.Children.Add(new TextBlock { Text = next.Title, MaxWidth = 130, TextTrimming = TextTrimming.CharacterEllipsis,
                 VerticalAlignment = VerticalAlignment.Center });
-            playback.Children.Add(UtilityUi.Button(next.Playing ? "Pause" : "Play", async () =>
+            var transport = new Button
             {
-                try { await next.Session.TryTogglePlayPauseAsync(); }
-                catch (Exception error) when (Unavailable(error)) { SettingsStore.Log(error); }
-            }));
+                Content = Text(next.Playing ? "IslandPause" : "IslandPlay"), Margin = new Thickness(2),
+                Padding = new Thickness(6, 4, 6, 4), IsEnabled = CanChangePlayback(next)
+            };
+            transport.Click += async (_, _) =>
+            {
+                if (!running || track is not { } current || !CanChangePlayback(current)) return;
+                try
+                {
+                    bool changed = current.CanToggle
+                        ? await current.Session.TryTogglePlayPauseAsync()
+                        : current.Playing ? await current.Session.TryPauseAsync() : await current.Session.TryPlayAsync();
+                    if (!changed && running) transport.ToolTip = Text("IslandPlaybackFailed");
+                }
+                catch (Exception error) when (Unavailable(error))
+                {
+                    SettingsStore.Log(error);
+                    if (running) transport.ToolTip = Text("IslandPlaybackFailed");
+                }
+            };
+            playback.Children.Add(transport);
             playing.Visibility = Visibility.Visible;
         }
+        catch (Exception error) when (Unavailable(error)) { SettingsStore.Log(error); }
         finally { refreshingMedia = false; }
     }
+
+    private static bool CanChangePlayback(MediaSnapshot item) => item.CanToggle || (item.Playing ? item.CanPause : item.CanPlay);
 
     private static Card Section(string label, UIElement elements)
     {
@@ -342,11 +385,46 @@ internal sealed class ControlCenterView : IDisposable
         error is ExternalException or UnauthorizedAccessException or InvalidOperationException or OperationCanceledException or
             System.Management.ManagementException;
 
-    public void Dispose()
+    private void OnLoaded(object sender, RoutedEventArgs args)
     {
-        closed = true;
+        if (closed || running) return;
+        running = true;
+        connectivity.Resume();
+        brightness.Resume();
+        Refresh();
+        RefreshDevices();
+        refresh.Start();
+        deviceRefresh.Start();
+    }
+
+    private void OnUnloaded(object sender, RoutedEventArgs args) => StopRefresh();
+    private void OnRefreshTick(object? sender, EventArgs args) => Refresh();
+    private void OnDeviceTick(object? sender, EventArgs args) => RefreshDevices();
+
+    private void OnVolumeChanged(object sender, RoutedPropertyChangedEventArgs<double> args)
+    {
+        if (!refreshingAudio) ChangeAudio((float)(args.NewValue / 100), null);
+    }
+
+    private void StopRefresh()
+    {
+        running = false;
         refresh.Stop();
         deviceRefresh.Stop();
+        connectivity.Pause();
+        brightness.Pause();
+    }
+
+    public void Dispose()
+    {
+        if (closed) return;
+        closed = true;
+        StopRefresh();
+        Root.Loaded -= OnLoaded;
+        Root.Unloaded -= OnUnloaded;
+        refresh.Tick -= OnRefreshTick;
+        deviceRefresh.Tick -= OnDeviceTick;
+        volume.ValueChanged -= OnVolumeChanged;
         connectivity.Dispose();
         brightness.Dispose();
         audio?.Dispose();

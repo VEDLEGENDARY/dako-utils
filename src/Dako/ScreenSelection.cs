@@ -61,7 +61,7 @@ internal static class ScreenSelection
         }
         if (confirm && !pointOnly)
         {
-            label.Text = "Drag to select · Enter captures · Esc cancels";
+            label.Text = ShellStrings.Text("CaptureRegionConfirmHint");
             new CaptureRegion(root, guide, box, bounds, Done);
         }
         else
