@@ -7,9 +7,11 @@ using System.Windows.Media;
 
 namespace Dako;
 
-internal sealed class WindowPreview : Border
+internal sealed class WindowPreview : Border, IDisposable
 {
     private readonly IntPtr source;
+    private readonly byte thumbnailOpacity;
+    private readonly Thickness thumbnailInset;
     private IntPtr thumbnail;
     private Window? destination;
     private ScrollContentPresenter? viewport;
@@ -19,9 +21,44 @@ internal sealed class WindowPreview : Border
     private long retryAt;
     private long animateUntil;
 
-    internal WindowPreview(IntPtr source)
+    internal WindowPreview() { }
+
+    internal bool Show(Window destination, FrameworkElement area, IntPtr handle)
+    {
+        Dispose();
+        var hwnd = new WindowInteropHelper(destination).Handle;
+        var dpi = VisualTreeHelper.GetDpi(area);
+        var origin = area.TranslatePoint(new Point(), destination);
+        double width = area.ActualWidth * dpi.DpiScaleX;
+        double height = area.ActualHeight * dpi.DpiScaleY;
+        if (hwnd == IntPtr.Zero || width < 1 || height < 1 || DwmRegisterThumbnail(hwnd, handle, out thumbnail) < 0)
+            return false;
+
+        double left = origin.X * dpi.DpiScaleX;
+        double top = origin.Y * dpi.DpiScaleY;
+        if (DwmQueryThumbnailSourceSize(thumbnail, out var dimensions) >= 0 && dimensions.Width > 0 && dimensions.Height > 0)
+        {
+            double scale = Math.Min(width / dimensions.Width, height / dimensions.Height);
+            left += (width - dimensions.Width * scale) / 2;
+            top += (height - dimensions.Height * scale) / 2;
+            width = Math.Max(1, dimensions.Width * scale);
+            height = Math.Max(1, dimensions.Height * scale);
+        }
+
+        var properties = new ThumbnailProperties
+        {
+            Flags = 1 | 4 | 8, Destination = new(left, top, left + width, top + height), Opacity = 255, Visible = true
+        };
+        if (DwmUpdateThumbnailProperties(thumbnail, ref properties) >= 0) return true;
+        Dispose();
+        return false;
+    }
+
+    internal WindowPreview(IntPtr source, byte thumbnailOpacity = 255, Thickness thumbnailInset = default)
     {
         this.source = source;
+        this.thumbnailOpacity = thumbnailOpacity;
+        this.thumbnailInset = thumbnailInset;
         Loaded += (_, _) =>
         {
             destination = Window.GetWindow(this);
@@ -62,7 +99,11 @@ internal sealed class WindowPreview : Border
             Release();
             return;
         }
-        var box = TransformToAncestor(destination).TransformBounds(new Rect(RenderSize));
+        // DWM thumbnails use native rectangles. Leave a gutter for the badge and rounded border.
+        var content = new Rect(thumbnailInset.Left, thumbnailInset.Top,
+            Math.Max(0, RenderSize.Width - thumbnailInset.Left - thumbnailInset.Right),
+            Math.Max(0, RenderSize.Height - thumbnailInset.Top - thumbnailInset.Bottom));
+        var box = TransformToAncestor(destination).TransformBounds(content);
         var clip = viewport.TransformToAncestor(destination).TransformBounds(new Rect(viewport.RenderSize));
         if (!box.IntersectsWith(clip))
         {
@@ -97,7 +138,14 @@ internal sealed class WindowPreview : Border
         var crop = new NativeRect((visible.Left - image.Left) / fit, (visible.Top - image.Top) / fit,
             (visible.Right - image.Left) / fit, (visible.Bottom - image.Top) / fit);
         if (target == lastDestination && crop == lastSource) return;
-        var properties = new ThumbnailProperties { Flags = 1 | 2 | 4 | 8, Destination = target, Source = crop, Opacity = 255, Visible = true };
+        var properties = new ThumbnailProperties
+        {
+            Flags = 1 | 2 | 4 | 8,
+            Destination = target,
+            Source = crop,
+            Opacity = thumbnailOpacity,
+            Visible = true
+        };
         if (DwmUpdateThumbnailProperties(thumbnail, ref properties) < 0)
         {
             Release();
@@ -116,6 +164,13 @@ internal sealed class WindowPreview : Border
         thumbnail = IntPtr.Zero;
         lastDestination = lastSource = default;
         if (Child != null) Child.Opacity = 1;
+    }
+
+    public void Dispose()
+    {
+        LayoutUpdated -= Render;
+        CompositionTarget.Rendering -= MotionFrame;
+        Release();
     }
 
     [StructLayout(LayoutKind.Sequential)]

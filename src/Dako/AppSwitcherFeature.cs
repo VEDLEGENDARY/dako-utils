@@ -8,6 +8,8 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
+using Dako.Controls;
+using Dako.Material;
 using Forms = System.Windows.Forms;
 
 namespace Dako;
@@ -24,7 +26,7 @@ internal sealed class AppSwitcherFeature(InputHookService input, HotkeyService h
     private Window? overlay;
     private TextBox? query;
     private ComboBox? displayFilter;
-    private SwitcherList? items;
+    private SwitcherGallery? items;
     private System.Drawing.Rectangle screenArea;
     private System.Drawing.Point hoverAnchor;
     private int columns = 1;
@@ -133,11 +135,13 @@ internal sealed class AppSwitcherFeature(InputHookService input, HotkeyService h
         get
         {
             var block = new StackPanel { Margin = new Thickness(0, 12, 0, 0) };
-            block.Children.Add(new TextBlock { Text = "App Switcher", Foreground = Brushes.White, FontWeight = FontWeights.SemiBold });
-            var takeover = new CheckBox { Content = "Take over Alt+Tab", Foreground = Brushes.White,
+            var title = new TextBlock { Text = "App Switcher", FontWeight = FontWeights.SemiBold };
+            title.SetResourceReference(TextBlock.ForegroundProperty, "Label.Primary");
+            block.Children.Add(title);
+            var takeover = new Toggle { Content = "Take over Alt+Tab",
                 IsChecked = readSettings().SwitcherTakeover };
             takeover.Click += (_, _) => save(readSettings() with { SwitcherTakeover = takeover.IsChecked == true });
-            var simple = new CheckBox { Content = "Simple mode", Foreground = Brushes.White,
+            var simple = new Toggle { Content = "Simple mode",
                 IsChecked = readSettings().SwitcherSimple };
             simple.Click += (_, _) => save(readSettings() with { SwitcherSimple = simple.IsChecked == true });
             var launch = new Button
@@ -171,10 +175,10 @@ internal sealed class AppSwitcherFeature(InputHookService input, HotkeyService h
             : Forms.Screen.FromPoint(Forms.Cursor.Position);
         screenArea = display.WorkingArea;
         var popup = OverlayHost.Create("App Switcher", true, 332, 215);
+        GlassHost.Apply(popup, GlassKind.Acrylic, CornerTier.Region, 24);
         overlay = popup;
         hoverAnchor = Forms.Cursor.Position;
         popup.WindowStartupLocation = WindowStartupLocation.Manual;
-        popup.SourceInitialized += (_, _) => OverlayHost.Position(popup, screenArea, true, gap: screenArea.Height / 3);
         popup.Loaded += (_, _) => { SizeToGrid(); items?.Reveal(false); };
         popup.DpiChanged += (_, _) => popup.Dispatcher.BeginInvoke(() =>
         {
@@ -184,8 +188,8 @@ internal sealed class AppSwitcherFeature(InputHookService input, HotkeyService h
                 items?.Reveal(false);
             }
         }, DispatcherPriority.Loaded);
-        var stack = new DockPanel { Margin = new Thickness(14) };
-        var filters = new DockPanel { Height = 38, Margin = new Thickness(0, 0, 0, 8) };
+        var stack = new DockPanel();
+        var filters = new DockPanel { Height = 32, Margin = new Thickness(0, 0, 0, 8) };
         displayFilter = new ComboBox { MinWidth = 100, Margin = new Thickness(6, 0, 0, 0),
             Style = OverlayHost.ShellStyle("ShellCombo") };
         System.Windows.Automation.AutomationProperties.SetName(displayFilter, "Filter windows by display");
@@ -195,24 +199,17 @@ internal sealed class AppSwitcherFeature(InputHookService input, HotkeyService h
         displayFilter.SelectedIndex = 0;
         DockPanel.SetDock(displayFilter, Dock.Right);
         filters.Children.Add(displayFilter);
-        query = new TextBox { ToolTip = "Search windows", Style = OverlayHost.ShellStyle("ShellSearch") };
-        System.Windows.Automation.AutomationProperties.SetName(query, "Search windows");
-        var searchHint = new TextBlock
-        {
-            Text = "Search windows", Margin = new Thickness(11, 0, 5, 0), VerticalAlignment = VerticalAlignment.Center,
-            Foreground = OverlayHost.ShellBrush("ShellMuted"), IsHitTestVisible = false
-        };
-        var search = new Grid();
-        search.Children.Add(query);
-        search.Children.Add(searchHint);
+        var search = new SearchField("Search windows") { Height = 32 };
+        query = search.Editor;
         filters.Children.Add(search);
         DockPanel.SetDock(filters, Dock.Top);
         stack.Children.Add(filters);
 
-        items = new SwitcherList();
+        items = new SwitcherGallery();
         System.Windows.Automation.AutomationProperties.SetName(items, "Matching windows");
         emptyResults = new TextBlock { Text = "No matching windows", HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center, Foreground = OverlayHost.ShellBrush("ShellMuted") };
+            VerticalAlignment = VerticalAlignment.Center };
+        emptyResults.SetResourceReference(TextBlock.ForegroundProperty, "Label.Secondary");
         System.Windows.Automation.AutomationProperties.SetLiveSetting(emptyResults, System.Windows.Automation.AutomationLiveSetting.Polite);
         var grid = new Grid();
         grid.Children.Add(items);
@@ -225,29 +222,45 @@ internal sealed class AppSwitcherFeature(InputHookService input, HotkeyService h
             double dx = (location.X - hoverAnchor.X) / dpi.DpiScaleX;
             double dy = (location.Y - hoverAnchor.Y) / dpi.DpiScaleY;
             if (dx * dx + dy * dy <= 16) return;
-            if (mouse.OriginalSource is DependencyObject source && ItemsControl.ContainerFromElement(items, source) is SwitcherCard card)
+            if (mouse.OriginalSource is DependencyObject source && ItemsControl.ContainerFromElement(items, source) is SwitcherTile card)
                 items.SelectedItem = card;
         };
-        items.PreviewMouseLeftButtonUp += (_, mouse) =>
+        items.PreviewMouseUp += (_, mouse) =>
         {
-            if (mouse.OriginalSource is DependencyObject source && ItemsControl.ContainerFromElement(items, source) is SwitcherCard card &&
+            if (mouse.OriginalSource is not DependencyObject source ||
+                ItemsControl.ContainerFromElement(items, source) is not SwitcherTile card) return;
+            if (mouse.ChangedButton == MouseButton.Middle)
+            {
+                mouse.Handled = true;
+                RequestClose(card.Entry);
+            }
+            else if (mouse.ChangedButton == MouseButton.Left && !SwitcherTile.IsCloseButton(source, card) &&
                 ReferenceEquals(items.SelectedItem, card))
             {
                 mouse.Handled = true;
                 Choose();
             }
         };
-        query.TextChanged += (sender, _) =>
-        {
-            searchHint.Visibility = ((TextBox)sender).Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
-            Populate(active);
-        };
+        query.TextChanged += (_, _) => Populate(active);
         displayFilter.SelectionChanged += (_, _) => Populate(active);
-        overlay.Content = stack;
+        overlay.Content = new GlassSurface { CornerRadius = new CornerRadius(24), Padding = new Thickness(15, 15, 15, 9), Child = stack };
         overlay.PreviewKeyDown += (_, key) =>
         {
             if (key.Key == Key.Escape) Close();
             else if (key.Key == Key.Enter && displayFilter?.IsKeyboardFocusWithin != true) Choose();
+            else if (key.Key == Key.F6)
+            {
+                if (displayFilter?.IsKeyboardFocusWithin == true) query?.Focus();
+                else displayFilter?.Focus();
+            }
+            else if (!cycling && key.Key == Key.Tab && displayFilter?.IsKeyboardFocusWithin != true)
+                Step(Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) ? -1 : 1);
+            else if ((key.Key == Key.Oem3 || key.SystemKey == Key.Oem3) &&
+                displayFilter?.IsKeyboardFocusWithin != true && string.IsNullOrEmpty(query?.Text))
+                StepApplication(Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) ? -1 : 1);
+            else if ((key.Key == Key.Q && query?.IsKeyboardFocusWithin != true || key.SystemKey == Key.Q) &&
+                items?.SelectedItem is SwitcherTile tile)
+                RequestClose(tile.Entry);
             else if (displayFilter?.IsKeyboardFocusWithin != true && key.Key is Key.Up or Key.Down)
                 MoveRow(key.Key == Key.Down ? 1 : -1);
             else if (displayFilter?.IsKeyboardFocusWithin != true && key.Key is Key.Left or Key.Right &&
@@ -290,22 +303,25 @@ internal sealed class AppSwitcherFeature(InputHookService input, HotkeyService h
         var dpi = VisualTreeHelper.GetDpi(overlay);
         double areaWidth = screenArea.Width / dpi.DpiScaleX;
         double areaHeight = screenArea.Height / dpi.DpiScaleY;
-        const double gap = SwitcherCard.Gap;
-        const double padding = 20;
-        const double filterHeight = 46;
+        const double gap = SwitcherTile.Gap;
+        const double sidePadding = 16;
+        const double verticalPadding = 26;
+        const double filterHeight = 40;
         var count = Math.Max(1, items.Items.Count);
-        double nominalWidth = simple ? SwitcherCard.SimpleWidth : SwitcherCard.WidthWithPreview;
-        double cardWidth = Math.Max(1, Math.Min(nominalWidth, areaWidth * .92 - padding * 2));
-        double cardHeight = simple ? SwitcherCard.SimpleHeight : SwitcherCard.HeightWithPreview;
-        int fit = Math.Max(1, (int)((areaWidth * .92 - padding * 2 + gap) / (cardWidth + gap)));
+        double nominalWidth = simple ? SwitcherTile.IconWidth : SwitcherTile.PreviewWidth;
+        double maxGridWidth = areaWidth * .90 - sidePadding * 2;
+        double cardWidth = Math.Max(1, Math.Min(nominalWidth, maxGridWidth - gap));
+        double cardHeight = simple ? SwitcherTile.IconHeight : SwitcherTile.PreviewHeight;
+        int fit = Math.Max(1, (int)(maxGridWidth / (cardWidth + gap)));
         int packed = Math.Min(count, fit);
         int rows = (count + packed - 1) / packed;
         columns = (count + rows - 1) / rows;
-        foreach (SwitcherCard card in items.Items) card.Width = cardWidth;
-        int visibleRows = Math.Clamp((int)((areaHeight * .85 - filterHeight - padding * 2 + gap) / (cardHeight + gap)), 1, rows);
-        // Each item's half-gap margin also supplies the outer six DIPs of panel padding.
-        overlay.Width = Math.Min(areaWidth, Math.Max(272, columns * (cardWidth + gap) + 2 * (padding - gap / 2)));
-        overlay.Height = Math.Min(areaHeight, visibleRows * (cardHeight + gap) + 2 * (padding - gap / 2) + filterHeight);
+        foreach (SwitcherTile card in items.Items) card.Width = cardWidth;
+        // Give the wrap panel the chosen column count while centering it in the minimum-width panel.
+        items.Width = columns * (cardWidth + gap);
+        int visibleRows = Math.Clamp((int)((areaHeight * .85 - filterHeight - verticalPadding) / (cardHeight + gap)), 1, rows);
+        overlay.Width = Math.Min(areaWidth * .90, Math.Max(272, items.Width + sidePadding * 2));
+        overlay.Height = Math.Min(areaHeight, visibleRows * (cardHeight + gap) + verticalPadding + filterHeight);
         int top = Math.Max(0, (int)((screenArea.Height - overlay.Height * dpi.DpiScaleY) / 2));
         OverlayHost.Position(overlay, screenArea, true, gap: top);
     }
@@ -325,7 +341,7 @@ internal sealed class AppSwitcherFeature(InputHookService input, HotkeyService h
     {
         if (items is null)
             return;
-        var previous = (items.SelectedItem as SwitcherCard)?.Entry;
+        var previous = (items.SelectedItem as SwitcherTile)?.Entry;
         var search = query?.Text.Trim() ?? string.Empty;
         var selectedDisplay = displayFilter?.SelectedIndex > 0 ? displayFilter.SelectedItem as string : null;
         var paths = new Dictionary<uint, string?>();
@@ -340,7 +356,7 @@ internal sealed class AppSwitcherFeature(InputHookService input, HotkeyService h
             if (!window.Title.Contains(search, StringComparison.CurrentCultureIgnoreCase)
                 && !(name?.Contains(search, StringComparison.CurrentCultureIgnoreCase) ?? false))
                 continue;
-            var item = new SwitcherCard(window, name, WindowAppInfo.Icon(executable), simple);
+            var item = new SwitcherTile(window, executable, WindowAppInfo.Icon(executable), simple, RequestClose);
             items.Items.Add(item);
             if (previous is null ? window.Handle == active : window.Handle == previous.Handle && window.ProcessId == previous.ProcessId)
                 items.SelectedItem = item;
@@ -358,7 +374,8 @@ internal sealed class AppSwitcherFeature(InputHookService input, HotkeyService h
     {
         if (items is null || items.Items.Count == 0 || direction == 0)
             return;
-        items.SelectedIndex = (items.SelectedIndex + direction + items.Items.Count) % items.Items.Count;
+        int next = items.SelectedIndex + direction;
+        items.Select((next + items.Items.Count) % items.Items.Count, next < 0 || next >= items.Items.Count);
         hoverAnchor = Forms.Cursor.Position;
         items.Reveal(true);
     }
@@ -374,9 +391,34 @@ internal sealed class AppSwitcherFeature(InputHookService input, HotkeyService h
         items.Reveal(true);
     }
 
+    private void StepApplication(int direction)
+    {
+        if (items?.SelectedItem is not SwitcherTile selected) return;
+        int index = items.SelectedIndex;
+        for (int offset = 1; offset < items.Items.Count; offset++)
+        {
+            int next = (index + direction * offset + items.Items.Count) % items.Items.Count;
+            if (items.Items[next] is not SwitcherTile tile) continue;
+            bool sameApplication = selected.ApplicationKey is { } key
+                ? string.Equals(key, tile.ApplicationKey, StringComparison.OrdinalIgnoreCase)
+                : selected.Entry.ProcessId == tile.Entry.ProcessId;
+            if (!sameApplication) continue;
+            items.Select(next);
+            hoverAnchor = Forms.Cursor.Position;
+            items.Reveal(true);
+            return;
+        }
+    }
+
+    private static void RequestClose(DesktopWindow window)
+    {
+        if (WindowService.ProcessId(window.Handle) == window.ProcessId)
+            WindowService.Close(window.Handle);
+    }
+
     private void Choose(bool closeWhenEmpty = false)
     {
-        var window = (items?.SelectedItem as SwitcherCard)?.Entry;
+        var window = (items?.SelectedItem as SwitcherTile)?.Entry;
         if (window is null)
         {
             if (closeWhenEmpty)
