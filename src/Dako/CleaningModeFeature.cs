@@ -1,0 +1,109 @@
+using System;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Threading;
+
+namespace Dako;
+
+internal sealed class CleaningModeFeature(InputHookService hooks) : IFeature
+{
+    internal const string Id = "cleaning-mode";
+    private readonly Dispatcher ui = Dispatcher.CurrentDispatcher;
+    private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromMilliseconds(200) };
+    private Window? overlay;
+    private IDisposable? block;
+    private TextBlock? status;
+    private Session? session;
+
+    internal sealed class Session(long ends)
+    {
+        private bool escapePressed;
+        internal long Ends { get; } = ends;
+
+        internal bool FilterKey(InputHookService.InputEvent key, long now, Action requestEnd)
+        {
+            if ((key.Flags & 0x10) != 0 || now >= Ends)
+                return false;
+            if (key.Code == 0x1B)
+            {
+                if ((key.Flags & 0x80) == 0)
+                    escapePressed = true;
+                else if (escapePressed)
+                {
+                    escapePressed = false;
+                    requestEnd();
+                }
+            }
+            return true;
+        }
+    }
+
+    public void Start() => timer.Tick += Tick;
+    public void Dispose()
+    {
+        End();
+        timer.Tick -= Tick;
+    }
+    public FrameworkElement SettingsView => UtilityUi.Button("Open Cleaning Mode", Open);
+
+    internal void Open() => UtilityUi.Show(overlay, "Cleaning Mode", 380, 175, owner =>
+    {
+        var panel = new StackPanel { Margin = new Thickness(16) };
+        panel.Children.Add(UtilityUi.Text("Cleaning Mode", 17));
+        panel.Children.Add(UtilityUi.Text("Pause keyboard and mouse input briefly. Press Esc to end it early."));
+        var durations = new System.Windows.Controls.Primitives.UniformGrid { Columns = 2 };
+        foreach (var seconds in new[] { 10, 20, 30, 60 })
+            durations.Children.Add(UtilityUi.Button($"Start {seconds} Seconds", () => Begin(owner, seconds)));
+        panel.Children.Add(durations);
+        owner.Closed += (_, _) => End();
+        return panel;
+    }, result => overlay = result);
+
+    private void Begin(Window window, int seconds)
+    {
+        if (block is not null)
+            return;
+        var current = new Session(Environment.TickCount64 + seconds * 1000L);
+        block = hooks.Subscribe(key => current.FilterKey(key, Environment.TickCount64, RequestEnd),
+            mouse => (mouse.Flags & 1) == 0 && Environment.TickCount64 < current.Ends, priority: true);
+        session = current;
+        status = UtilityUi.Text(string.Empty, 18);
+        status.HorizontalAlignment = HorizontalAlignment.Center;
+        status.VerticalAlignment = VerticalAlignment.Center;
+        window.Background = Brushes.Black;
+        window.Content = status;
+        timer.Start();
+        Tick(this, EventArgs.Empty);
+
+        void RequestEnd() => ui.BeginInvoke(() =>
+        {
+            if (ReferenceEquals(session, current))
+                End();
+        });
+    }
+
+    private void Tick(object? sender, EventArgs args)
+    {
+        var remaining = (session?.Ends ?? 0) - Environment.TickCount64;
+        if (remaining <= 0)
+        {
+            End();
+            return;
+        }
+        if (status is not null)
+            status.Text = $"Cleaning Mode · {(remaining + 999) / 1000}s\nEsc to stop";
+    }
+
+    private void End()
+    {
+        timer.Stop();
+        session = null;
+        block?.Dispose();
+        block = null;
+        status = null;
+        var current = overlay;
+        overlay = null;
+        current?.Close();
+    }
+}
