@@ -68,6 +68,8 @@
   <data name="Unused" xml:space="preserve"><value>Aucune fonctionnalité n’utilise encore cette autorisation.</value></data>
   <data name="TrayHelp" xml:space="preserve"><value>Faites glisser l’icône Dako depuis les icônes masquées vers la zone de notification pour la garder à portée de main.</value></data>
   <data name="LoadError" xml:space="preserve"><value>Impossible de charger les paramètres. Consultez le journal local de Dako pour plus de détails.</value></data>
+  <data name="ContentLoadError" xml:space="preserve"><value>Impossible de charger les notes, les extraits de texte et les éléments de l’étagère. Le fichier est protégé contre les modifications jusqu’à son chargement.</value></data>
+  <data name="SettingsSaveError" xml:space="preserve"><value>Dako n’a pas pu enregistrer vos modifications.</value></data>
   <data name="SearchFeatures" xml:space="preserve"><value>Rechercher des fonctionnalités</value></data>
   <data name="AllFeatures" xml:space="preserve"><value>Toutes les fonctionnalités</value></data>
   <data name="InstalledFeatures" xml:space="preserve"><value>Installées</value></data>

@@ -12,14 +12,16 @@ internal sealed class Scheduler : IScheduler, IDisposable
     private readonly TimeProvider time;
     private readonly ITimer timer;
     private readonly Action<Exception> reportError;
-    private readonly PriorityQueue<Occurrence, long> deadlines = new();
-    private readonly PriorityQueue<Occurrence, long> eligible = new();
+    private readonly long startTimestamp;
+    private readonly Timeline repeating = new();
+    private readonly Timeline absolute = new();
     private readonly HashSet<Job> jobs = [];
     private bool disposed;
 
     internal Scheduler(TimeProvider? timeProvider = null, Action<Exception>? reportError = null)
     {
         time = timeProvider ?? TimeProvider.System;
+        startTimestamp = time.GetTimestamp();
         this.reportError = reportError ?? (_ => { });
         timer = time.CreateTimer(_ => Wake(), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
     }
@@ -29,20 +31,22 @@ internal sealed class Scheduler : IScheduler, IDisposable
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(period, TimeSpan.Zero);
         ArgumentOutOfRangeException.ThrowIfLessThan(tolerance, TimeSpan.Zero);
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(tolerance, period);
-        return Add(time.GetUtcNow() + period, period, tolerance, job);
+        return Add(ElapsedTicks() + period.Ticks, period, tolerance, job);
     }
 
     public IDisposable At(DateTimeOffset due, Action job)
     {
         ArgumentNullException.ThrowIfNull(job);
-        return Add(due, TimeSpan.Zero, TimeSpan.Zero, _ =>
+        return Add(due.UtcTicks, TimeSpan.Zero, TimeSpan.Zero, _ =>
         {
             job();
             return ValueTask.CompletedTask;
         });
     }
 
-    private Job Add(DateTimeOffset due, TimeSpan period, TimeSpan tolerance, Func<CancellationToken, ValueTask> action)
+    private long ElapsedTicks() => time.GetElapsedTime(startTimestamp).Ticks;
+
+    private Job Add(long due, TimeSpan period, TimeSpan tolerance, Func<CancellationToken, ValueTask> action)
     {
         ArgumentNullException.ThrowIfNull(action);
         lock (gate)
@@ -56,39 +60,30 @@ internal sealed class Scheduler : IScheduler, IDisposable
         }
     }
 
-    private void Enqueue(Job job, DateTimeOffset due)
+    private void Enqueue(Job job, long due)
     {
         var occurrence = new Occurrence(job, due);
         job.Next = occurrence;
-        deadlines.Enqueue(occurrence, due.UtcTicks);
-        eligible.Enqueue(occurrence, due.UtcTicks - job.Tolerance.Ticks);
-    }
-
-    private static void Prune(PriorityQueue<Occurrence, long> queue)
-    {
-        while (queue.TryPeek(out var occurrence, out _) && occurrence.Job.Next != occurrence)
-            queue.Dequeue();
+        var timeline = job.Period == TimeSpan.Zero ? absolute : repeating;
+        timeline.Deadlines.Enqueue(occurrence, due);
+        timeline.Eligible.Enqueue(occurrence, due - job.Tolerance.Ticks);
     }
 
     private void Arm()
     {
-        Prune(deadlines);
-        Prune(eligible);
-        Compact(deadlines);
-        Compact(eligible);
-        var delay = deadlines.TryPeek(out var next, out _) ? next.Due - time.GetUtcNow() : Timeout.InfiniteTimeSpan;
-        if (next is not null)
-            delay = TimeSpan.FromMilliseconds(Math.Clamp(Math.Ceiling(delay.TotalMilliseconds), 0, int.MaxValue));
+        var ticks = Math.Min(repeating.Delay(ElapsedTicks(), jobs.Count), absolute.Delay(time.GetUtcNow().UtcTicks, jobs.Count));
+        var delay = ticks == long.MaxValue ? Timeout.InfiniteTimeSpan : TimeSpan.FromMilliseconds(
+            Math.Clamp(Math.Ceiling(ticks / (double)TimeSpan.TicksPerMillisecond), 0, int.MaxValue));
         timer.Change(delay, Timeout.InfiniteTimeSpan);
     }
 
-    private void Compact(PriorityQueue<Occurrence, long> queue)
+    internal void Rearm()
     {
-        if (queue.Count <= jobs.Count * 2 + 32)
-            return;
-        var active = queue.UnorderedItems.Where(item => item.Element.Job.Next == item.Element).ToArray();
-        queue.Clear();
-        queue.EnqueueRange(active);
+        lock (gate)
+        {
+            if (!disposed)
+                Arm();
+        }
     }
 
     private void Wake()
@@ -98,19 +93,12 @@ internal sealed class Scheduler : IScheduler, IDisposable
         {
             if (disposed)
                 return;
-            var now = time.GetUtcNow().UtcTicks;
-            Prune(deadlines);
-            if (deadlines.TryPeek(out _, out var first) && first <= now)
+            var elapsed = ElapsedTicks();
+            var utc = time.GetUtcNow().UtcTicks;
+            if (repeating.IsDue(elapsed) || absolute.IsDue(utc))
             {
-                while (eligible.TryPeek(out var occurrence, out var ready) && ready <= now)
-                {
-                    eligible.Dequeue();
-                    if (occurrence.Job.Next != occurrence)
-                        continue;
-                    occurrence.Job.Next = null;
-                    occurrence.Job.Running = true;
-                    batch.Add(occurrence);
-                }
+                absolute.TakeReady(utc, batch);
+                repeating.TakeReady(elapsed, batch);
             }
             Arm();
         }
@@ -135,10 +123,10 @@ internal sealed class Scheduler : IScheduler, IDisposable
                 job.Running = false;
                 if (!job.Cancelled && !disposed && job.Period > TimeSpan.Zero)
                 {
-                    var next = occurrence.Due + job.Period;
-                    var now = time.GetUtcNow();
+                    var next = occurrence.Due + job.Period.Ticks;
+                    var now = ElapsedTicks();
                     if (next <= now)
-                        next = now + job.Period;
+                        next = now + job.Period.Ticks;
                     Enqueue(job, next);
                     Arm();
                 }
@@ -185,15 +173,69 @@ internal sealed class Scheduler : IScheduler, IDisposable
                 return;
             disposed = true;
             timer.Dispose();
-            deadlines.Clear();
-            eligible.Clear();
+            repeating.Clear();
+            absolute.Clear();
             pending = jobs.ToArray();
         }
         foreach (var job in pending)
             Cancel(job);
     }
 
-    private sealed record Occurrence(Job Job, DateTimeOffset Due);
+    private sealed record Occurrence(Job Job, long Due);
+
+    private sealed class Timeline
+    {
+        internal PriorityQueue<Occurrence, long> Deadlines { get; } = new();
+        internal PriorityQueue<Occurrence, long> Eligible { get; } = new();
+
+        internal long Delay(long now, int jobCount)
+        {
+            Trim(Deadlines, jobCount);
+            Trim(Eligible, jobCount);
+            return Deadlines.TryPeek(out _, out var due) ? due - now : long.MaxValue;
+        }
+
+        internal bool IsDue(long now)
+        {
+            Prune(Deadlines);
+            return Deadlines.TryPeek(out _, out var due) && due <= now;
+        }
+
+        internal void TakeReady(long now, List<Occurrence> batch)
+        {
+            while (Eligible.TryPeek(out var occurrence, out var ready) && ready <= now)
+            {
+                Eligible.Dequeue();
+                if (occurrence.Job.Next != occurrence)
+                    continue;
+                occurrence.Job.Next = null;
+                occurrence.Job.Running = true;
+                batch.Add(occurrence);
+            }
+        }
+
+        internal void Clear()
+        {
+            Deadlines.Clear();
+            Eligible.Clear();
+        }
+
+        private static void Prune(PriorityQueue<Occurrence, long> queue)
+        {
+            while (queue.TryPeek(out var occurrence, out _) && occurrence.Job.Next != occurrence)
+                queue.Dequeue();
+        }
+
+        private static void Trim(PriorityQueue<Occurrence, long> queue, int jobCount)
+        {
+            Prune(queue);
+            if (queue.Count <= jobCount * 2 + 32)
+                return;
+            var active = queue.UnorderedItems.Where(item => item.Element.Job.Next == item.Element).ToArray();
+            queue.Clear();
+            queue.EnqueueRange(active);
+        }
+    }
 
     private sealed class Job(Scheduler owner, TimeSpan period, TimeSpan tolerance,
         Func<CancellationToken, ValueTask> action) : IDisposable

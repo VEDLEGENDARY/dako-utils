@@ -9,7 +9,7 @@ internal sealed class WindowEvents : IDisposable
     private IntPtr hook;
 
     internal WindowEvents(uint first, uint last, Action<uint, IntPtr> notify, bool windowObjectsOnly = true,
-        Action<Exception>? reportError = null)
+        Action<Exception>? reportError = null, uint processId = 0, bool skipOwnProcess = true)
     {
         callback = (_, type, window, objectId, childId, _, _) =>
         {
@@ -19,7 +19,7 @@ internal sealed class WindowEvents : IDisposable
                 catch (Exception error) { reportError?.Invoke(error); }
             }
         };
-        hook = SetWinEventHook(first, last, IntPtr.Zero, callback, 0, 0, 2);
+        hook = SetWinEventHook(first, last, IntPtr.Zero, callback, processId, 0, skipOwnProcess ? 2u : 0u);
         if (hook == IntPtr.Zero)
             throw new InvalidOperationException("Windows did not install the window event hook.");
     }

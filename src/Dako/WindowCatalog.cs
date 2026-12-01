@@ -7,13 +7,19 @@ namespace Dako;
 internal static class WindowCatalog
 {
     private static readonly StateSource<IntPtr> Foreground = new(IntPtr.Zero,
-        publish => new WindowEvents(3, 3, (_, window) => publish(window), windowObjectsOnly: false, reportError: SettingsStore.Log));
+        publish => new WindowEvents(3, 3, (_, window) => publish(window), windowObjectsOnly: false,
+            reportError: SettingsStore.Log, skipOwnProcess: false));
     private static readonly StateSource<long> Changes = new(0, TrackWindows, SettingsStore.Log);
     private static CatalogLifetime? active;
     private static long generation;
     private static event Action<DesktopWindow>? Destroyed;
 
-    internal static IDisposable WatchForeground(Action<IntPtr> changed) => Foreground.Watch(changed);
+    internal static IDisposable WatchForeground(Action<IntPtr> changed, bool includeOwnProcess = false) =>
+        Foreground.Watch(window =>
+        {
+            if (includeOwnProcess || WindowService.ProcessId(window) != (uint)Environment.ProcessId)
+                changed(window);
+        });
     internal static IDisposable Watch(Action changed) => Changes.Watch(_ => changed());
     internal static IReadOnlyList<DesktopWindow> Snapshot() => active?.State.Snapshot() ?? [];
 
@@ -62,11 +68,14 @@ internal static class WindowCatalog
         internal void Start()
         {
             context.Own(WatchForeground(handle => Apply(WindowChange.Foreground, handle)));
-            context.Own(new WindowEvents(0x8001, 0x8018, (type, handle) =>
+            void OnObjectEvent(uint type, IntPtr handle)
             {
                 if (ObjectChange(type) is { } change)
                     Apply(change, handle);
-            }, reportError: SettingsStore.Log));
+            }
+            context.Own(new WindowEvents(0x8001, 0x8003, OnObjectEvent, reportError: SettingsStore.Log));
+            context.Own(new WindowEvents(0x800C, 0x800C, OnObjectEvent, reportError: SettingsStore.Log));
+            context.Own(new WindowEvents(0x8017, 0x8018, OnObjectEvent, reportError: SettingsStore.Log));
             context.Own(new WindowEvents(0x0020, 0x0020, (_, _) => QueueReconcile(),
                 windowObjectsOnly: false, reportError: SettingsStore.Log));
             State.Reconcile(WindowService.Enumerate());

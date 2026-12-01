@@ -1,4 +1,5 @@
 using System.IO;
+using System.Collections.Generic;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
@@ -10,11 +11,17 @@ internal sealed class ContentStore(string path)
         nameof(AppSettings.TextSnippets)];
     private JsonObject? persisted;
 
+    internal static IEnumerable<string> ContentKeys => Keys;
+    internal string BackupPath => path + ".bak";
+
     internal void ReadInto(JsonObject settings)
     {
-        if (!File.Exists(path))
-            return;
-        var content = JsonNode.Parse(File.ReadAllBytes(path)) as JsonObject
+        persisted = null;
+        byte[] bytes;
+        try { bytes = File.ReadAllBytes(path); }
+        catch (FileNotFoundException) { return; }
+        catch (DirectoryNotFoundException) { return; }
+        var content = JsonNode.Parse(bytes) as JsonObject
             ?? throw new InvalidDataException("Expected a user content object.");
         if (content["Version"]?.GetValue<int>() != 1)
             throw new InvalidDataException("Unsupported user content version.");
@@ -32,9 +39,15 @@ internal sealed class ContentStore(string path)
             current[key] = settings[key]?.DeepClone();
             settings.Remove(key);
         }
-        if (JsonNode.DeepEquals(current, persisted))
+        var unchanged = JsonNode.DeepEquals(current, persisted);
+        if (unchanged && File.Exists(BackupPath))
             return;
-        AtomicFile.Write(path, JsonSerializer.SerializeToUtf8Bytes(current));
+        var bytes = JsonSerializer.SerializeToUtf8Bytes(current);
+        if (unchanged || persisted is null && !File.Exists(BackupPath))
+            AtomicFile.Write(BackupPath, bytes);
+        if (unchanged)
+            return;
+        AtomicFile.Write(path, bytes, BackupPath);
         persisted = current;
     }
 }

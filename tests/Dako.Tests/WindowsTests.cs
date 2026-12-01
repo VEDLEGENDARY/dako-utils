@@ -957,8 +957,83 @@ public sealed class WindowsTests(ITestOutputHelper output)
         Assert.Equal(old.ScratchNotes, loaded.ScratchNotes);
         Assert.Equal(old.ShelfItems, loaded.ShelfItems);
         Assert.Equal(old.TextSnippets, loaded.TextSnippets);
-        File.WriteAllText(Path.ChangeExtension(path, ".content.json"), "{broken");
-        Assert.True(new SettingsStore(path, string.Empty).Load().IslandCompact);
+        var contentPath = Path.ChangeExtension(path, ".content.json");
+        var originalContent = File.ReadAllBytes(contentPath);
+        Assert.Equal(originalContent, File.ReadAllBytes(contentPath + ".bak"));
+        File.Delete(contentPath + ".bak");
+        store.Persist(loaded with { IslandCompact = false });
+        Assert.Equal(originalContent, File.ReadAllBytes(contentPath + ".bak"));
+        store.Persist(loaded with { ScratchNotes = [] });
+        Assert.Equal(originalContent, File.ReadAllBytes(contentPath + ".bak"));
+    }
+
+    [Theory]
+    [InlineData("{broken")]
+    [InlineData("""{"Version":1,"TextSnippets":[null]}""")]
+    public void SavingPreferencesAfterContentLoadFailsPreservesContentAndBackup(string damaged)
+    {
+        using var temp = new TemporaryDirectory();
+        var path = Path.Combine(temp.Path, "settings.json");
+        var contentPath = Path.ChangeExtension(path, ".content.json");
+        var initial = new SettingsStore(path, string.Empty);
+        initial.Persist(initial.Load() with { ScratchNotes = [new(Guid.NewGuid(), "Note", "Body")] });
+        var backup = File.ReadAllBytes(contentPath + ".bak");
+        File.WriteAllText(contentPath, damaged);
+
+        var store = new SettingsStore(path, string.Empty);
+        var settings = store.Load();
+        Assert.NotNull(store.ContentLoadError);
+        store.Persist(settings with { IslandCompact = true });
+        Assert.True(SettingsStore.Read(path).IslandCompact);
+        Assert.Throws<InvalidOperationException>(() => store.Persist(settings with
+        {
+            ScratchNotes = [new(Guid.NewGuid(), "New note", "New body")]
+        }));
+        Assert.Equal(damaged, File.ReadAllText(contentPath));
+        Assert.Equal(backup, File.ReadAllBytes(contentPath + ".bak"));
+    }
+
+    [Fact]
+    public void SavingAfterLockedContentOrDamagedPreferencesPreservesTheLibraries()
+    {
+        using var temp = new TemporaryDirectory();
+        var path = Path.Combine(temp.Path, "settings.json");
+        var contentPath = Path.ChangeExtension(path, ".content.json");
+        var initial = new SettingsStore(path, string.Empty);
+        initial.Persist(initial.Load() with { ScratchNotes = [new(Guid.NewGuid(), "Note", "Body")] });
+        var original = File.ReadAllBytes(contentPath);
+
+        var lockedStore = new SettingsStore(path, string.Empty);
+        using (File.Open(contentPath, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            var fallback = lockedStore.Load();
+            Assert.NotNull(lockedStore.ContentLoadError);
+            lockedStore.Persist(fallback with { IslandCompact = true });
+        }
+        Assert.Equal(original, File.ReadAllBytes(contentPath));
+
+        File.WriteAllText(path, "{broken");
+        var damagedStore = new SettingsStore(path, string.Empty);
+        Assert.ThrowsAny<JsonException>(() => damagedStore.Load());
+        Assert.Throws<InvalidOperationException>(() => damagedStore.Persist(new AppSettings { IslandCompact = true }));
+        Assert.Equal("{broken", File.ReadAllText(path));
+        Assert.Equal(original, File.ReadAllBytes(contentPath));
+    }
+
+    [Fact]
+    public async Task FailedBackgroundSettingsSaveReportsTheError()
+    {
+        using var temp = new TemporaryDirectory();
+        var path = Path.Combine(temp.Path, "settings.json");
+        var store = new SettingsStore(path, string.Empty);
+        var settings = store.Load();
+        store.Persist(settings);
+        var failure = new TaskCompletionSource<Exception>(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var locked = File.Open(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+        using var service = new SettingsService(store, error => failure.TrySetResult(error));
+        service.Queue(settings with { IslandCompact = true });
+        var error = await failure.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.True(error is IOException or UnauthorizedAccessException, error.ToString());
     }
 
     [Fact]
@@ -977,6 +1052,57 @@ public sealed class WindowsTests(ITestOutputHelper output)
         var remaining = new HistoryStore(path, issues.Add).Load();
         Assert.Equal(originals[1].Id, Assert.Single(remaining).Id);
         Assert.Single(issues);
+    }
+
+    [Fact]
+    public void SavingClipboardAfterAReadFailureKeepsThePinnedItemRecoverable()
+    {
+        using var temp = new TemporaryDirectory();
+        var path = Path.Combine(temp.Path, "clipboard.bin");
+        var store = new HistoryStore(path, _ => { });
+        var pinned = new ClipboardItem(Guid.NewGuid(), ClipKind.Text, "pinned", null, null, DateTimeOffset.UtcNow, true).WithHash();
+        var removable = new ClipboardItem(Guid.NewGuid(), ClipKind.Text, "remove", null, null, DateTimeOffset.UtcNow).WithHash();
+        var newer = new ClipboardItem(Guid.NewGuid(), ClipKind.Text, "new", null, null, DateTimeOffset.UtcNow).WithHash();
+        Assert.Empty(store.Load());
+        store.Save([pinned, removable]);
+        var directory = Path.Combine(temp.Path, "clipboard-items");
+        var blob = Path.Combine(directory, pinned.Id.ToString("N") + ".bin");
+        var original = File.ReadAllBytes(blob);
+        var errors = new List<Exception>();
+        var nextLaunch = new HistoryStore(path, errors.Add);
+        using (File.Open(blob, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            Assert.Equal(removable.Id, Assert.Single(nextLaunch.Load()).Id);
+            nextLaunch.Save([newer]);
+        }
+        Assert.Single(errors);
+        Assert.Equal(original, File.ReadAllBytes(blob));
+        Assert.False(File.Exists(Path.Combine(directory, removable.Id.ToString("N") + ".bin")));
+        var recovered = new HistoryStore(path, errors.Add).Load();
+        Assert.Equal(new[] { newer.Id, pinned.Id }, recovered.Select(item => item.Id));
+        Assert.True(recovered[1].Pinned);
+    }
+
+    [Fact]
+    public void InvalidClipboardIndexPreventsAllWrites()
+    {
+        using var temp = new TemporaryDirectory();
+        var path = Path.Combine(temp.Path, "clipboard.bin");
+        var item = new ClipboardItem(Guid.NewGuid(), ClipKind.Text, "keep", null, null, DateTimeOffset.UtcNow).WithHash();
+        var store = new HistoryStore(path, _ => { });
+        Assert.Empty(store.Load());
+        store.Save([item]);
+        var directory = Path.Combine(temp.Path, "clipboard-items");
+        var index = Path.Combine(directory, "index.json");
+        var blob = Path.Combine(directory, item.Id.ToString("N") + ".bin");
+        var original = File.ReadAllBytes(blob);
+        File.WriteAllText(index, "{broken");
+
+        var nextLaunch = new HistoryStore(path, _ => { });
+        Assert.ThrowsAny<JsonException>(() => nextLaunch.Load());
+        Assert.Throws<InvalidOperationException>(() => nextLaunch.Save([]));
+        Assert.Equal("{broken", File.ReadAllText(index));
+        Assert.Equal(original, File.ReadAllBytes(blob));
     }
 
     [Fact]

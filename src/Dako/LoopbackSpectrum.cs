@@ -12,7 +12,7 @@ internal sealed class LoopbackSpectrum : IDisposable
     private const int Windows = 1 << Power;
     private static readonly int[] BandEdges = [40, 115, 260, 550, 1300, 3200, 6500, 14_000];
     private static readonly Guid FloatFormat = new("00000003-0000-0010-8000-00aa00389b71");
-    private readonly WasapiLoopbackCapture input = new();
+    private readonly WasapiLoopbackCapture input;
     private readonly Complex[] frame = new Complex[Windows];
     private readonly float[] coefficients = new float[Windows];
     private readonly Action<float[]> publish;
@@ -22,9 +22,10 @@ internal sealed class LoopbackSpectrum : IDisposable
     private int written;
     private volatile bool disposed;
 
-    internal LoopbackSpectrum(Action<float[]> publish)
+    internal LoopbackSpectrum(MMDevice device, Action<float[]> publish)
     {
         this.publish = publish;
+        input = new WasapiLoopbackCapture(device);
         var format = input.WaveFormat;
         bytesPerSample = format.BitsPerSample / 8;
         floatSamples = format.Encoding == WaveFormatEncoding.IeeeFloat ||

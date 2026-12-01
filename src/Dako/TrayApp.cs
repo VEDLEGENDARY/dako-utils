@@ -50,10 +50,16 @@ internal sealed class TrayApp : IDisposable
     private string featureSearch = "";
     private int featureFilter;
     private bool disposed;
+    private Exception? pendingSaveError;
 
     internal TrayApp()
     {
-        settingsService = new SettingsService(store);
+        var dispatcher = Application.Current.Dispatcher;
+        settingsService = new SettingsService(store, error =>
+        {
+            Interlocked.Exchange(ref pendingSaveError, error);
+            dispatcher.InvokeAsync(ShowSaveError, DispatcherPriority.Background);
+        });
         panelTarget = WindowService.Foreground;
         foregroundEvents = WindowCatalog.WatchForeground(window =>
         {
@@ -105,7 +111,12 @@ internal sealed class TrayApp : IDisposable
             new FeatureRegistration(BluetoothSleepFeature.Id, Text("FeatureBluetoothSleep"), "Utilities",
                 () => new BluetoothSleepFeature(() => settings, Save)));
 
-        try { settings = store.Load(); }
+        try
+        {
+            settings = store.Load();
+            if (store.ContentLoadError is not null)
+                MessageBox.Show(Text("ContentLoadError"), Program.AppName, MessageBoxButton.OK, MessageBoxImage.Error);
+        }
         catch (Exception error)
         {
             SettingsStore.Log(error);
@@ -872,6 +883,13 @@ internal sealed class TrayApp : IDisposable
         }
     }
 
+    private void ShowSaveError()
+    {
+        if (Interlocked.Exchange(ref pendingSaveError, null) is { } error)
+            MessageBox.Show(Text("SettingsSaveError") + Environment.NewLine + error.Message, Program.AppName,
+                MessageBoxButton.OK, MessageBoxImage.Error);
+    }
+
     private ShelfFeature? ActiveShelf() => features.Active(ShelfFeature.Id) as ShelfFeature;
 
     private ScratchpadFeature? ActiveScratchpad() => features.Active(ScratchpadFeature.Id) as ScratchpadFeature;
@@ -954,6 +972,7 @@ internal sealed class TrayApp : IDisposable
         featureOptions?.Close();
         features.Dispose();
         settingsService.Dispose();
+        ShowSaveError();
         tray.Visible = false;
         tray.ContextMenuStrip?.Dispose();
         tray.Dispose();

@@ -6,6 +6,8 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Threading;
+using NAudio.CoreAudioApi;
+using NAudio.CoreAudioApi.Interfaces;
 using static Dako.ShellStrings;
 
 namespace Dako;
@@ -208,11 +210,13 @@ internal sealed class IslandCompactMusic : Grid
         internal const double BarsHeight = 16;
         internal const double BarsWidth = BarWidth * (Count + (Count - 1) * .85);
         private LoopbackSpectrum? spectrum;
+        private MMDeviceEnumerator? devices;
+        private readonly OutputEvents outputEvents;
+        private string? outputId;
         private float[]? levels;
         private int redrawQueued;
         private int generation;
         private bool live;
-        private bool failed;
 
         internal bool Live
         {
@@ -220,7 +224,6 @@ internal sealed class IslandCompactMusic : Grid
             {
                 if (live == value) return;
                 live = value;
-                failed = false;
                 UpdateMotion();
             }
         }
@@ -240,6 +243,7 @@ internal sealed class IslandCompactMusic : Grid
 
         internal Equalizer()
         {
+            outputEvents = new OutputEvents(() => Dispatcher.InvokeAsync(RefreshOutput, DispatcherPriority.Background));
             IsHitTestVisible = false;
             IsVisibleChanged += (_, _) => UpdateMotion();
             Loaded += (_, _) =>
@@ -259,15 +263,40 @@ internal sealed class IslandCompactMusic : Grid
             if (!live || !playing || !IsVisible || !IsLoaded || !Theme.Environment.MotionOn)
             {
                 Stop();
-                failed = false;
                 return;
             }
-            if (spectrum is not null || failed)
+            if (devices is not null)
                 return;
             try
             {
+                devices = new MMDeviceEnumerator();
+                devices.RegisterEndpointNotificationCallback(outputEvents);
+                RefreshOutput();
+            }
+            catch (Exception error)
+            {
+                Stop();
+                SettingsStore.Log(error);
+            }
+        }
+
+        private void RefreshOutput()
+        {
+            if (devices is not { } enumerator)
+                return;
+            try
+            {
+                using var device = enumerator.HasDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia)
+                    ? enumerator.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia) : null;
+                var id = device?.ID;
+                if (AudioService.SameEndpoint(outputId, id))
+                    return;
+                StopCapture();
+                outputId = id;
+                if (device is null)
+                    return;
                 int revision = ++generation;
-                spectrum = new LoopbackSpectrum(next =>
+                spectrum = new LoopbackSpectrum(device, next =>
                 {
                     if (revision != System.Threading.Volatile.Read(ref generation)) return;
                     System.Threading.Volatile.Write(ref levels, next);
@@ -281,19 +310,48 @@ internal sealed class IslandCompactMusic : Grid
             }
             catch (Exception error)
             {
-                failed = true;
                 SettingsStore.Log(error);
             }
         }
 
         private void Stop()
         {
+            var enumerator = devices;
+            devices = null;
+            if (enumerator is not null)
+            {
+                using (enumerator)
+                {
+                    try { enumerator.UnregisterEndpointNotificationCallback(outputEvents); }
+                    catch (Exception error) { SettingsStore.Log(error); }
+                }
+            }
+            StopCapture();
+        }
+
+        private void StopCapture()
+        {
+            outputId = null;
             if (spectrum is null) return;
             System.Threading.Interlocked.Increment(ref generation);
             spectrum.Dispose();
             spectrum = null;
             levels = null;
             InvalidateVisual();
+        }
+
+        private sealed class OutputEvents(Action changed) : IMMNotificationClient
+        {
+            public void OnDefaultDeviceChanged(DataFlow flow, Role role, string id)
+            {
+                if (flow == DataFlow.Render && role == Role.Multimedia)
+                    changed();
+            }
+
+            public void OnDeviceStateChanged(string id, DeviceState state) { }
+            public void OnDeviceAdded(string id) { }
+            public void OnDeviceRemoved(string id) { }
+            public void OnPropertyValueChanged(string id, PropertyKey key) { }
         }
 
         protected override void OnRender(DrawingContext drawing)

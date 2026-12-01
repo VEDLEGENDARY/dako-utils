@@ -233,12 +233,8 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
         };
         window.Deactivated += (_, _) => EndKeyboardMode(restoreFocus: false);
         shortcut = hotkeys.Register(OpenShortcut, Text("IslandFocus"), 7, 0x49, OpenFromKeyboard);
-        context.Own(WindowCatalog.WatchForeground(_ => QueueFullscreenCheck()));
-        context.Own(new WindowEvents(0x800B, 0x800B, (_, handle) =>
-        {
-            if (handle == WindowService.Foreground)
-                QueueFullscreenCheck();
-        }, reportError: SettingsStore.Log));
+        context.Own(WindowCatalog.WatchForeground(_ => WatchForegroundLocation(), includeOwnProcess: true));
+        WatchForegroundLocation();
         StartDownloadsWatcher();
         ScheduleDownloadEventScan();
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged += DisplayChanged;
@@ -255,11 +251,44 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
         });
     }
 
+    private WindowEvents? foregroundLocation;
+    private uint foregroundLocationProcess;
+
+    private void WatchForegroundLocation()
+    {
+        var process = WindowService.ProcessId(WindowService.Foreground);
+        if (process == (uint)Environment.ProcessId)
+            process = 0;
+        if (process != foregroundLocationProcess)
+        {
+            foregroundLocation?.Dispose();
+            foregroundLocation = null;
+            foregroundLocationProcess = 0;
+            if (process != 0)
+            {
+                try
+                {
+                    foregroundLocation = new WindowEvents(0x800B, 0x800B, (_, handle) =>
+                    {
+                        if (handle == WindowService.Foreground)
+                            QueueFullscreenCheck();
+                    }, reportError: SettingsStore.Log, processId: process);
+                    foregroundLocationProcess = process;
+                }
+                catch (InvalidOperationException error) { SettingsStore.Log(error); }
+            }
+        }
+        QueueFullscreenCheck();
+    }
+
     public void Dispose()
     {
         lifecycle++;
         shortcut?.Dispose();
         shortcut = null;
+        foregroundLocation?.Dispose();
+        foregroundLocation = null;
+        foregroundLocationProcess = 0;
         EndKeyboardMode(restoreFocus: true, closing: true);
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged -= DisplayChanged;
         hoverJob?.Dispose();

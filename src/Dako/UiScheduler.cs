@@ -1,6 +1,7 @@
 using System;
 using System.Threading.Tasks;
 using System.Windows.Threading;
+using Microsoft.Win32;
 
 namespace Dako;
 
@@ -9,7 +10,20 @@ internal sealed class UiScheduler : IDisposable
     private readonly Scheduler scheduler = new(reportError: SettingsStore.Log);
     internal static UiScheduler Current { get; private set; } = null!;
 
-    internal UiScheduler() => Current = this;
+    internal UiScheduler()
+    {
+        Current = this;
+        SystemEvents.TimeChanged += TimeChanged;
+        SystemEvents.PowerModeChanged += PowerModeChanged;
+    }
+
+    private void TimeChanged(object? sender, EventArgs args) => scheduler.Rearm();
+
+    private void PowerModeChanged(object sender, PowerModeChangedEventArgs args)
+    {
+        if (args.Mode == PowerModes.Resume)
+            scheduler.Rearm();
+    }
 
     internal IDisposable At(Dispatcher dispatcher, DateTimeOffset due, Action action)
     {
@@ -31,7 +45,12 @@ internal sealed class UiScheduler : IDisposable
             await task.ConfigureAwait(false);
         });
 
-    public void Dispose() => scheduler.Dispose();
+    public void Dispose()
+    {
+        SystemEvents.TimeChanged -= TimeChanged;
+        SystemEvents.PowerModeChanged -= PowerModeChanged;
+        scheduler.Dispose();
+    }
 
     private sealed class UiCall(Action action) : IDisposable
     {

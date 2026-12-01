@@ -43,6 +43,7 @@ internal sealed class ClipboardFeature(HotkeyService hotkeys, Func<AppSettings> 
     private readonly Dictionary<string, ClipboardItem> byHash = new(StringComparer.Ordinal);
     private bool disposed;
     private bool capturePending;
+    private bool historyReady;
 
     public void Start(FeatureContext context)
     {
@@ -74,13 +75,15 @@ internal sealed class ClipboardFeature(HotkeyService hotkeys, Func<AppSettings> 
         try
         {
             var loaded = await Task.Run(history.Load);
-            if (!disposed) entries = loaded;
+            if (disposed) return;
+            entries = loaded;
+            writer = new LatestWriter<ClipboardItem[]>(TimeSpan.FromMilliseconds(500), PersistHistory, SettingsStore.Log);
         }
         catch (Exception error) { SettingsStore.Log(error); }
         if (disposed)
             return;
+        historyReady = true;
         RebuildHashIndex();
-        writer = new LatestWriter<ClipboardItem[]>(TimeSpan.FromMilliseconds(500), PersistHistory, SettingsStore.Log);
         Prune();
         refresh?.Invoke();
         ScheduleCapture();
@@ -121,7 +124,7 @@ internal sealed class ClipboardFeature(HotkeyService hotkeys, Func<AppSettings> 
     {
         capture?.Dispose();
         capture = null;
-        if (disposed || writer is null || capturePending || pending == 0 || pending == observed)
+        if (disposed || !historyReady || capturePending || pending == 0 || pending == observed)
             return;
         capture = UiScheduler.Current.At(ui, DateTimeOffset.UtcNow.AddMilliseconds(100), () =>
         {
@@ -217,7 +220,7 @@ internal sealed class ClipboardFeature(HotkeyService hotkeys, Func<AppSettings> 
 
     private void Prune()
     {
-        if (disposed || writer is null) return;
+        if (disposed || !historyReady) return;
         if (RemoveExpired(entries, read().ClipboardRetentionDays, DateTimeOffset.UtcNow) > 0)
             Changed();
         else

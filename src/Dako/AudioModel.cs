@@ -112,13 +112,17 @@ internal static class AudioModel
                     foreach (var (_, _, manager) in endpoints)
                     {
                         if (manager is null) continue;
-                        var collection = manager.Sessions;
-                        for (int index = 0; index < collection.Count; index++)
+                        Safe(() =>
                         {
-                            var session = collection[index];
-                            sessions.Add(session);
-                            Safe(() => session.RegisterEventClient(sessionEvents));
-                        }
+                            manager.RefreshSessions();
+                            var collection = manager.Sessions;
+                            for (int index = 0; index < collection.Count; index++)
+                            {
+                                var session = collection[index];
+                                sessions.Add(session);
+                                Safe(() => session.RegisterEventClient(sessionEvents));
+                            }
+                        });
                     }
                 }
                 var value = reader.Read();

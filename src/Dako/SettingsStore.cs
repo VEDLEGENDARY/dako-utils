@@ -122,8 +122,10 @@ internal sealed class SettingsStore(string? settingsPath = null, string? sharedS
     internal string SettingsPath { get; } = settingsPath ?? Path.Combine(DirectoryPath, "settings.json");
     private readonly string? sharedPath = sharedSettingsPath ?? Environment.GetEnvironmentVariable("DAKO_SHARED_SETTINGS");
     private readonly ContentStore content = new(Path.ChangeExtension(settingsPath ?? Path.Combine(DirectoryPath, "settings.json"), ".content.json"));
-    private static readonly string[] ContentKeys = [nameof(AppSettings.ScratchNotes), nameof(AppSettings.ShelfItems), nameof(AppSettings.TextSnippets)];
     private JsonObject? lastPreferences;
+    private JsonObject? loadedPreferences;
+    private bool? preferencesLoaded;
+    internal Exception? ContentLoadError { get; private set; }
     private readonly HashSet<string> managed = new(StringComparer.Ordinal);
     private JsonObject? effective;
     private AppSettings local = new();
@@ -142,24 +144,30 @@ internal sealed class SettingsStore(string? settingsPath = null, string? sharedS
         effective = null;
         SharedStatus = null;
         local = new();
-        if (File.Exists(SettingsPath))
+        preferencesLoaded = false;
+        ContentLoadError = null;
+        lastPreferences = null;
+        JsonObject preferences;
+        try { preferences = ReadObject(SettingsPath); }
+        catch (FileNotFoundException) { preferences = new(); }
+        catch (DirectoryNotFoundException) { preferences = new(); }
+        var withContent = (JsonObject)preferences.DeepClone();
+        try
         {
-            var preferences = ReadObject(SettingsPath);
-            var combined = (JsonObject)preferences.DeepClone();
-            try
-            {
-                content.ReadInto(combined);
-                local = Decode(combined);
-            }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException or InvalidDataException
-                or InvalidOperationException or FormatException)
-            {
-                Log(error);
-                local = Decode((JsonObject)preferences.DeepClone());
-            }
-            if (!ContentKeys.Any(preferences.ContainsKey) && preferences["Version"]?.GetValue<int>() == 1)
-                lastPreferences = preferences;
+            content.ReadInto(withContent);
+            local = Decode(withContent);
         }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException or InvalidDataException
+            or InvalidOperationException or FormatException or ArgumentException)
+        {
+            ContentLoadError = error;
+            Log(error);
+            local = Decode((JsonObject)preferences.DeepClone());
+        }
+        if (!ContentStore.ContentKeys.Any(preferences.ContainsKey) && preferences["Version"]?.GetValue<int>() == 1)
+            lastPreferences = preferences;
+        loadedPreferences = preferences;
+        preferencesLoaded = true;
         if (string.IsNullOrWhiteSpace(sharedPath))
             return local;
         try
@@ -328,19 +336,40 @@ internal sealed class SettingsStore(string? settingsPath = null, string? sharedS
 
     internal void ValidateWritePath()
     {
-        if (IsSharedPath(SettingsPath) || IsSharedPath(Path.ChangeExtension(SettingsPath, ".content.json")))
+        if (IsSharedPath(SettingsPath) || IsSharedPath(Path.ChangeExtension(SettingsPath, ".content.json")) ||
+            IsSharedPath(content.BackupPath))
             throw new InvalidOperationException("The shared settings file is read-only.");
     }
 
     internal void Persist(AppSettings next)
     {
         ValidateWritePath();
+        if (preferencesLoaded is null)
+            Load();
+        if (preferencesLoaded != true)
+            throw new InvalidOperationException("Settings cannot be saved until the local settings file loads successfully.");
         var preferences = AsJson(next);
-        content.SaveAndRemoveFrom(preferences);
-        if (JsonNode.DeepEquals(preferences, lastPreferences))
-            return;
-        AtomicFile.Write(SettingsPath, JsonSerializer.SerializeToUtf8Bytes(preferences, Options));
-        lastPreferences = preferences;
+        var contentChanged = false;
+        if (ContentLoadError is null)
+            content.SaveAndRemoveFrom(preferences);
+        else
+        {
+            var fallback = AsJson(local);
+            foreach (var key in ContentStore.ContentKeys)
+            {
+                contentChanged |= !JsonNode.DeepEquals(preferences[key], fallback[key]);
+                preferences.Remove(key);
+                if (loadedPreferences!.TryGetPropertyValue(key, out var original))
+                    preferences[key] = original?.DeepClone();
+            }
+        }
+        if (!JsonNode.DeepEquals(preferences, lastPreferences))
+        {
+            AtomicFile.Write(SettingsPath, JsonSerializer.SerializeToUtf8Bytes(preferences, Options));
+            lastPreferences = preferences;
+        }
+        if (contentChanged)
+            throw new InvalidOperationException("Notes, snippets and shelf items could not be saved because user content failed to load.");
     }
 
     internal void Export(string path, AppSettings settings)

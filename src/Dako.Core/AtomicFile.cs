@@ -2,7 +2,7 @@ namespace Dako;
 
 internal static class AtomicFile
 {
-    internal static void Write(string path, byte[] data)
+    internal static void Write(string path, byte[] data, string? backup = null)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
         var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
@@ -13,7 +13,12 @@ internal static class AtomicFile
                 stream.Write(data);
                 stream.Flush(flushToDisk: true);
             }
-            File.Move(temporary, path, overwrite: true);
+            if (backup is null)
+                File.Move(temporary, path, overwrite: true);
+            else if (File.Exists(path))
+                File.Replace(temporary, path, backup);
+            else
+                File.Move(temporary, path);
         }
         finally
         {

@@ -40,6 +40,9 @@ public sealed class RuntimeTests
         time.Advance(period * 2);
         time.ResumeAfter(TimeSpan.FromHours(8));
         var resumed = time.GetUtcNow();
+        Assert.Equal(2, runs.Count);
+        scheduler.Rearm();
+        time.Advance(TimeSpan.Zero);
         Assert.Equal(3, time.WakeCount);
         Assert.Equal(resumed, runs.Last());
 
@@ -52,6 +55,33 @@ public sealed class RuntimeTests
         time.Advance(period * 5);
         Assert.Equal(4, runs.Count);
         Assert.Equal(4, time.WakeCount);
+    }
+
+    [Fact]
+    public void ClockRollbackKeepsIntervalsRunningAndMovesTheAbsoluteDeadline()
+    {
+        var time = new TestClock();
+        using var scheduler = new Scheduler(time);
+        int repeats = 0;
+        bool oneShot = false;
+        using var next = scheduler.At(time.GetUtcNow().AddMinutes(2), () => oneShot = true);
+        using var repeating = scheduler.Every(TimeSpan.FromMinutes(1), TimeSpan.Zero, _ =>
+        {
+            repeats++;
+            return ValueTask.CompletedTask;
+        });
+        time.Advance(TimeSpan.FromMinutes(1));
+        time.AdjustUtc(TimeSpan.FromHours(-1));
+        scheduler.Rearm();
+        time.Advance(TimeSpan.FromMinutes(1));
+        Assert.Equal(2, repeats);
+        Assert.False(oneShot);
+
+        time.AdjustUtc(TimeSpan.FromHours(1));
+        scheduler.Rearm();
+        time.Advance(TimeSpan.Zero);
+        Assert.True(oneShot);
+        Assert.Equal(2, repeats);
     }
 
     [Fact]
@@ -221,9 +251,13 @@ public sealed class RuntimeTests
     private sealed class TestClock : TimeProvider
     {
         private DateTimeOffset now = DateTimeOffset.UnixEpoch;
+        private long timestamp;
         private TestTimer? timer;
         internal int WakeCount { get; private set; }
         public override DateTimeOffset GetUtcNow() => now;
+        public override long GetTimestamp() => timestamp;
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+        internal void AdjustUtc(TimeSpan delta) => now += delta;
         public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
         {
             timer = new TestTimer(this, callback, state);
@@ -232,33 +266,33 @@ public sealed class RuntimeTests
         }
         internal void Advance(TimeSpan duration)
         {
-            var end = now + duration;
+            var end = timestamp + duration.Ticks;
             while (timer?.Due is { } due && due <= end)
             {
-                now = due;
+                now += TimeSpan.FromTicks(due - timestamp);
+                timestamp = due;
                 WakeCount++;
                 timer.Fire();
             }
-            now = end;
+            now += TimeSpan.FromTicks(end - timestamp);
+            timestamp = end;
         }
         internal void ResumeAfter(TimeSpan duration)
         {
             now += duration;
-            if (timer?.Due is { } due && due <= now)
-            {
-                WakeCount++;
-                timer.Fire();
-            }
+            timestamp += duration.Ticks;
+            timer?.DelayForSleep(duration);
         }
 
         private sealed class TestTimer(TestClock clock, TimerCallback callback, object? state) : ITimer
         {
-            internal DateTimeOffset? Due { get; private set; }
+            internal long? Due { get; private set; }
             public bool Change(TimeSpan dueTime, TimeSpan period)
             {
-                Due = dueTime == Timeout.InfiniteTimeSpan ? null : clock.now + dueTime;
+                Due = dueTime == Timeout.InfiniteTimeSpan ? null : clock.timestamp + dueTime.Ticks;
                 return true;
             }
+            internal void DelayForSleep(TimeSpan duration) => Due += duration.Ticks;
             internal void Fire() { Due = null; callback(state); }
             public void Dispose() => Due = null;
             public ValueTask DisposeAsync() { Dispose(); return ValueTask.CompletedTask; }

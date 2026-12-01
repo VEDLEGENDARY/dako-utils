@@ -11,34 +11,41 @@ internal sealed class HistoryStore(string legacyPath, Action<Exception> reportEr
 {
     private const int MaximumVaultBytes = 32 * 1024 * 1024;
     private const int MaximumItemBytes = 3 * 1024 * 1024;
+    private const int MaximumIndexBytes = 32 * 1024;
     private static readonly object Storage = new();
     private readonly string directory = Path.Combine(Path.GetDirectoryName(legacyPath)!, "clipboard-items");
     private readonly Dictionary<Guid, EntryVersion> saved = [];
+    private readonly HashSet<Guid> unread = [];
     private Guid[] order = [];
+    private bool? loaded;
     private string Index => Path.Combine(directory, "index.json");
     internal static string DefaultPath => Path.Combine(SettingsStore.LocalDirectoryPath, "clipboard.bin");
 
     internal List<ClipboardItem> Load()
     {
         lock (Storage)
-            return LoadCore();
+        {
+            loaded = false;
+            saved.Clear();
+            unread.Clear();
+            order = [];
+            var entries = LoadCore();
+            loaded = true;
+            return entries;
+        }
     }
 
     private List<ClipboardItem> LoadCore()
     {
-        if (!File.Exists(Index))
-        {
-            if (!File.Exists(legacyPath))
-                return [];
-            var legacy = ReadProtected<List<ClipboardItem>>(legacyPath, MaximumVaultBytes)
-                .Where(IsValid).GroupBy(item => item.Id).Select(group => group.First()).Take(80)
-                .Select(item => item.WithHash()).ToList();
-            Save(legacy);
-            return legacy.Select(WithoutImage).ToList();
-        }
+        byte[] index;
+        try { index = ReadBounded(Index, MaximumIndexBytes); }
+        catch (FileNotFoundException) { return LoadLegacy(); }
+        catch (DirectoryNotFoundException) { return LoadLegacy(); }
 
-        order = JsonSerializer.Deserialize<Guid[]>(ReadBounded(Index, 32 * 1024))?.Distinct().Take(80).ToArray()
+        order = JsonSerializer.Deserialize<Guid[]>(index)?.Distinct().ToArray()
             ?? throw new InvalidDataException("Clipboard index is invalid.");
+        if (order.Contains(Guid.Empty))
+            throw new InvalidDataException("Clipboard index contains an invalid item ID.");
         var entries = new List<ClipboardItem>(order.Length);
         long bytes = 0;
         foreach (var id in order)
@@ -48,34 +55,68 @@ internal sealed class HistoryStore(string legacyPath, Action<Exception> reportEr
                 var item = ReadProtected<ClipboardItem>(ItemPath(id), MaximumItemBytes);
                 if (item.Id != id || !IsValid(item))
                     throw new InvalidDataException("Clipboard item metadata is invalid.");
-                bytes += item.Image?.Length ?? 0;
-                if (bytes > MaximumVaultBytes)
+                var imageBytes = item.Image?.Length ?? 0;
+                if (bytes + imageBytes > MaximumVaultBytes)
                     throw new InvalidDataException("Clipboard image budget exceeded.");
                 item = item.WithHash();
+                bytes += imageBytes;
                 entries.Add(WithoutImage(item));
                 saved.Add(id, Version(item));
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException or CryptographicException or JsonException
                 or InvalidDataException or NotSupportedException or FormatException)
             {
+                unread.Add(id);
                 reportError(new InvalidDataException($"Could not read clipboard item {id:N}.", error));
             }
         }
         return entries;
     }
 
+    private List<ClipboardItem> LoadLegacy()
+    {
+        List<ClipboardItem> legacy;
+        try { legacy = ReadProtected<List<ClipboardItem>>(legacyPath, MaximumVaultBytes); }
+        catch (Exception error) when (error is FileNotFoundException or DirectoryNotFoundException)
+        {
+            if (Directory.Exists(directory) && Directory.EnumerateFiles(directory, "*.bin").Any())
+                throw new InvalidDataException("Clipboard items exist but their index is missing.", error);
+            return [];
+        }
+        var entries = legacy.Where(IsValid).GroupBy(item => item.Id).Select(group => group.First()).Take(80)
+            .Select(item => item.WithHash()).ToList();
+        SaveCore(entries);
+        return entries.Select(WithoutImage).ToList();
+    }
+
     internal void Save(IReadOnlyList<ClipboardItem> items)
     {
         lock (Storage)
+        {
+            if (loaded is null)
+                Load();
+            if (loaded != true)
+                throw new InvalidOperationException("Clipboard history must load successfully before it can be saved.");
             SaveCore(items);
+        }
     }
 
     private void SaveCore(IReadOnlyList<ClipboardItem> items)
     {
         var before = order;
-        var next = items.Select(item => item.Id).ToArray();
+        // A failed read is distinct from a removal. Keep the blob and its index entry for the next launch.
+        var next = items.Select(item => item.Id).Concat(before.Where(unread.Contains)).Distinct().ToArray();
+        byte[]? index = null;
+        if (!File.Exists(Index) || !next.SequenceEqual(before))
+        {
+            index = JsonSerializer.SerializeToUtf8Bytes(next);
+            if (index.Length > MaximumIndexBytes)
+                throw new InvalidDataException("Clipboard index exceeds its size limit.");
+        }
         foreach (var item in items)
         {
+            if (unread.Contains(item.Id))
+                continue;
             var version = Version(item);
             if (saved.TryGetValue(item.Id, out var previous) && previous == version)
                 continue;
@@ -83,9 +124,9 @@ internal sealed class HistoryStore(string legacyPath, Action<Exception> reportEr
             AtomicFile.Write(ItemPath(item.Id), ProtectedData.Protect(serialized, null, DataProtectionScope.CurrentUser));
             saved[item.Id] = version;
         }
-        if (!File.Exists(Index) || !next.SequenceEqual(order))
+        if (index is not null)
         {
-            AtomicFile.Write(Index, JsonSerializer.SerializeToUtf8Bytes(next));
+            AtomicFile.Write(Index, index);
             order = next;
         }
         var retained = next.ToHashSet();
@@ -130,7 +171,7 @@ internal sealed class HistoryStore(string legacyPath, Action<Exception> reportEr
         return bytes;
     }
 
-    private static bool IsValid(ClipboardItem item) => item.Id != Guid.Empty && item.Kind switch
+    private static bool IsValid(ClipboardItem item) => item is not null && item.Id != Guid.Empty && item.Kind switch
     {
         ClipKind.Text => item.Text is { Length: > 0 and <= 65_536 },
         ClipKind.Files => item.Files is { Length: > 0 and <= 100 } && item.Files.All(path => !string.IsNullOrWhiteSpace(path))
