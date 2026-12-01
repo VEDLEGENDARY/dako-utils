@@ -2,6 +2,8 @@
 
 Nov 29, 2026 · @Vp
 
+[Implementation status, measurements and verification](docs/Architecture%20rollout%20verification.md)
+
 ## Verdict
 
 **Fix how Dako schedules work before polishing its surfaces.** The source shows timers and rebuilds that run even when nothing has changed. These findings come from reading the code, so their real cost still needs measuring.
