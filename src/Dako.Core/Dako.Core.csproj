@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Dako" />
+    <InternalsVisibleTo Include="Dako.Platform" />
+    <InternalsVisibleTo Include="Dako.Tests" />
+  </ItemGroup>
+</Project>
