@@ -104,7 +104,7 @@ internal sealed class ShelfFeature(HotkeyService hotkeys, Func<AppSettings> read
         dropZone = window;
         window.Show();
         if (dropZone == window)
-            dropZoneExpiry = UiScheduler.Current.At(window.Dispatcher, DateTimeOffset.UtcNow.AddSeconds(30), CloseDropZone);
+            dropZoneExpiry = UiScheduler.Current.After(window.Dispatcher, TimeSpan.FromSeconds(30), CloseDropZone);
     }
 
     private static void PlaceDropZone(Window window, System.Drawing.Rectangle work, System.Drawing.Point point)

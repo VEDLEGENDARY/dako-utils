@@ -35,7 +35,7 @@ internal sealed class IslandArrival
         var approach = Arrival(.96, TimeSpan.Zero, RevealDuration);
         scale.BeginAnimation(ScaleTransform.ScaleXProperty, approach);
         scale.BeginAnimation(ScaleTransform.ScaleYProperty, approach);
-        blurStart = UiScheduler.Current.At(content.Dispatcher, DateTimeOffset.UtcNow + RevealHold, StartBlur);
+        blurStart = UiScheduler.Current.After(content.Dispatcher, RevealHold, StartBlur);
     }
 
     private static DoubleAnimationUsingKeyFrames Arrival(double from, TimeSpan hold, TimeSpan duration)

@@ -549,6 +549,8 @@
   <data name="ClipboardDelete" xml:space="preserve"><value>Supprimer l’élément</value></data>
   <data name="ClipboardClearUnpinned" xml:space="preserve"><value>Effacer les éléments non épinglés</value></data>
   <data name="ClipboardClearConfirm" xml:space="preserve"><value>Supprimer tous les éléments non épinglés du presse-papiers ?</value></data>
+  <data name="ClipboardClearUnreadConfirm" xml:space="preserve"><value>Supprimer aussi les éléments illisibles du presse-papiers ? Certains peuvent être épinglés.</value></data>
+  <data name="ClipboardHistorySaveWarning" xml:space="preserve"><value>Impossible de charger l’historique du presse-papiers. Les nouveaux éléments seront conservés uniquement pendant cette session.</value></data>
   <data name="ClipboardCleanCopiedLink" xml:space="preserve"><value>Nettoyer le lien copié</value></data>
   <data name="ClipboardClearOnLock" xml:space="preserve"><value>Vider le presse-papiers au verrouillage ou à la mise en veille</value></data>
   <data name="ClipboardCleanHistoryLinks" xml:space="preserve"><value>Supprimer le suivi des liens enregistrés dans l’historique</value></data>

@@ -110,7 +110,7 @@ internal static class CalendarStore
                 Interlocked.Exchange(ref queued, 0);
                 if (disposed) return;
                 debounce?.Dispose();
-                debounce = UiScheduler.Current.At(ui, DateTimeOffset.UtcNow.AddMilliseconds(200), () =>
+                debounce = UiScheduler.Current.After(ui, TimeSpan.FromMilliseconds(200), () =>
                 {
                     debounce = null;
                     changed();

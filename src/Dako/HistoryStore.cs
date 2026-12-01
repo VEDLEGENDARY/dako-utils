@@ -18,14 +18,21 @@ internal sealed class HistoryStore(string legacyPath, Action<Exception> reportEr
     private readonly HashSet<Guid> unread = [];
     private Guid[] order = [];
     private bool? loaded;
+    private bool needsInitialIndex;
     private string Index => Path.Combine(directory, "index.json");
     internal static string DefaultPath => Path.Combine(SettingsStore.LocalDirectoryPath, "clipboard.bin");
+
+    internal bool HasUnreadItems
+    {
+        get { lock (Storage) return unread.Count > 0; }
+    }
 
     internal List<ClipboardItem> Load()
     {
         lock (Storage)
         {
             loaded = false;
+            needsInitialIndex = false;
             saved.Clear();
             unread.Clear();
             order = [];
@@ -81,6 +88,7 @@ internal sealed class HistoryStore(string legacyPath, Action<Exception> reportEr
         {
             if (Directory.Exists(directory) && Directory.EnumerateFiles(directory, "*.bin").Any())
                 throw new InvalidDataException("Clipboard items exist but their index is missing.", error);
+            needsInitialIndex = true;
             return [];
         }
         var entries = legacy.Where(IsValid).GroupBy(item => item.Id).Select(group => group.First()).Take(80)
@@ -89,7 +97,7 @@ internal sealed class HistoryStore(string legacyPath, Action<Exception> reportEr
         return entries.Select(WithoutImage).ToList();
     }
 
-    internal void Save(IReadOnlyList<ClipboardItem> items)
+    internal void Save(IReadOnlyList<ClipboardItem> items, bool deleteUnread = false)
     {
         lock (Storage)
         {
@@ -97,15 +105,21 @@ internal sealed class HistoryStore(string legacyPath, Action<Exception> reportEr
                 Load();
             if (loaded != true)
                 throw new InvalidOperationException("Clipboard history must load successfully before it can be saved.");
-            SaveCore(items);
+            if (needsInitialIndex)
+            {
+                AtomicFile.Write(Index, "[]"u8.ToArray(), overwrite: false);
+                needsInitialIndex = false;
+            }
+            SaveCore(items, deleteUnread);
         }
     }
 
-    private void SaveCore(IReadOnlyList<ClipboardItem> items)
+    private void SaveCore(IReadOnlyList<ClipboardItem> items, bool deleteUnread = false)
     {
         var before = order;
-        // A failed read is distinct from a removal. Keep the blob and its index entry for the next launch.
-        var next = items.Select(item => item.Id).Concat(before.Where(unread.Contains)).Distinct().ToArray();
+        // Unread items are retained unless the user explicitly approves deleting them.
+        var next = items.Select(item => item.Id).Where(id => !unread.Contains(id))
+            .Concat(deleteUnread ? [] : before.Where(unread.Contains)).Distinct().ToArray();
         byte[]? index = null;
         if (!File.Exists(Index) || !next.SequenceEqual(before))
         {
@@ -130,10 +144,13 @@ internal sealed class HistoryStore(string legacyPath, Action<Exception> reportEr
             order = next;
         }
         var retained = next.ToHashSet();
-        foreach (var id in saved.Keys.Concat(before).Where(id => !retained.Contains(id)).Distinct().ToArray())
+        // Include unread blobs from an earlier attempt that committed the index before a deletion failed.
+        var removals = saved.Keys.Concat(before).Concat(deleteUnread ? unread : []);
+        foreach (var id in removals.Where(id => !retained.Contains(id)).Distinct().ToArray())
         {
             File.Delete(ItemPath(id));
             saved.Remove(id);
+            unread.Remove(id);
         }
         if (File.Exists(legacyPath))
             File.Delete(legacyPath);

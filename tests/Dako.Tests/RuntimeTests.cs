@@ -85,6 +85,24 @@ public sealed class RuntimeTests
     }
 
     [Fact]
+    public void RelativeOneShotKeepsItsDelayAfterUtcRollback()
+    {
+        var time = new TestClock();
+        using var scheduler = new Scheduler(time);
+        var delay = TimeSpan.FromSeconds(10);
+        int runs = 0;
+        using var job = scheduler.After(delay, () => runs++);
+        time.AdjustUtc(TimeSpan.FromHours(-1));
+        scheduler.Rearm();
+        time.Advance(delay - TimeSpan.FromSeconds(1));
+        Assert.Equal(0, runs);
+        time.Advance(TimeSpan.FromSeconds(1));
+        Assert.Equal(1, runs);
+        time.Advance(delay);
+        Assert.Equal(1, runs);
+    }
+
+    [Fact]
     public async Task AnAsyncJobDoesNotOverlapAndObservesCancellation()
     {
         var time = new TestClock();

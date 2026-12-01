@@ -114,7 +114,7 @@ internal sealed class SystemMonitorFeature(Func<AppSettings> readSettings, Actio
             return;
         }
         sampler ??= new SystemSampler();
-        nextSample = UiScheduler.Current.At(dispatcher, DateTimeOffset.UtcNow.AddMilliseconds(Math.Max(0, due - now)), Tick);
+        nextSample = UiScheduler.Current.After(dispatcher, TimeSpan.FromMilliseconds(Math.Max(0, due - now)), Tick);
     }
 
     private async void Tick()

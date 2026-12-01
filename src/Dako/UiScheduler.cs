@@ -32,6 +32,13 @@ internal sealed class UiScheduler : IDisposable
         return token;
     }
 
+    internal IDisposable After(Dispatcher dispatcher, TimeSpan delay, Action action)
+    {
+        var token = new UiCall(action);
+        token.Job = scheduler.After(delay, () => dispatcher.InvokeAsync(token.Invoke, DispatcherPriority.Background));
+        return token;
+    }
+
     internal IDisposable Every(Dispatcher dispatcher, TimeSpan period, Action action) =>
         scheduler.Every(period, period * .15, async token =>
         {

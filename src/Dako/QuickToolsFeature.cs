@@ -244,7 +244,7 @@ internal sealed class QuickToolsFeature(QuickSurface surface, HotkeyService hotk
             if (search.Text.Trim().Length is < 2 or > 128 ||
                 view.Category is not (QuickCategory.All or QuickCategory.Files))
                 return;
-            indexJob = UiScheduler.Current.At(window.Dispatcher, DateTimeOffset.UtcNow.AddMilliseconds(60), () =>
+            indexJob = UiScheduler.Current.After(window.Dispatcher, TimeSpan.FromMilliseconds(60), () =>
             {
                 indexJob = null;
                 indexRequested = true;

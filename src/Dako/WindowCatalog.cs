@@ -96,7 +96,7 @@ internal static class WindowCatalog
         {
             if (disposed || reconcile is not null)
                 return;
-            reconcile = UiScheduler.Current.At(dispatcher, DateTimeOffset.UtcNow.AddMilliseconds(75), () =>
+            reconcile = UiScheduler.Current.After(dispatcher, TimeSpan.FromMilliseconds(75), () =>
             {
                 reconcile = null;
                 try

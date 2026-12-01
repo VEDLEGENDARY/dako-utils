@@ -60,7 +60,7 @@ internal sealed class AgentActivityWatch : IDisposable
         {
             Interlocked.Exchange(ref queued, 0);
             if (disposed) return;
-            debounce ??= UiScheduler.Current.At(ui, DateTimeOffset.UtcNow.AddMilliseconds(300), () =>
+            debounce ??= UiScheduler.Current.After(ui, TimeSpan.FromMilliseconds(300), () =>
             {
                 debounce = null;
                 changed();

@@ -138,7 +138,7 @@ internal sealed class BrightnessView : IDisposable
         if (closed || paused || updatingValue || target is null) return;
         pendingApply = true;
         update?.Dispose();
-        update = UiScheduler.Current.At(Panel.Dispatcher, DateTimeOffset.UtcNow.AddMilliseconds(140), () =>
+        update = UiScheduler.Current.After(Panel.Dispatcher, TimeSpan.FromMilliseconds(140), () =>
         {
             update = null;
             ApplyWhenReady();

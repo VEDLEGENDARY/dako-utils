@@ -549,6 +549,8 @@
   <data name="ClipboardDelete" xml:space="preserve"><value>Eintrag löschen</value></data>
   <data name="ClipboardClearUnpinned" xml:space="preserve"><value>Nicht angeheftete Einträge löschen</value></data>
   <data name="ClipboardClearConfirm" xml:space="preserve"><value>Alle nicht angehefteten Einträge der Zwischenablage löschen?</value></data>
+  <data name="ClipboardClearUnreadConfirm" xml:space="preserve"><value>Auch die nicht lesbaren Zwischenablageeinträge löschen? Einige davon könnten angeheftet sein.</value></data>
+  <data name="ClipboardHistorySaveWarning" xml:space="preserve"><value>Der Zwischenablageverlauf konnte nicht geladen werden. Neue Einträge bleiben nur für diese Sitzung erhalten.</value></data>
   <data name="ClipboardCleanCopiedLink" xml:space="preserve"><value>Kopierten Link bereinigen</value></data>
   <data name="ClipboardClearOnLock" xml:space="preserve"><value>Zwischenablage beim Sperren oder im Ruhezustand leeren</value></data>
   <data name="ClipboardCleanHistoryLinks" xml:space="preserve"><value>Tracking aus im Verlauf gespeicherten Links entfernen</value></data>

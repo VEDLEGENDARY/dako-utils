@@ -3,6 +3,7 @@ namespace Dako;
 internal interface IScheduler
 {
     IDisposable Every(TimeSpan period, TimeSpan tolerance, Func<CancellationToken, ValueTask> job);
+    IDisposable After(TimeSpan delay, Action job);
     IDisposable At(DateTimeOffset due, Action job);
 }
 
@@ -13,7 +14,7 @@ internal sealed class Scheduler : IScheduler, IDisposable
     private readonly ITimer timer;
     private readonly Action<Exception> reportError;
     private readonly long startTimestamp;
-    private readonly Timeline repeating = new();
+    private readonly Timeline monotonic = new();
     private readonly Timeline absolute = new();
     private readonly HashSet<Job> jobs = [];
     private bool disposed;
@@ -31,13 +32,21 @@ internal sealed class Scheduler : IScheduler, IDisposable
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(period, TimeSpan.Zero);
         ArgumentOutOfRangeException.ThrowIfLessThan(tolerance, TimeSpan.Zero);
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(tolerance, period);
-        return Add(ElapsedTicks() + period.Ticks, period, tolerance, job);
+        return Add(monotonic, ElapsedTicks() + period.Ticks, period, tolerance, job);
     }
 
-    public IDisposable At(DateTimeOffset due, Action job)
+    public IDisposable After(TimeSpan delay, Action job)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(delay, TimeSpan.Zero);
+        return Once(monotonic, ElapsedTicks() + delay.Ticks, job);
+    }
+
+    public IDisposable At(DateTimeOffset due, Action job) => Once(absolute, due.UtcTicks, job);
+
+    private Job Once(Timeline timeline, long due, Action job)
     {
         ArgumentNullException.ThrowIfNull(job);
-        return Add(due.UtcTicks, TimeSpan.Zero, TimeSpan.Zero, _ =>
+        return Add(timeline, due, TimeSpan.Zero, TimeSpan.Zero, _ =>
         {
             job();
             return ValueTask.CompletedTask;
@@ -46,13 +55,13 @@ internal sealed class Scheduler : IScheduler, IDisposable
 
     private long ElapsedTicks() => time.GetElapsedTime(startTimestamp).Ticks;
 
-    private Job Add(long due, TimeSpan period, TimeSpan tolerance, Func<CancellationToken, ValueTask> action)
+    private Job Add(Timeline timeline, long due, TimeSpan period, TimeSpan tolerance, Func<CancellationToken, ValueTask> action)
     {
         ArgumentNullException.ThrowIfNull(action);
         lock (gate)
         {
             ObjectDisposedException.ThrowIf(disposed, this);
-            var job = new Job(this, period, tolerance, action);
+            var job = new Job(this, timeline, period, tolerance, action);
             jobs.Add(job);
             Enqueue(job, due);
             Arm();
@@ -64,14 +73,13 @@ internal sealed class Scheduler : IScheduler, IDisposable
     {
         var occurrence = new Occurrence(job, due);
         job.Next = occurrence;
-        var timeline = job.Period == TimeSpan.Zero ? absolute : repeating;
-        timeline.Deadlines.Enqueue(occurrence, due);
-        timeline.Eligible.Enqueue(occurrence, due - job.Tolerance.Ticks);
+        job.Timeline.Deadlines.Enqueue(occurrence, due);
+        job.Timeline.Eligible.Enqueue(occurrence, due - job.Tolerance.Ticks);
     }
 
     private void Arm()
     {
-        var ticks = Math.Min(repeating.Delay(ElapsedTicks(), jobs.Count), absolute.Delay(time.GetUtcNow().UtcTicks, jobs.Count));
+        var ticks = Math.Min(monotonic.Delay(ElapsedTicks(), jobs.Count), absolute.Delay(time.GetUtcNow().UtcTicks, jobs.Count));
         var delay = ticks == long.MaxValue ? Timeout.InfiniteTimeSpan : TimeSpan.FromMilliseconds(
             Math.Clamp(Math.Ceiling(ticks / (double)TimeSpan.TicksPerMillisecond), 0, int.MaxValue));
         timer.Change(delay, Timeout.InfiniteTimeSpan);
@@ -95,10 +103,10 @@ internal sealed class Scheduler : IScheduler, IDisposable
                 return;
             var elapsed = ElapsedTicks();
             var utc = time.GetUtcNow().UtcTicks;
-            if (repeating.IsDue(elapsed) || absolute.IsDue(utc))
+            if (monotonic.IsDue(elapsed) || absolute.IsDue(utc))
             {
                 absolute.TakeReady(utc, batch);
-                repeating.TakeReady(elapsed, batch);
+                monotonic.TakeReady(elapsed, batch);
             }
             Arm();
         }
@@ -173,7 +181,7 @@ internal sealed class Scheduler : IScheduler, IDisposable
                 return;
             disposed = true;
             timer.Dispose();
-            repeating.Clear();
+            monotonic.Clear();
             absolute.Clear();
             pending = jobs.ToArray();
         }
@@ -237,11 +245,12 @@ internal sealed class Scheduler : IScheduler, IDisposable
         }
     }
 
-    private sealed class Job(Scheduler owner, TimeSpan period, TimeSpan tolerance,
+    private sealed class Job(Scheduler owner, Timeline timeline, TimeSpan period, TimeSpan tolerance,
         Func<CancellationToken, ValueTask> action) : IDisposable
     {
         internal CancellationTokenSource Source { get; } = new();
         internal CancellationToken Token => Source.Token;
+        internal Timeline Timeline { get; } = timeline;
         internal TimeSpan Period { get; } = period;
         internal TimeSpan Tolerance { get; } = tolerance;
         internal Func<CancellationToken, ValueTask> Action { get; } = action;

@@ -312,7 +312,7 @@ internal sealed class KeepAwakeFeature(HotkeyService hotkeys, Func<AppSettings> 
         if (delay == long.MaxValue) return;
         check = scheduleCheck is not null
             ? scheduleCheck(TimeSpan.FromMilliseconds(delay), Evaluate)
-            : UiScheduler.Current.At(ui, DateTimeOffset.UtcNow.AddMilliseconds(delay), Evaluate);
+            : UiScheduler.Current.After(ui, TimeSpan.FromMilliseconds(delay), Evaluate);
     }
 
     private void PublishState()

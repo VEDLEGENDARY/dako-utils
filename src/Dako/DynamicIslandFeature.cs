@@ -63,7 +63,7 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
     private readonly IslandStateMachine state = new();
     private IDisposable? hoverJob;
     private IDisposable? activityJob;
-    private DateTimeOffset activityDue;
+    private long activityDue;
     private IIslandPage? mountedPage;
     private IDisposable? downloadExpiry;
     private bool hoverQueued;
@@ -884,7 +884,7 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
         {
             calendarWatch = CalendarStore.Watch(requested, calendarHost.Dispatcher, CalendarChanged);
             if (calendarWatch is null)
-                calendarRetry = UiScheduler.Current.At(calendarHost.Dispatcher, DateTimeOffset.UtcNow.AddSeconds(30), () =>
+                calendarRetry = UiScheduler.Current.After(calendarHost.Dispatcher, TimeSpan.FromSeconds(30), () =>
                 {
                     calendarRetry = null;
                     CalendarChanged();
@@ -1510,7 +1510,7 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
         if (next == IslandTransition.None || window is null) return;
         hoverTransition = next;
         hoverDelay = delay;
-        hoverJob = UiScheduler.Current.At(window.Dispatcher, DateTimeOffset.UtcNow.AddMilliseconds(delay), () =>
+        hoverJob = UiScheduler.Current.After(window.Dispatcher, TimeSpan.FromMilliseconds(delay), () =>
         {
             hoverJob = null;
             if (window?.IsVisible != true || suppressed || resizeInProgress) return;
@@ -1686,31 +1686,31 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
             expanded && !showingSections && activeSection == IslandSection.Calendar;
         bool completion = !clock.Active && Interlocked.Read(ref downloadCompleted) is > 0 and var completedAt &&
             Environment.TickCount64 - completedAt < 6500;
-        var now = DateTimeOffset.UtcNow;
-        DateTimeOffset? due = null;
+        var now = Environment.TickCount64 * TimeSpan.TicksPerMillisecond;
+        long? delay = null;
         if (seconds || dates || completion)
         {
             var boundary = seconds || completion ? TimeSpan.TicksPerSecond : TimeSpan.TicksPerMinute;
-            due = new DateTimeOffset(now.Ticks - now.Ticks % boundary + boundary, TimeSpan.Zero);
+            delay = boundary - DateTimeOffset.UtcNow.Ticks % boundary;
         }
         if (compactAwake?.Visibility == Visibility.Visible && CurrentCompactAwake(settings)?.Remaining is { Ticks: > 0 } remaining)
         {
             var offset = (remaining.Ticks - 1) % TimeSpan.TicksPerMinute + 1;
-            var awakeDue = now.AddTicks(Math.Max(offset, 25 * TimeSpan.TicksPerMillisecond));
-            if (due is null || awakeDue < due.Value)
-                due = awakeDue;
+            var awakeDelay = Math.Max(offset, 25 * TimeSpan.TicksPerMillisecond);
+            delay = Math.Min(delay ?? awakeDelay, awakeDelay);
         }
-        if (due is null)
+        if (delay is null)
         {
             activityJob?.Dispose();
             activityJob = null;
             return;
         }
-        if (activityJob is not null && activityDue <= due.Value)
+        var due = now + delay.Value;
+        if (activityJob is not null && activityDue <= due)
             return;
         activityJob?.Dispose();
-        activityDue = due.Value;
-        activityJob = UiScheduler.Current.At(window.Dispatcher, activityDue, () =>
+        activityDue = due;
+        activityJob = UiScheduler.Current.After(window.Dispatcher, TimeSpan.FromTicks(delay.Value), () =>
         {
             activityJob = null;
             var completed = clock.Finished;
@@ -2370,7 +2370,7 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
     {
         if (window is not { } host || downloadEventScan is not null || downloadsBusy || Volatile.Read(ref downloadsDirty) == 0)
             return;
-        downloadEventScan = UiScheduler.Current.At(host.Dispatcher, DateTimeOffset.UtcNow.AddMilliseconds(300), () =>
+        downloadEventScan = UiScheduler.Current.After(host.Dispatcher, TimeSpan.FromMilliseconds(300), () =>
         {
             downloadEventScan = null;
             _ = ScanPendingDownloadsAsync();

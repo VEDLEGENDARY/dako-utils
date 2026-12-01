@@ -91,7 +91,7 @@ internal sealed class CaptureThumbnails
             if (closed || surface.IsMouseOver || dragging || menu.IsOpen || expiry is not null) return;
             elapsed.Start();
             var delay = remaining > TimeSpan.Zero ? remaining : TimeSpan.FromMilliseconds(1);
-            expiry = UiScheduler.Current.At(window.Dispatcher, DateTimeOffset.UtcNow + delay, () =>
+            expiry = UiScheduler.Current.After(window.Dispatcher, delay, () =>
             {
                 Pause();
                 if (!closed && remaining <= TimeSpan.Zero && !menu.IsOpen && !surface.IsMouseOver && !dragging)

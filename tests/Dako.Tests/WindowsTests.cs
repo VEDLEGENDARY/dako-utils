@@ -80,6 +80,7 @@ public sealed class WindowsTests(ITestOutputHelper output)
                     await CheckCalendarPageAsync();
                     MeasureHeadlessLayouts();
                     await MeasureClipboardPersistenceAsync();
+                    await CheckClipboardSaveWarningAsync();
                     completion.SetResult();
                 }
                 catch (Exception error) { completion.SetException(error); }
@@ -90,6 +91,38 @@ public sealed class WindowsTests(ITestOutputHelper output)
         sta.SetApartmentState(ApartmentState.STA);
         sta.Start();
         await completion.Task.WaitAsync(TimeSpan.FromSeconds(25));
+    }
+
+    private static async Task CheckClipboardSaveWarningAsync()
+    {
+        using var temp = new TemporaryDirectory();
+        var path = Path.Combine(temp.Path, "clipboard.bin");
+        var directory = Directory.CreateDirectory(Path.Combine(temp.Path, "clipboard-items"));
+        var index = Path.Combine(directory.FullName, "index.json");
+        File.WriteAllText(index, "{broken");
+        using var hotkeys = new HotkeyService();
+        using var feature = new ClipboardFeature(hotkeys, () => new(), _ => { }, () => IntPtr.Zero,
+            historyStore: new HistoryStore(path, _ => { }));
+        Assert.Null(feature.SaveWarning);
+        await feature.LoadHistory();
+        var previous = System.Globalization.CultureInfo.CurrentUICulture;
+        try
+        {
+            var warnings = new HashSet<string>(StringComparer.Ordinal);
+            var confirmations = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var language in new[] { "en", "de", "es", "fr" })
+            {
+                System.Globalization.CultureInfo.CurrentUICulture = System.Globalization.CultureInfo.GetCultureInfo(language);
+                var warning = Assert.IsType<string>(feature.SaveWarning);
+                Assert.NotEqual("ClipboardHistorySaveWarning", warning);
+                Assert.True(warnings.Add(warning));
+                var confirmation = ShellStrings.Text("ClipboardClearUnreadConfirm");
+                Assert.NotEqual("ClipboardClearUnreadConfirm", confirmation);
+                Assert.True(confirmations.Add(confirmation));
+            }
+        }
+        finally { System.Globalization.CultureInfo.CurrentUICulture = previous; }
+        Assert.Equal("{broken", File.ReadAllText(index));
     }
 
     private static void CheckFirstRunChoices()
@@ -994,6 +1027,36 @@ public sealed class WindowsTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void MissingContentWithABackupBlocksContentWrites()
+    {
+        using var temp = new TemporaryDirectory();
+        var path = Path.Combine(temp.Path, "settings.json");
+        var contentPath = Path.ChangeExtension(path, ".content.json");
+        var backupPath = contentPath + ".bak";
+        var initial = new SettingsStore(path, string.Empty);
+        var blank = initial.Load();
+        Assert.Null(initial.ContentLoadError);
+        initial.Persist(blank with { ScratchNotes = [new(Guid.NewGuid(), "Saved", "Original")] });
+        var backup = File.ReadAllBytes(backupPath);
+        File.Delete(contentPath);
+
+        var store = new SettingsStore(path, string.Empty);
+        var fallback = store.Load();
+        Assert.NotNull(store.ContentLoadError);
+        store.Persist(fallback with { IslandCompact = true });
+        Assert.True(SettingsStore.Read(path).IslandCompact);
+        Assert.False(File.Exists(contentPath));
+        Assert.Equal(backup, File.ReadAllBytes(backupPath));
+        Assert.Throws<InvalidOperationException>(() => store.Persist(fallback with
+        {
+            IslandCompact = true,
+            TextSnippets = [new("sample", "New snippet")]
+        }));
+        Assert.False(File.Exists(contentPath));
+        Assert.Equal(backup, File.ReadAllBytes(backupPath));
+    }
+
+    [Fact]
     public void SavingAfterLockedContentOrDamagedPreferencesPreservesTheLibraries()
     {
         using var temp = new TemporaryDirectory();
@@ -1082,6 +1145,98 @@ public sealed class WindowsTests(ITestOutputHelper output)
         Assert.Equal(new[] { newer.Id, pinned.Id }, recovered.Select(item => item.Id));
         Assert.True(recovered[1].Pinned);
     }
+
+    [Fact]
+    public void InterruptedFirstClipboardSaveLeavesAnIndexForTheNextLaunch()
+    {
+        using var temp = new TemporaryDirectory();
+        var path = Path.Combine(temp.Path, "clipboard.bin");
+        var directory = Path.Combine(temp.Path, "clipboard-items");
+        var index = Path.Combine(directory, "index.json");
+        var first = TextClip("first");
+        var blocked = TextClip("blocked");
+        Directory.CreateDirectory(BlobPath(directory, blocked));
+        var store = new HistoryStore(path, _ => { });
+        Assert.Empty(store.Load());
+        Assert.False(File.Exists(index));
+
+        var error = Record.Exception(() => store.Save([first, blocked]));
+        Assert.True(error is IOException or UnauthorizedAccessException, error?.ToString());
+        var orphan = File.ReadAllBytes(BlobPath(directory, first));
+        Assert.Empty(JsonSerializer.Deserialize<Guid[]>(File.ReadAllBytes(index))!);
+        var reopened = new HistoryStore(path, _ => { });
+        Assert.Empty(reopened.Load());
+        var next = TextClip("next");
+        reopened.Save([next]);
+        Assert.Equal(next.Id, Assert.Single(new HistoryStore(path, _ => { }).Load()).Id);
+        Assert.Equal(orphan, File.ReadAllBytes(BlobPath(directory, first)));
+    }
+
+    [Fact]
+    public void InterruptedClipboardMigrationRetriesFromTheLegacyFile()
+    {
+        using var temp = new TemporaryDirectory();
+        var path = Path.Combine(temp.Path, "clipboard.bin");
+        var directory = Path.Combine(temp.Path, "clipboard-items");
+        var index = Path.Combine(directory, "index.json");
+        var first = TextClip("first");
+        var blocked = TextClip("blocked", pinned: true);
+        var legacy = ProtectedData.Protect(JsonSerializer.SerializeToUtf8Bytes(new[] { first, blocked }), null,
+            DataProtectionScope.CurrentUser);
+        File.WriteAllBytes(path, legacy);
+        Directory.CreateDirectory(BlobPath(directory, blocked));
+
+        var error = Record.Exception(() => new HistoryStore(path, _ => { }).Load());
+        Assert.True(error is IOException or UnauthorizedAccessException, error?.ToString());
+        Assert.True(File.Exists(BlobPath(directory, first)));
+        Assert.False(File.Exists(index));
+        Assert.Equal(legacy, File.ReadAllBytes(path));
+
+        Directory.Delete(BlobPath(directory, blocked));
+        var migrated = new HistoryStore(path, _ => { }).Load();
+        Assert.Equal(new[] { first.Id, blocked.Id }, migrated.Select(item => item.Id));
+        Assert.True(migrated[1].Pinned);
+        Assert.False(File.Exists(path));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ClearUnpinnedAsksBeforeDeletingUnreadableClips(bool confirm)
+    {
+        using var temp = new TemporaryDirectory();
+        var path = Path.Combine(temp.Path, "clipboard.bin");
+        var directory = Path.Combine(temp.Path, "clipboard-items");
+        var pinned = TextClip("pinned", pinned: true);
+        var unpinned = TextClip("unpinned");
+        var unread = TextClip("unread", pinned: true);
+        new HistoryStore(path, _ => { }).Save([pinned, unpinned, unread]);
+        var blob = BlobPath(directory, unread);
+        var original = File.ReadAllBytes(blob);
+        var store = new HistoryStore(path, _ => { });
+        List<ClipboardItem> items;
+        using (File.Open(blob, FileMode.Open, FileAccess.Read, FileShare.None))
+            items = store.Load();
+        Assert.True(store.HasUnreadItems);
+        int prompts = 0;
+        var deleteUnread = ClipboardFeature.ClearUnpinned(items, store.HasUnreadItems, () => { prompts++; return confirm; });
+        Assert.Equal(1, prompts);
+        Assert.Equal(confirm, deleteUnread);
+        store.Save(items, deleteUnread);
+
+        var reloaded = new HistoryStore(path, _ => { }).Load();
+        Assert.Equal(confirm ? new[] { pinned.Id } : new[] { pinned.Id, unread.Id }, reloaded.Select(item => item.Id));
+        Assert.False(File.Exists(BlobPath(directory, unpinned)));
+        if (confirm)
+            Assert.False(File.Exists(blob));
+        else
+            Assert.Equal(original, File.ReadAllBytes(blob));
+    }
+
+    private static ClipboardItem TextClip(string text, bool pinned = false) =>
+        new ClipboardItem(Guid.NewGuid(), ClipKind.Text, text, null, null, DateTimeOffset.UtcNow, pinned).WithHash();
+
+    private static string BlobPath(string directory, ClipboardItem item) => Path.Combine(directory, item.Id.ToString("N") + ".bin");
 
     [Fact]
     public void InvalidClipboardIndexPreventsAllWrites()

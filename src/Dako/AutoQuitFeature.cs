@@ -37,7 +37,7 @@ internal sealed class AutoQuitFeature(Func<AppSettings> read, Action<AppSettings
         if (started is null)
             return;
         if (pending.Remove(process, out var prior)) prior.Dispose();
-        pending[process] = UiScheduler.Current.At(ui, DateTimeOffset.UtcNow.AddMilliseconds(450), () =>
+        pending[process] = UiScheduler.Current.After(ui, TimeSpan.FromMilliseconds(450), () =>
         {
             pending.Remove(process);
             if (read().AutoQuitApps.Contains(path, StringComparer.OrdinalIgnoreCase) && ProcessStarted(process) == started)

@@ -17,7 +17,7 @@ using static Dako.ShellStrings;
 namespace Dako;
 
 internal sealed class ClipboardFeature(HotkeyService hotkeys, Func<AppSettings> read, Action<AppSettings> save,
-    Func<IntPtr> target, Func<ShelfFeature?>? shelf = null) : IFeature
+    Func<IntPtr> target, Func<ShelfFeature?>? shelf = null, HistoryStore? historyStore = null) : IFeature
 {
     internal const string Id = "clipboard-history";
     private readonly Dispatcher ui = Dispatcher.CurrentDispatcher;
@@ -38,12 +38,15 @@ internal sealed class ClipboardFeature(HotkeyService hotkeys, Func<AppSettings> 
     private uint pending;
     private int attempts;
     private ClipboardCaptureWorker? captureWorker;
-    private LatestWriter<ClipboardItem[]>? writer;
-    private readonly HistoryStore history = new(HistoryStore.DefaultPath, SettingsStore.Log);
+    private LatestWriter<HistorySnapshot>? writer;
+    private readonly HistoryStore history = historyStore ?? new(HistoryStore.DefaultPath, SettingsStore.Log);
     private readonly Dictionary<string, ClipboardItem> byHash = new(StringComparer.Ordinal);
     private bool disposed;
     private bool capturePending;
     private bool historyReady;
+    private bool hasUnreadHistory;
+    private bool deleteUnreadHistory;
+    internal string? SaveWarning => historyReady && writer is null ? Text("ClipboardHistorySaveWarning") : null;
 
     public void Start(FeatureContext context)
     {
@@ -70,14 +73,15 @@ internal sealed class ClipboardFeature(HotkeyService hotkeys, Func<AppSettings> 
         return IntPtr.Zero;
     }
 
-    private async Task LoadHistory()
+    internal async Task LoadHistory()
     {
         try
         {
             var loaded = await Task.Run(history.Load);
             if (disposed) return;
             entries = loaded;
-            writer = new LatestWriter<ClipboardItem[]>(TimeSpan.FromMilliseconds(500), PersistHistory, SettingsStore.Log);
+            hasUnreadHistory = history.HasUnreadItems;
+            writer = new LatestWriter<HistorySnapshot>(TimeSpan.FromMilliseconds(500), PersistHistory, SettingsStore.Log);
         }
         catch (Exception error) { SettingsStore.Log(error); }
         if (disposed)
@@ -89,10 +93,10 @@ internal sealed class ClipboardFeature(HotkeyService hotkeys, Func<AppSettings> 
         ScheduleCapture();
     }
 
-    private void PersistHistory(ClipboardItem[] snapshot)
+    private void PersistHistory(HistorySnapshot snapshot)
     {
-        history.Save(snapshot);
-        var stored = snapshot.Where(item => item.Image is not null).Select(item => (item.Id, item.Time)).ToHashSet();
+        history.Save(snapshot.Items, snapshot.DeleteUnread);
+        var stored = snapshot.Items.Where(item => item.Image is not null).Select(item => (item.Id, item.Time)).ToHashSet();
         if (stored.Count == 0) return;
         ui.InvokeAsync(() =>
         {
@@ -126,7 +130,7 @@ internal sealed class ClipboardFeature(HotkeyService hotkeys, Func<AppSettings> 
         capture = null;
         if (disposed || !historyReady || capturePending || pending == 0 || pending == observed)
             return;
-        capture = UiScheduler.Current.At(ui, DateTimeOffset.UtcNow.AddMilliseconds(100), () =>
+        capture = UiScheduler.Current.After(ui, TimeSpan.FromMilliseconds(100), () =>
         {
             capture = null;
             _ = CaptureAsync();
@@ -197,7 +201,7 @@ internal sealed class ClipboardFeature(HotkeyService hotkeys, Func<AppSettings> 
     {
         ScheduleRetention();
         RebuildHashIndex();
-        writer?.Queue(entries.ToArray());
+        writer?.Queue(new(entries.ToArray(), deleteUnreadHistory));
         refresh?.Invoke();
     }
 
@@ -263,7 +267,7 @@ internal sealed class ClipboardFeature(HotkeyService hotkeys, Func<AppSettings> 
     }
 
     private void QueueClear(uint sequence, double delay) =>
-        clear = UiScheduler.Current.At(ui, DateTimeOffset.UtcNow.AddMilliseconds(delay), () => ClearObserved(sequence));
+        clear = UiScheduler.Current.After(ui, TimeSpan.FromMilliseconds(delay), () => ClearObserved(sequence));
 
     private void UpdateSystemSubscriptions()
     {
@@ -375,6 +379,8 @@ internal sealed class ClipboardFeature(HotkeyService hotkeys, Func<AppSettings> 
     {
         var root = new DockPanel { Margin = new Thickness(14) };
         var header = new StackPanel();
+        var warning = UtilityUi.Text("");
+        header.Children.Add(warning);
         var search = new TextBox { Style = OverlayHost.ShellStyle("ShellSearch"), Margin = new Thickness(0, 0, 0, 7), ToolTip = Text("ClipboardSearch") };
         System.Windows.Automation.AutomationProperties.SetName(search, Text("ClipboardSearch"));
         header.Children.Add(search);
@@ -424,12 +430,15 @@ internal sealed class ClipboardFeature(HotkeyService hotkeys, Func<AppSettings> 
             list.ItemsSource = results;
             list.SelectedItem = results.FirstOrDefault(item => item.Value.Id == selected) ?? results.FirstOrDefault();
             count.Text = string.Format(Text("ClipboardShowing"), results.Count, entries.Count);
+            var saveWarning = SaveWarning;
+            warning.Text = saveWarning ?? "";
+            warning.Visibility = saveWarning is null ? Visibility.Collapsed : Visibility.Visible;
         };
         IDisposable? searchJob = null;
         search.TextChanged += (_, _) =>
         {
             searchJob?.Dispose();
-            searchJob = UiScheduler.Current.At(window.Dispatcher, DateTimeOffset.UtcNow.AddMilliseconds(150),
+            searchJob = UiScheduler.Current.After(window.Dispatcher, TimeSpan.FromMilliseconds(150),
                 () => refresh?.Invoke());
         };
         window.Closed += (_, _) => searchJob?.Dispose();
@@ -560,7 +569,13 @@ internal sealed class ClipboardFeature(HotkeyService hotkeys, Func<AppSettings> 
         {
             if (MessageBox.Show(window, Text("ClipboardClearConfirm"), Program.AppName, MessageBoxButton.YesNo) != MessageBoxResult.Yes)
                 return;
-            entries.RemoveAll(entry => !entry.Pinned);
+            if (ClearUnpinned(entries, hasUnreadHistory, () => MessageBox.Show(window,
+                Text("ClipboardClearUnreadConfirm"), Program.AppName, MessageBoxButton.YesNo,
+                MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes))
+            {
+                hasUnreadHistory = false;
+                deleteUnreadHistory = true;
+            }
             Changed();
         }));
         list.MouseDoubleClick += (_, _) => Copy();
@@ -592,6 +607,13 @@ internal sealed class ClipboardFeature(HotkeyService hotkeys, Func<AppSettings> 
         UpdatePreview();
         UpdateActions();
         return root;
+    }
+
+    internal static bool ClearUnpinned(List<ClipboardItem> items, bool hasUnread, Func<bool> confirmDeleteUnread)
+    {
+        var deleteUnread = hasUnread && confirmDeleteUnread();
+        items.RemoveAll(item => !item.Pinned);
+        return deleteUnread;
     }
 
     private static TextBox PreviewText(string text) => new()
@@ -699,6 +721,8 @@ internal sealed class ClipboardFeature(HotkeyService hotkeys, Func<AppSettings> 
     {
         public System.Windows.Media.ImageSource? Thumbnail => Value.Thumbnail;
     }
+
+    private readonly record struct HistorySnapshot(ClipboardItem[] Items, bool DeleteUnread);
 
     [DllImport("user32.dll", SetLastError = true)] private static extern bool AddClipboardFormatListener(IntPtr window);
     [DllImport("user32.dll")] private static extern bool RemoveClipboardFormatListener(IntPtr window);

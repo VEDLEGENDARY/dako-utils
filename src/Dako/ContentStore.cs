@@ -1,5 +1,6 @@
-using System.IO;
+using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
@@ -19,8 +20,13 @@ internal sealed class ContentStore(string path)
         persisted = null;
         byte[] bytes;
         try { bytes = File.ReadAllBytes(path); }
-        catch (FileNotFoundException) { return; }
-        catch (DirectoryNotFoundException) { return; }
+        catch (Exception error) when (error is FileNotFoundException or DirectoryNotFoundException)
+        {
+            try { File.GetAttributes(BackupPath); }
+            catch (FileNotFoundException) { return; }
+            catch (DirectoryNotFoundException) { return; }
+            throw new InvalidDataException("The user content file is missing and a backup exists.", error);
+        }
         var content = JsonNode.Parse(bytes) as JsonObject
             ?? throw new InvalidDataException("Expected a user content object.");
         if (content["Version"]?.GetValue<int>() != 1)

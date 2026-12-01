@@ -549,6 +549,8 @@
   <data name="ClipboardDelete" xml:space="preserve"><value>Delete clip</value></data>
   <data name="ClipboardClearUnpinned" xml:space="preserve"><value>Clear unpinned clips</value></data>
   <data name="ClipboardClearConfirm" xml:space="preserve"><value>Delete all unpinned clipboard entries?</value></data>
+  <data name="ClipboardClearUnreadConfirm" xml:space="preserve"><value>Delete the unreadable clipboard entries too? Some may be pinned.</value></data>
+  <data name="ClipboardHistorySaveWarning" xml:space="preserve"><value>Clipboard history could not be loaded. New clips will only be kept for this session.</value></data>
   <data name="ClipboardCleanCopiedLink" xml:space="preserve"><value>Clean copied link</value></data>
   <data name="ClipboardClearOnLock" xml:space="preserve"><value>Clear clipboard on lock or sleep</value></data>
   <data name="ClipboardCleanHistoryLinks" xml:space="preserve"><value>Remove tracking from links saved to history</value></data>

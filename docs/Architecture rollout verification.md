@@ -62,6 +62,20 @@ CPU uses the interval from the first sample at or after 60 seconds through the f
 
 A newer idle run using a temporary profile ended when work shifted to the reported Island twitch. The partial capture is excluded from the table.
 
+### December 1, 2026 Release check
+
+`packaging/Measure-Dako.ps1` ran the patched Release build in a temporary profile with the default Island, top bar and keyboard menu. The host ran Windows 11 build 26300 with 22 logical processors and the Balanced power plan. The script sampled every five seconds during a two-minute idle run. The table uses the 13 samples from 60.800 to 121.491 seconds after launch.
+
+| Metric | Measured value |
+| --- | ---: |
+| Additional CPU time reported during the sample window | 0.000 s |
+| Average CPU, percent of the whole PC | 0.000% |
+| Median private memory | 136.75 MiB |
+| Handles at end | 673 |
+| GDI objects at end | 24 |
+
+The process CPU counter read 4.671875 seconds at both ends of the 60.691-second sample window. The displayed CPU figure reflects that counter's resolution in this single idle run.
+
 
 ## Headless utility measurements
 
@@ -76,7 +90,7 @@ Each layout result is the median of seven Release samples after one warmup. Each
 
 ## Repeatable checks
 
-The latest completed Release run passed 18 portable and 41 Windows test cases. The Windows tests ran on x64. Both x64 and ARM64 Release builds published as framework-dependent builds.
+The December 1, 2026 Release build on Windows x64 reported zero warnings and zero errors. The portable target passed 20 test cases and the Windows target passed 54. The rollout previously published framework-dependent Release builds for x64 and ARM64.
 
 ### Scheduler and view-lifetime changes
 

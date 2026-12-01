@@ -549,6 +549,8 @@
   <data name="ClipboardDelete" xml:space="preserve"><value>Eliminar elemento</value></data>
   <data name="ClipboardClearUnpinned" xml:space="preserve"><value>Borrar elementos sin fijar</value></data>
   <data name="ClipboardClearConfirm" xml:space="preserve"><value>¿Eliminar todos los elementos sin fijar del portapapeles?</value></data>
+  <data name="ClipboardClearUnreadConfirm" xml:space="preserve"><value>¿Eliminar también los elementos del portapapeles que no se pudieron leer? Algunos podrían estar fijados.</value></data>
+  <data name="ClipboardHistorySaveWarning" xml:space="preserve"><value>No se pudo cargar el historial del portapapeles. Los elementos nuevos solo se conservarán durante esta sesión.</value></data>
   <data name="ClipboardCleanCopiedLink" xml:space="preserve"><value>Limpiar enlace copiado</value></data>
   <data name="ClipboardClearOnLock" xml:space="preserve"><value>Vaciar el portapapeles al bloquear o suspender</value></data>
   <data name="ClipboardCleanHistoryLinks" xml:space="preserve"><value>Quitar el seguimiento de los enlaces guardados en el historial</value></data>

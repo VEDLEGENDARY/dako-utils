@@ -128,7 +128,7 @@ internal sealed class AppMenuModel : IDisposable
         OverlayHost.Position(toast, Forms.Screen.FromHandle(target).WorkingArea, top: false);
         toast.Show();
         if (ReferenceEquals(undoToast, toast))
-            expiration = UiScheduler.Current.At(toast.Dispatcher, DateTimeOffset.UtcNow.AddSeconds(4), toast.Close);
+            expiration = UiScheduler.Current.After(toast.Dispatcher, TimeSpan.FromSeconds(4), toast.Close);
     }
 
     private static void Quit(IntPtr target, uint process, string name, string? executable, AppSettings settings)
