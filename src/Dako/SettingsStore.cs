@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text;
 
 namespace Dako;
 
@@ -11,6 +12,7 @@ internal sealed record AppSettings
 {
     public string? FfmpegPath { get; init; }
     public int Version { get; init; } = 1;
+    public bool FirstRunCompleted { get; init; }
     public bool Compact { get; init; }
     public string TrayPanelCardOrder { get; init; } = string.Empty;
     public bool RoundedGlass { get; init; }
@@ -52,6 +54,8 @@ internal sealed record AppSettings
     public NetworkSpeedUnit NetworkSpeedUnit { get; init; }
     public bool MonitorGraphScale { get; init; } = true;
     public List<string> AudioFavorites { get; init; } = [];
+    public List<string> AudioDevicePriority { get; init; } = [];
+    public bool AccessoryNotices { get; init; }
     public bool LowerVolumeOnHeadphoneDisconnect { get; init; }
     public int HeadphoneDisconnectVolume { get; init; } = 30;
     public int MonitorCpuAlertPercent { get; init; } = 90;
@@ -96,7 +100,11 @@ internal sealed record AppSettings
     public bool IslandShowCopilotActivity { get; init; }
     public bool IslandShowOpenCodeActivity { get; init; }
     public bool IslandShowKeepAwakeActivity { get; init; }
+    public bool IslandLiveSpectrum { get; init; }
+    public bool IslandLyricsEnabled { get; init; }
+    public bool IslandShowMascot { get; init; }
     public HashSet<string> ProtectedApps { get; init; } = new(StringComparer.OrdinalIgnoreCase);
+    public HashSet<string> AutoQuitApps { get; init; } = new(StringComparer.OrdinalIgnoreCase);
     public bool QuitProtectionHold { get; init; }
     public CloseConfirmationMode? QuitProtectionDefaultMode { get; init; }
     public Dictionary<string, CloseConfirmationMode> QuitProtectionAppModes { get; init; } = new();
@@ -105,22 +113,53 @@ internal sealed record AppSettings
 
 internal sealed class SettingsStore(string? settingsPath = null, string? sharedSettingsPath = null)
 {
-    internal static readonly string DirectoryPath = Path.Combine(
+    internal static readonly string? TestProfile = ProfileDirectory();
+    internal static readonly string DirectoryPath = TestProfile ?? Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), Program.AppName);
+    internal static readonly string LocalDirectoryPath = TestProfile ?? Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), Program.AppName);
     private static readonly JsonSerializerOptions Options = new() { WriteIndented = true };
     internal string SettingsPath { get; } = settingsPath ?? Path.Combine(DirectoryPath, "settings.json");
     private readonly string? sharedPath = sharedSettingsPath ?? Environment.GetEnvironmentVariable("DAKO_SHARED_SETTINGS");
+    private readonly ContentStore content = new(Path.ChangeExtension(settingsPath ?? Path.Combine(DirectoryPath, "settings.json"), ".content.json"));
+    private static readonly string[] ContentKeys = [nameof(AppSettings.ScratchNotes), nameof(AppSettings.ShelfItems), nameof(AppSettings.TextSnippets)];
+    private JsonObject? lastPreferences;
     private readonly HashSet<string> managed = new(StringComparer.Ordinal);
     private JsonObject? effective;
     private AppSettings local = new();
     internal string? SharedStatus { get; private set; }
+
+    private static string? ProfileDirectory()
+    {
+        var path = Environment.GetEnvironmentVariable("DAKO_TEST_PROFILE");
+        return !string.IsNullOrWhiteSpace(path) && Path.IsPathFullyQualified(path)
+            ? Path.TrimEndingDirectorySeparator(Path.GetFullPath(path)) : null;
+    }
 
     internal AppSettings Load()
     {
         managed.Clear();
         effective = null;
         SharedStatus = null;
-        local = File.Exists(SettingsPath) ? Read(SettingsPath) : new();
+        local = new();
+        if (File.Exists(SettingsPath))
+        {
+            var preferences = ReadObject(SettingsPath);
+            var combined = (JsonObject)preferences.DeepClone();
+            try
+            {
+                content.ReadInto(combined);
+                local = Decode(combined);
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException or InvalidDataException
+                or InvalidOperationException or FormatException)
+            {
+                Log(error);
+                local = Decode((JsonObject)preferences.DeepClone());
+            }
+            if (!ContentKeys.Any(preferences.ContainsKey) && preferences["Version"]?.GetValue<int>() == 1)
+                lastPreferences = preferences;
+        }
         if (string.IsNullOrWhiteSpace(sharedPath))
             return local;
         try
@@ -163,10 +202,11 @@ internal sealed class SettingsStore(string? settingsPath = null, string? sharedS
 
     internal static AppSettings Read(string path)
     {
-        var json = JsonNode.Parse(File.ReadAllText(path)) as JsonObject
-            ?? throw new InvalidDataException("Expected a settings object.");
-        return Decode(json);
+        return Decode(ReadObject(path));
     }
+
+    private static JsonObject ReadObject(string path) => JsonNode.Parse(File.ReadAllBytes(path)) as JsonObject
+        ?? throw new InvalidDataException("Expected a settings object.");
 
     private static AppSettings Decode(JsonObject json)
     {
@@ -180,14 +220,14 @@ internal sealed class SettingsStore(string? settingsPath = null, string? sharedS
         if (settings.InstalledFeatures is null)
             throw new InvalidDataException("Installed features must be a list.");
         settings.InstalledFeatures.Remove("floating-dock");
-        if (settings.AudioFavorites is null)
+        if (settings.AudioFavorites is null || settings.AudioDevicePriority is null || settings.AudioDevicePriority.Count > 64)
             throw new InvalidDataException("Audio favorites must be a list.");
         if (settings.IslandCalendarCountdownChoices is null)
             settings = settings with { IslandCalendarCountdownChoices = new(StringComparer.Ordinal) };
         if (settings.FfmpegPath is { } encoder && (string.IsNullOrWhiteSpace(encoder) || !Path.IsPathFullyQualified(encoder) ||
             !string.Equals(Path.GetExtension(encoder), ".exe", StringComparison.OrdinalIgnoreCase)))
             throw new InvalidDataException("Choose an absolute FFmpeg executable path.");
-        if (settings.ProtectedApps is null || settings.QuitProtectionAppModes is null ||
+        if (settings.ProtectedApps is null || settings.AutoQuitApps is null || settings.QuitProtectionAppModes is null ||
             settings.QuitProtectionDefaultMode is { } mode && !Enum.IsDefined(mode) ||
             settings.QuitProtectionAppModes.Any(entry => string.IsNullOrWhiteSpace(entry.Key) || !Enum.IsDefined(entry.Value)))
             throw new InvalidDataException("Invalid close confirmation preferences.");
@@ -286,13 +326,23 @@ internal sealed class SettingsStore(string? settingsPath = null, string? sharedS
         Path.IsPathFullyQualified(sharedPath) && string.Equals(Path.GetFullPath(path), Path.GetFullPath(sharedPath),
             StringComparison.OrdinalIgnoreCase);
 
-    internal void Save(AppSettings settings)
+    internal void ValidateWritePath()
     {
-        var next = LocalSettingsFor(settings);
-        if (IsSharedPath(SettingsPath))
+        if (IsSharedPath(SettingsPath) || IsSharedPath(Path.ChangeExtension(SettingsPath, ".content.json")))
             throw new InvalidOperationException("The shared settings file is read-only.");
-        Write(SettingsPath, next);
-        local = next;
+    }
+
+    internal void Save(AppSettings settings) => Persist(LocalSettingsFor(settings));
+
+    internal void Persist(AppSettings next)
+    {
+        ValidateWritePath();
+        var preferences = AsJson(next);
+        content.SaveAndRemoveFrom(preferences);
+        if (JsonNode.DeepEquals(preferences, lastPreferences))
+            return;
+        AtomicFile.Write(SettingsPath, JsonSerializer.SerializeToUtf8Bytes(preferences, Options));
+        lastPreferences = preferences;
     }
 
     internal void Export(string path, AppSettings settings)
@@ -304,26 +354,20 @@ internal sealed class SettingsStore(string? settingsPath = null, string? sharedS
 
     internal static void Write(string path, AppSettings settings)
     {
-        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
-        var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
-        try
-        {
-            File.WriteAllText(temporary, JsonSerializer.Serialize(settings, Options));
-            File.Move(temporary, path, overwrite: true);
-        }
-        finally
-        {
-            File.Delete(temporary);
-        }
+        AtomicFile.Write(path, JsonSerializer.SerializeToUtf8Bytes(settings, Options));
     }
+
+    private static readonly RotatingLog DebugLog = new(Path.Combine(DirectoryPath, "dako.log"), 512 * 1024);
 
     internal static void Log(Exception error)
     {
         try
         {
-            Directory.CreateDirectory(DirectoryPath);
-            File.AppendAllText(Path.Combine(DirectoryPath, "dako.log"),
-                $"{DateTimeOffset.Now:O} {error.GetType().Name}: {error.Message}{Environment.NewLine}");
+            var message = error.Message;
+            if (message.Length > 8192)
+                message = message[..8192];
+            var line = Encoding.UTF8.GetBytes($"{DateTimeOffset.Now:O} {error.GetType().Name}: {message}{Environment.NewLine}");
+            DebugLog.Append(line);
         }
         catch (IOException) { }
         catch (UnauthorizedAccessException) { }
