@@ -1,0 +1,1067 @@
+using System.Diagnostics;
+using System.Security.Cryptography;
+using System.Runtime.InteropServices;
+using System.Text.Json;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Automation.Peers;
+using System.Windows.Automation.Provider;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Data;
+using System.Windows.Interop;
+using System.Windows.Threading;
+using Dako.Controls;
+using Dako.ControlCenter;
+using Dako.Icons;
+using Dako.MenuBar;
+using Dako.MenuPanel;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using Windows.Win32;
+using Windows.Win32.Foundation;
+using Xunit.Abstractions;
+
+namespace Dako.Tests;
+
+public sealed class WindowsTests(ITestOutputHelper output)
+{
+    [Fact]
+    public async Task GalleryLoadsAndChangingThemesUpdatesItsSurface()
+    {
+        var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var sta = new Thread(() =>
+        {
+            var dispatcher = Dispatcher.CurrentDispatcher;
+            dispatcher.InvokeAsync(async () =>
+            {
+                try
+                {
+                    var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+                    using var scheduler = new UiScheduler();
+                    using var theme = new Dako.Theme.ThemeService(app);
+                    var gallery = new Dako.Controls.ComponentGallery(theme) { Width = 820, Height = 600 };
+                    gallery.Measure(new Size(820, 600));
+                    gallery.Arrange(new Rect(0, 0, 820, 600));
+                    theme.Preview(1);
+                    var dark = (SolidColorBrush)gallery.FindResource("Glass.PlateSolid");
+                    var darkMenu = (SolidColorBrush)new SurfaceContextMenu().Background;
+                    theme.Preview(2);
+                    var light = (SolidColorBrush)gallery.FindResource("Glass.PlateSolid");
+                    Assert.True(light.Color.R > dark.Color.R);
+                    Assert.True(((SolidColorBrush)new SurfaceContextMenu().Background).Color.R > darkMenu.Color.R);
+                    theme.Preview(3);
+                    Assert.Equal(Colors.Black, ((SolidColorBrush)gallery.FindResource("Glass.PlateSolid")).Color);
+                    Assert.Equal(Colors.White, ((SolidColorBrush)gallery.FindResource("Label.Tertiary")).Color);
+                    Assert.Equal(Colors.Yellow, ((SolidColorBrush)gallery.FindResource("Accent")).Color);
+                    var menu = new SurfaceContextMenu();
+                    var choice = new MenuItem { Header = "Fixture option", IsCheckable = true };
+                    menu.Items.Add(choice);
+                    menu.Measure(new Size(360, 420));
+                    Assert.Equal(Colors.Black, ((SolidColorBrush)menu.Background).Color);
+                    Assert.Equal(Colors.White, ((SolidColorBrush)choice.Foreground).Color);
+                    choice.ApplyTemplate();
+                    var check = Assert.IsType<TextBlock>(choice.Template.FindName("Check", choice));
+                    Assert.Equal(Visibility.Collapsed, check.Visibility);
+                    choice.IsChecked = true;
+                    Assert.Equal(Visibility.Visible, check.Visibility);
+                    Assert.Equal(32, choice.MinHeight);
+                    CheckDesktopSettings(theme);
+                    CheckFirstRunChoices();
+                    CheckSnippetEditor();
+                    CheckIslandPages();
+                    CheckConstrainedTopBarLayout();
+                    CheckIslandWindowPlacement();
+                    CheckIslandAgentWidth();
+                    CheckTrayCardAccessibility();
+                    CheckKeepAwakeDeadline();
+                    await CheckBrightnessDebounceAsync();
+                    CheckTimerAndDownloads();
+                    await CheckCalendarPageAsync();
+                    MeasureHeadlessLayouts();
+                    await MeasureClipboardPersistenceAsync();
+                    completion.SetResult();
+                }
+                catch (Exception error) { completion.SetException(error); }
+                finally { dispatcher.BeginInvokeShutdown(DispatcherPriority.ApplicationIdle); }
+            });
+            Dispatcher.Run();
+        }) { IsBackground = true };
+        sta.SetApartmentState(ApartmentState.STA);
+        sta.Start();
+        await completion.Task.WaitAsync(TimeSpan.FromSeconds(25));
+    }
+
+    private static void CheckFirstRunChoices()
+    {
+        HashSet<string>? enabled = null;
+        var view = new FirstRunView(selected => enabled = selected);
+        var choices = view.ChoiceList.Items.OfType<FirstRunView.Choice>().ToArray();
+        view.SetupScroll.ApplyTemplate();
+        var scroll = Assert.IsType<ScrollBar>(view.SetupScroll.Template.FindName("PART_VerticalScrollBar", view.SetupScroll));
+        Assert.Same(view.FindResource("Label.Primary"), scroll.Foreground);
+        Assert.Same(view.FindResource("Label.Tertiary"), scroll.Background);
+        Assert.NotEmpty(choices);
+        Assert.All(choices, choice => Assert.False(choice.Selected));
+        Assert.Equal(AutomationHeadingLevel.Level1, AutomationProperties.GetHeadingLevel(view.Heading));
+        Assert.Equal(view.Intro.Text, AutomationProperties.GetHelpText(view.Heading));
+
+        Click(view.ContinueButton);
+        Assert.Null(enabled);
+        Assert.Equal(Visibility.Collapsed, view.ChoiceList.Visibility);
+        Assert.Equal(ShellStrings.Text("FirstRunNone"), Assert.IsType<TextBlock>(Assert.Single(view.Review.Children.Cast<UIElement>())).Text);
+
+        Click(view.BackButton);
+        Assert.Equal(Visibility.Visible, view.ChoiceList.Visibility);
+        choices.Single(choice => choice.Id == DynamicIslandFeature.Id).Selected = true;
+        choices.Single(choice => choice.Id == CaptureFeature.Id).Selected = true;
+        Click(view.ContinueButton);
+        var links = view.Review.Children.OfType<Button>().ToArray();
+        Assert.Equal(new[] { "Camera", "Notifications", "Microphone" }.Select(ShellStrings.Text), links.Select(link => link.Content));
+        Assert.All(links, link =>
+        {
+            Assert.True(link.TabIndex < view.BackButton.TabIndex);
+            Assert.False(string.IsNullOrWhiteSpace(AutomationProperties.GetHelpText(link)));
+        });
+        Click(view.BackButton);
+        Assert.Equal(2, choices.Count(choice => choice.Selected));
+        Click(view.ContinueButton);
+        Click(view.ContinueButton);
+        Assert.NotNull(enabled);
+        Assert.True(enabled.SetEquals([DynamicIslandFeature.Id, CaptureFeature.Id]));
+    }
+
+    private static void CheckSnippetEditor()
+    {
+        using var hooks = new InputHookService();
+        using var hotkeys = new HotkeyService();
+        AppSettings prefs = new() { TextSnippets = [new("first", "Existing text")] };
+        using var feature = new SnippetsFeature(hooks, hotkeys, () => prefs, next => prefs = next, () => IntPtr.Zero);
+        var view = Assert.IsType<StackPanel>(feature.SettingsView);
+        var snippets = Assert.Single(view.Children.OfType<ComboBox>());
+        var trigger = view.Children.OfType<TextBox>().Single(box =>
+            AutomationProperties.GetName(box) == ShellStrings.Text("SnippetTrigger"));
+        var content = view.Children.OfType<TextBox>().Single(box =>
+            AutomationProperties.GetName(box) == ShellStrings.Text("SnippetBody"));
+        var controls = Assert.Single(view.Children.OfType<UniformGrid>());
+        var save = controls.Children.OfType<Button>().Single(button => Equals(button.Content, ShellStrings.Text("SnippetSave")));
+        var remove = controls.Children.OfType<Button>().Single(button => Equals(button.Content, ShellStrings.Text("SnippetDelete")));
+        Assert.Single(snippets.Items);
+
+        trigger.Text = "second";
+        content.Text = "Added text";
+        Click(save);
+        Assert.Equal(2, snippets.Items.Count);
+        Assert.Equal("second", Assert.IsType<TextSnippet>(snippets.SelectedItem).Trigger);
+
+        content.Text = "Updated text";
+        Click(save);
+        Assert.Equal(2, snippets.Items.Count);
+        Assert.Equal("Updated text", Assert.IsType<TextSnippet>(snippets.SelectedItem).Text);
+
+        Click(remove);
+        Assert.Null(snippets.SelectedItem);
+        Assert.Equal("first", Assert.IsType<TextSnippet>(Assert.Single(snippets.Items.Cast<object>())).Trigger);
+        Assert.Empty(trigger.Text);
+    }
+
+    private static void CheckDesktopSettings(Dako.Theme.ThemeService theme)
+    {
+        AppSettings state = new();
+        DesktopSettingsModel? model = null;
+        model = new(state, next =>
+        {
+            state = next;
+            model!.Apply(state, islandAvailable: true);
+        }, _ => { });
+
+        var view = new DesktopSettingsView(model, () => { });
+        view.Measure(new Size(600, double.PositiveInfinity));
+        view.Arrange(new Rect(0, 0, 600, view.DesiredSize.Height));
+        FlushBindings();
+        var notice = new List<string>();
+        model.PropertyChanged += (_, args) => notice.Add(args.PropertyName!);
+        model.Apply(state, islandAvailable: true);
+        notice.Clear();
+
+        var clock = Assert.IsType<PopUpButton>(view.FindName("ClockPicker"));
+        model.SetClock(MenuBarClock.TwelveHour);
+        FlushBindings();
+        Assert.Equal(new[] { nameof(DesktopSettingsModel.ClockLabel) }, notice);
+        Assert.Contains(ShellStrings.Text("ClockTwelveHour"), Assert.IsType<string>(clock.Label));
+        var seconds = Assert.IsType<Toggle>(view.FindName("ClockSecondsToggle"));
+        seconds.SetCurrentValue(System.Windows.Controls.Primitives.ToggleButton.IsCheckedProperty, true);
+        FlushBindings();
+        Assert.True(state.MenuBar.ClockSeconds);
+        Assert.Equal(MenuBarClock.TwelveHour, state.MenuBar.Clock);
+        model.SetAccent(true);
+        FlushBindings();
+        var accent = Assert.IsType<PopUpButton>(view.FindName("AccentPicker"));
+        Assert.Contains(ShellStrings.Text("AccentBlue"), Assert.IsType<string>(accent.Label));
+
+        foreach (var width in new[] { 420d, 540d, 720d })
+        {
+            view.Measure(new Size(width, double.PositiveInfinity));
+            view.Arrange(new Rect(0, 0, width, view.DesiredSize.Height));
+            Assert.True(view.DesiredSize.Width <= width);
+        }
+        theme.Preview(2);
+        Assert.Same(view.FindResource("Label.Primary"), view.FindResource("ShellForeground"));
+        Assert.IsType<SolidColorBrush>(view.FindResource("Island.StatePressed"));
+    }
+
+    private static void FlushBindings() => Dispatcher.CurrentDispatcher.Invoke(
+        static () => { }, DispatcherPriority.ApplicationIdle);
+
+    private static void CheckIslandPages()
+    {
+        var feed = new FixtureFeed();
+        Assert.Equal(0, feed.ReadCount);
+        feed.Activate();
+        feed.Activate();
+        Assert.Equal(1, feed.ReadCount);
+        var rows = Assert.IsType<ItemsControl>(feed.View.FindName("Rows"));
+        Assert.Single(rows.Items);
+        feed.Deactivate();
+        feed.Deactivate();
+        Assert.Equal(1, feed.StopCount);
+        feed.Activate();
+        Assert.Equal(2, feed.ReadCount);
+        feed.Deactivate();
+
+        var camera = new IslandCameraPage(() => new(), _ => { });
+        var capture = Assert.IsType<Button>(camera.FindName("CaptureToggle"));
+        var preview = Assert.IsType<Image>(camera.FindName("Preview"));
+        Assert.False(capture.IsEnabled);
+        Assert.Equal(Visibility.Collapsed, preview.Visibility);
+
+        var music = new IslandMusicPage();
+        var lyrics = Assert.IsType<Button>(music.FindName("Lyrics"));
+        music.Measure(new Size(258, double.PositiveInfinity));
+        music.Arrange(new Rect(0, 0, 258, music.DesiredSize.Height));
+        FlushBindings();
+        var withoutLyrics = music.DesiredSize;
+        lyrics.Visibility = Visibility.Visible;
+        music.InvalidateMeasure();
+        FlushBindings();
+        music.Measure(new Size(258, double.PositiveInfinity));
+        Assert.True(music.DesiredSize.Height > withoutLyrics.Height,
+            $"Music layout with Lyrics measured {music.DesiredSize.Height} DIPs; before it measured {withoutLyrics.Height} DIPs.");
+        Assert.True(music.DesiredSize.Width <= 258);
+    }
+
+    private static void CheckTimerAndDownloads()
+    {
+        AppSettings settings = new();
+        var clock = new IslandTimer();
+        var timer = new IslandTimerPage(clock, () => settings, next => settings = next, () => { });
+        timer.Ruler.Value = 7;
+        Assert.Equal(7, settings.IslandTimerMinutes);
+        Click(timer.PomodoroModeTab);
+        Assert.Equal(Visibility.Visible, timer.Options.Visibility);
+        Click(timer.StartReset);
+        Assert.Equal(TimerMode.Pomodoro, clock.Mode);
+        Assert.True(clock.Running);
+        Assert.Equal(Visibility.Collapsed, timer.Options.Visibility);
+        Click(timer.RunPause);
+        Assert.False(clock.Running);
+        Click(timer.StartReset);
+        Assert.False(clock.Active);
+
+        int chose = 0;
+        int cleared = 0;
+        (DownloadAction Action, string File, int Generation)? invocation = null;
+        var downloads = new IslandDownloadsPage(() => chose++, () => cleared++, () => { },
+            (action, name, generation) => invocation = (action, name, generation));
+        downloads.Render(string.Empty, 1, false, [], allowShelf: true);
+        Assert.Equal(Visibility.Visible, downloads.Choose.Visibility);
+        Click(downloads.Choose);
+        Assert.Equal(1, chose);
+        downloads.Render("fixture", 2, true, [], allowShelf: true);
+        Click(downloads.Clear);
+        Assert.Equal(1, cleared);
+
+        var pending = new IslandDownload("archive.zip.part", true, DateTime.UtcNow) { ReceivedBytes = 100 };
+        downloads.Render("fixture", 3, false, [pending], allowShelf: true);
+        var row = Assert.IsType<IslandDownloadCard>(downloads.Rows.Children[0]);
+        Assert.Equal(Visibility.Visible, row.Progress.Visibility);
+        downloads.Render("fixture", 3, false, [pending with { ReceivedBytes = 200 }], allowShelf: true);
+        Assert.Same(row, downloads.Rows.Children[0]);
+        Assert.Equal(IslandDownloads.FormatBytes(200), row.SizeText.Text);
+        downloads.Render("fixture", 3, false, [pending with { InProgress = false, Active = false }], allowShelf: true);
+        Assert.Same(row, downloads.Rows.Children[0]);
+        Assert.Equal(Visibility.Visible, row.Open.Visibility);
+        Click(row.Reveal);
+        Assert.Equal((DownloadAction.Reveal, pending.Name, 3), invocation);
+
+        var controls = new IslandControlsPage(null, null, null, showEmpty: true);
+        Assert.Equal(Visibility.Visible, controls.EmptyState.Visibility);
+        Assert.Equal(Visibility.Collapsed, controls.ShortcutSlot.Visibility);
+        var expanded = new IslandExpandedView();
+        expanded.Page.Content = controls;
+        Assert.Same(controls, expanded.Page.Content);
+    }
+
+    private static async Task CheckCalendarPageAsync()
+    {
+        using var temp = new TemporaryDirectory();
+        var file = Path.Combine(temp.Path, "page.ics");
+        var start = DateTime.Now.AddHours(2);
+        string IcalTime(DateTime value) => value.ToUniversalTime().ToString("yyyyMMdd'T'HHmmss'Z'",
+            System.Globalization.CultureInfo.InvariantCulture);
+        File.WriteAllText(file, string.Join("\r\n", new[]
+        {
+            "BEGIN:VCALENDAR", "VERSION:2.0", "BEGIN:VEVENT", "UID:headless-calendar",
+            "DTSTAMP:" + IcalTime(DateTime.Now), "DTSTART:" + IcalTime(start), "DTEND:" + IcalTime(start.AddHours(1)),
+            "SUMMARY:Review documents", "END:VEVENT", "END:VCALENDAR", ""
+        }));
+        AppSettings preferences = new() { IslandCalendarFile = file };
+        var calendar = new IslandCalendarPage(file, () => preferences, () => { }, () => { }, _ => { }, _ => { }, () => { },
+            (_, _) => { }, _ => { });
+        calendar.UpdatePosition(start.Date, start.Date, false, 250);
+        calendar.Activate();
+        await calendar.RefreshAsync();
+
+        var group = Assert.IsType<StackPanel>(Assert.Single(calendar.Entries.Children.Cast<UIElement>()));
+        var appointment = Assert.IsType<IslandCalendarCard>(Assert.Single(group.Children.Cast<UIElement>()));
+        Assert.Equal("Review documents", Assert.IsType<IslandAppointment>(appointment.Tag).Title);
+        calendar.UpdatePosition(start.Date, start.Date, false, 250);
+        Assert.Same(group, Assert.Single(calendar.Entries.Children.Cast<UIElement>()));
+
+        var before = IslandCalendar.Stamp(file);
+        var changed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var watch = CalendarStore.Watch(file, calendar.Dispatcher, () => changed.TrySetResult());
+        Assert.NotNull(watch);
+        var replacement = Path.Combine(temp.Path, "replacement.ics");
+        File.WriteAllText(replacement, File.ReadAllText(file).Replace("Review documents", "Review schedules", StringComparison.Ordinal));
+        File.SetLastWriteTimeUtc(replacement, before.LastWrite);
+        File.Move(replacement, file, overwrite: true);
+        await changed.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        var after = IslandCalendar.Stamp(file);
+        Assert.Equal(before.LastWrite, after.LastWrite);
+        Assert.Equal(before.Length, after.Length);
+        Assert.True(after.Version > before.Version);
+        await calendar.RefreshAsync();
+        group = Assert.IsType<StackPanel>(Assert.Single(calendar.Entries.Children.Cast<UIElement>()));
+        appointment = Assert.IsType<IslandCalendarCard>(Assert.Single(group.Children.Cast<UIElement>()));
+        Assert.Equal("Review schedules", Assert.IsType<IslandAppointment>(appointment.Tag).Title);
+
+        changed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        File.Move(file, replacement);
+        await changed.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(-1, IslandCalendar.Stamp(file).Length);
+        await calendar.RefreshAsync();
+
+        changed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        File.Move(replacement, file);
+        await changed.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await calendar.RefreshAsync();
+        group = Assert.IsType<StackPanel>(Assert.Single(calendar.Entries.Children.Cast<UIElement>()));
+        appointment = Assert.IsType<IslandCalendarCard>(Assert.Single(group.Children.Cast<UIElement>()));
+        Assert.Equal("Review schedules", Assert.IsType<IslandAppointment>(appointment.Tag).Title);
+
+        calendar.UpdatePosition(start.Date, start.Date, true, 250);
+        Assert.Equal(Visibility.Visible, calendar.MonthView.Visibility);
+        Assert.Equal(Visibility.Collapsed, calendar.WeekView.Visibility);
+        calendar.Deactivate();
+        Assert.True(calendar.RefreshAsync().IsCompletedSuccessfully);
+    }
+
+    private static void CheckKeepAwakeDeadline()
+    {
+        using var hotkeys = new HotkeyService();
+        AppSettings preferences = new();
+        var requests = new List<PowerRequestFixture>();
+        var deadlines = new List<PowerDeadlineFixture>();
+        var states = new List<(bool Active, TimeSpan? Remaining)>();
+        long elapsed = 100;
+        using var awake = new KeepAwakeFeature(hotkeys, () => preferences, next => preferences = next,
+            _ =>
+            {
+                var request = new PowerRequestFixture();
+                requests.Add(request);
+                return request;
+            }, () => elapsed, (delay, callback) =>
+            {
+                var deadline = new PowerDeadlineFixture(delay, callback);
+                deadlines.Add(deadline);
+                return deadline;
+            });
+        awake.StateChanged += () => states.Add((awake.IsActive, awake.Remaining));
+
+        awake.SetPanelDuration(0);
+        Assert.Equal((true, (TimeSpan?)null), Assert.Single(states));
+        Assert.Empty(deadlines);
+
+        awake.SetPanelDuration(1);
+        var deadline = Assert.Single(deadlines);
+        Assert.Equal(TimeSpan.FromMinutes(1), deadline.Delay);
+        Assert.Equal((true, (TimeSpan?)TimeSpan.FromMinutes(1)), states[1]);
+        Assert.Equal(1, preferences.KeepAwakeLastMinutes);
+        Assert.Single(requests);
+
+        elapsed += 60_000;
+        deadline.Invoke();
+        Assert.True(deadline.Disposed);
+        Assert.True(requests[0].Disposed);
+        Assert.Equal((false, (TimeSpan?)null), states[2]);
+        Assert.Single(deadlines);
+
+        awake.SetPanelDuration(2);
+        awake.SetPanelDuration(0);
+        Assert.Equal(TimeSpan.FromMinutes(2), deadlines[1].Delay);
+        Assert.True(deadlines[1].Disposed);
+        Assert.Equal((true, (TimeSpan?)null), states[^1]);
+        Assert.False(requests[1].Disposed);
+        awake.Dispose();
+        Assert.True(requests[1].Disposed);
+        Assert.Equal((false, (TimeSpan?)null), states[^1]);
+    }
+
+    private class PowerRequestFixture : IDisposable
+    {
+        internal bool Disposed { get; private set; }
+        public void Dispose() => Disposed = true;
+    }
+
+    private sealed class PowerDeadlineFixture(TimeSpan delay, Action callback) : PowerRequestFixture
+    {
+        internal TimeSpan Delay { get; } = delay;
+        internal void Invoke() => callback();
+    }
+
+    private static async Task CheckBrightnessDebounceAsync()
+    {
+        var firstWrite = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var finalWrite = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var releaseFirstWrite = new ManualResetEventSlim();
+        int writes = 0;
+        using var view = new BrightnessView("fixture", _ => { }, () => [new BrightnessTarget("fixture", "Fixture", 40)], (_, value) =>
+        {
+            if (Interlocked.Increment(ref writes) == 1)
+            {
+                firstWrite.TrySetResult(value);
+                releaseFirstWrite.Wait(TimeSpan.FromSeconds(5));
+            }
+            else
+                finalWrite.TrySetResult(value);
+        });
+        await view.Refresh();
+        var slider = Assert.IsType<ModuleSlider>(view.Panel.Children[0]);
+        Assert.True(slider.IsEnabled);
+        Assert.Equal(40, slider.Value);
+        slider.Value = 51;
+        try
+        {
+            Assert.Equal(51, await firstWrite.Task.WaitAsync(TimeSpan.FromSeconds(5)));
+            slider.Value = 66;
+            slider.Value = 73;
+        }
+        finally { releaseFirstWrite.Set(); }
+        Assert.Equal(73, await finalWrite.Task.WaitAsync(TimeSpan.FromSeconds(5)));
+        slider.Value = 89;
+        view.Pause();
+        await Task.Delay(250);
+        Assert.Equal(2, Volatile.Read(ref writes));
+    }
+
+    private static void CheckTrayCardAccessibility()
+    {
+        using var input = new InputHookService();
+        var body = Assert.IsType<StackPanel>(TrayPanelView.OrderedCards(
+        [
+            new("audio", "Audio", Icon.Sound, () => new StackPanel()),
+            new("display", "Display", Icon.Display, () => new StackPanel()),
+            new("unavailable", "Unavailable", Icon.Settings, null)
+        ], "missing,display,display,unavailable", input, _ => { }));
+        var reorder = Assert.IsType<PopUpButton>(body.Children[0]);
+        Assert.Equal(ShellStrings.Text("TrayReorderCards"), AutomationProperties.GetName(reorder));
+        Assert.Equal(3, body.Children.Count);
+
+        var card = Assert.IsType<Card>(body.Children[1]);
+        var section = Assert.IsType<StackPanel>(card.Child);
+        var header = Assert.IsAssignableFrom<Button>(section.Children[0]);
+        var content = Assert.IsType<Border>(section.Children[1]);
+        var peer = Assert.IsAssignableFrom<AutomationPeer>(UIElementAutomationPeer.CreatePeerForElement(header));
+        Assert.Equal("Display", peer.GetName());
+        Assert.Equal(32, header.MinHeight);
+        var expansion = Assert.IsAssignableFrom<IExpandCollapseProvider>(peer.GetPattern(PatternInterface.ExpandCollapse));
+        Assert.Equal(ExpandCollapseState.Expanded, expansion.ExpandCollapseState);
+        expansion.Collapse();
+        Assert.Equal(ExpandCollapseState.Collapsed, expansion.ExpandCollapseState);
+        Assert.Equal(Visibility.Collapsed, content.Visibility);
+        expansion.Expand();
+        Assert.Equal(Visibility.Visible, content.Visibility);
+
+        var audio = Assert.IsType<Card>(body.Children[2]);
+        var audioSection = Assert.IsType<StackPanel>(audio.Child);
+        Assert.Equal("Audio", AutomationProperties.GetName(audioSection.Children[0]));
+    }
+
+    private static void Click(Button button) => button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+
+    private static void CheckIslandWindowPlacement()
+    {
+        var area = new System.Drawing.Rectangle(32, 48, 1000, 600);
+        var secondary = new System.Drawing.Rectangle(-1920, -120, 1920, 1080);
+        foreach (uint dpi in new uint[] { 96, 120, 144, 192 })
+        {
+            var narrow = IslandWindow.PixelBounds(secondary, new Size(166, 32), dpi);
+            var wide = IslandWindow.PixelBounds(secondary, new Size(623, 291), dpi);
+            Assert.Equal(secondary.Top, narrow.Top);
+            Assert.Equal(secondary.Top, wide.Top);
+            Assert.Equal(-960, narrow.Left + (narrow.Width + 1) / 2);
+            Assert.Equal(-960, wide.Left + (wide.Width + 1) / 2);
+        }
+
+        var window = OverlayHost.Create("Placement fixture", false, 166, 32, layered: true);
+        window.WindowStartupLocation = WindowStartupLocation.Manual;
+        try
+        {
+            var handle = new WindowInteropHelper(window).EnsureHandle();
+            var hwnd = new HWND(handle);
+            var source = HwndSource.FromHwnd(handle);
+            var island = new IslandWindow(window);
+            island.PlaceAt(area);
+            int changes = 0;
+            source.AddHook(CountChanges);
+            island.Fit(new Size(480, 245), railsVisible: true);
+            Assert.Equal(1, changes);
+            Assert.True(PInvoke.GetWindowRect(hwnd, out var rect));
+            var expected = IslandWindow.PixelBounds(area, new Size(588, 245), PInvoke.GetDpiForWindow(hwnd));
+            Assert.Equal(expected, System.Drawing.Rectangle.FromLTRB(rect.left, rect.top, rect.right, rect.bottom));
+            island.Fit(new Size(480, 245), railsVisible: true);
+            island.PlaceAt(area);
+            Assert.Equal(1, changes);
+
+            IntPtr CountChanges(IntPtr handle, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
+            {
+                if (message == 0x0047) changes++;
+                return IntPtr.Zero;
+            }
+        }
+        finally { window.Close(); }
+    }
+
+    private static void CheckIslandAgentWidth()
+    {
+        var now = new DateTime(2026, 11, 20, 12, 0, 0, DateTimeKind.Utc);
+        var turn = new IslandAgentTurn(now, now);
+        var compact = new IslandCompactAgent(166, 32, (_, _) => 10, () => { });
+        var width = compact.Update(turn, now.AddSeconds(60));
+        for (int seconds = 61; seconds < 120; seconds++)
+            Assert.Equal(width, compact.Update(turn, now.AddSeconds(seconds)));
+        Assert.True(compact.Update(turn, now.AddHours(1)) >= width);
+    }
+
+    private static void CheckConstrainedTopBarLayout()
+    {
+        static Button Item(double width) => new() { Width = width, Height = 28 };
+        var system = Item(40);
+        var overflow = Item(32);
+        var app = Item(120);
+        var edit = Item(90);
+        var view = Item(95);
+        var file = Item(85);
+        var appRow = new TopBarControlRow([system, app, edit, view, file, overflow],
+            [system, overflow, app, edit, view, file], alignRight: false, flexible: app, minimumFlexibleWidth: 65);
+
+        var battery = Item(30);
+        var network = Item(28);
+        var fullClock = Item(174);
+        var compactClock = Item(65);
+        var statusRow = new TopBarControlRow([battery, network, fullClock, compactClock],
+            [battery, network, fullClock, compactClock], alignRight: true, alternatives: (fullClock, compactClock));
+
+        foreach (var scale in new[] { 1d, 1.25, 1.5, 2d, 1d })
+        {
+            Arrange(appRow, 480 / scale);
+            Arrange(statusRow, 260 / scale);
+            Assert.Equal(Visibility.Visible, overflow.Visibility);
+            Assert.Equal(Visibility.Visible, system.Visibility);
+            Assert.Equal(scale == 1d ? Visibility.Visible : Visibility.Hidden, fullClock.Visibility);
+            Assert.Equal(scale == 1d ? Visibility.Hidden : Visibility.Visible, compactClock.Visibility);
+            AssertInside(appRow);
+            AssertInside(statusRow);
+        }
+
+        static void Arrange(TopBarControlRow row, double width)
+        {
+            row.Measure(new Size(width, 28));
+            row.Arrange(new Rect(0, 0, width, 28));
+        }
+
+        static void AssertInside(TopBarControlRow row)
+        {
+            var visible = row.Children.OfType<FrameworkElement>().Where(child => child.Visibility == Visibility.Visible).ToArray();
+            var slots = visible.Select(LayoutInformation.GetLayoutSlot).OrderBy(slot => slot.Left).ToArray();
+            double right = 0;
+            foreach (var slot in slots)
+            {
+                Assert.True(slot.Left >= right - .01);
+                Assert.True(slot.Right <= row.ActualWidth + .01);
+                right = slot.Right;
+            }
+        }
+    }
+
+    private void MeasureHeadlessLayouts()
+    {
+        const int itemCount = 30;
+        var actions = Enumerable.Range(1, itemCount).Select(index => index switch
+        {
+            1 => new QuickAction("App · Fixture", () => { }, Category: QuickCategory.Apps),
+            2 => new QuickAction("30 × 20 = 600", () => { }, Category: QuickCategory.Calculations),
+            _ => new QuickAction($"File · Fixture {index}", () => { }, Category: QuickCategory.Files)
+        }).ToArray();
+
+        void ArrangeCommandBar()
+        {
+            var view = new CommandBarView(compact: false);
+            var groups = new ListCollectionView(actions);
+            groups.GroupDescriptions.Add(new PropertyGroupDescription(nameof(QuickAction.Kind)));
+            view.Results.ItemsSource = groups;
+            view.ShowCount(actions.Length);
+            MeasureAndArrange(view, 560, 505);
+            Assert.Equal(itemCount, view.Results.Items.Count);
+        }
+
+        void ArrangeSwitcher()
+        {
+            var view = new SwitcherGallery();
+            for (int index = 0; index < itemCount; index++)
+                view.Items.Add(new SwitcherTile(new DesktopWindow(IntPtr.Zero, 0, $"Fixture {index + 1}"),
+                    null, null, simple: false, _ => { }));
+            MeasureAndArrange(view, 900, 560);
+            Assert.Equal(itemCount, view.Items.Count);
+        }
+
+        output.WriteLine($"Layout with 30 synthetic command results, median of seven after warmup: {MedianMs(ArrangeCommandBar):F2} ms");
+        output.WriteLine($"Layout with 30 synthetic switcher tiles, median of seven after warmup: {MedianMs(ArrangeSwitcher):F2} ms");
+
+        static double MedianMs(Action measure)
+        {
+            measure();
+            var samples = new double[7];
+            for (int index = 0; index < samples.Length; index++)
+            {
+                long start = Stopwatch.GetTimestamp();
+                measure();
+                samples[index] = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+            }
+            Array.Sort(samples);
+            return samples[samples.Length / 2];
+        }
+
+        static void MeasureAndArrange(FrameworkElement view, double width, double height)
+        {
+            view.Measure(new Size(width, height));
+            view.Arrange(new Rect(0, 0, width, height));
+        }
+    }
+
+    private async Task MeasureClipboardPersistenceAsync()
+    {
+        using var temp = new TemporaryDirectory();
+        var images = Enumerable.Range(0, 3).Select(seed =>
+        {
+            const int side = 512;
+            var pixels = new byte[side * side * 4];
+            new Random(seed + 42).NextBytes(pixels);
+            var raster = BitmapSource.Create(side, side, 96, 96, PixelFormats.Bgr32, null, pixels, side * 4);
+            using var encoded = new MemoryStream();
+            ScreenCapture.WritePng(raster, encoded);
+            return encoded.ToArray();
+        }).ToArray();
+        var errors = new List<Exception>();
+        var legacy = Path.Combine(temp.Path, "fixture.bin");
+        var (textMs, imageMs) = await Task.Run(() =>
+        {
+            var store = new HistoryStore(legacy, errors.Add);
+            var items = new List<ClipboardItem>();
+            var text = new List<double>();
+            var image = new List<double>();
+            for (int index = 0; index < 20; index++)
+            {
+                bool isImage = index >= 17;
+                byte[]? data = isImage ? images[index - 17] : null;
+                var item = new ClipboardItem(Guid.NewGuid(), isImage ? ClipKind.Image : ClipKind.Text,
+                    isImage ? null : $"Generated clip {index:D2}", null, data, DateTimeOffset.UtcNow).WithHash();
+                items.Insert(0, item);
+                long start = Stopwatch.GetTimestamp();
+                store.Save(items);
+                (isImage ? image : text).Add(Stopwatch.GetElapsedTime(start).TotalMilliseconds);
+            }
+
+            var nextLaunch = new HistoryStore(legacy, errors.Add);
+            var loaded = nextLaunch.Load();
+            Assert.Equal(20, loaded.Count);
+            Assert.Equal(3, loaded.Count(item => item.Kind == ClipKind.Image));
+            Assert.Null(loaded[0].Image);
+            Assert.NotNull(loaded[0].Thumbnail);
+            Assert.Equal(images[^1], nextLaunch.ResolveImage(loaded[0]).Image);
+            Assert.Empty(errors);
+            return (Median(text), Median(image));
+        });
+        output.WriteLine($"Encrypted clipboard persistence, median of 17 generated text writes: {textMs:F2} ms");
+        output.WriteLine($"Encrypted clipboard persistence, median of three generated 512×512 PNG writes: {imageMs:F2} ms");
+
+        static double Median(List<double> samples)
+        {
+            samples.Sort();
+            return samples[samples.Count / 2];
+        }
+    }
+
+    private sealed class FixtureFeed : IslandFeedPage
+    {
+        internal int ReadCount;
+        internal int StopCount;
+        protected override IslandFeedContent Error => new("IslandAgentsError", []);
+        protected override void OnDeactivated() => StopCount++;
+
+        protected override Task<IslandFeedContent> ReadAsync(bool requestAccess)
+        {
+            ReadCount++;
+            return Task.FromResult(new IslandFeedContent("IslandAgentsChecking", [new("Agent")]));
+        }
+    }
+
+    [Theory]
+    [InlineData("en", "Window", "Battery")]
+    [InlineData("de", "Fenster", "Akku")]
+    [InlineData("fr", "Fenêtre", "Batterie")]
+    [InlineData("es", "Ventana", "Batería")]
+    public void TopBarUsesLocalizedLabelsAndStatusFormats(string cultureName, string window, string battery)
+    {
+        var original = System.Globalization.CultureInfo.CurrentUICulture;
+        try
+        {
+            System.Globalization.CultureInfo.CurrentUICulture = System.Globalization.CultureInfo.GetCultureInfo(cultureName);
+            Assert.Equal(window, ShellStrings.Text("TopBarWindow"));
+            Assert.Contains(battery, string.Format(ShellStrings.Text("TopBarBatteryCharge"), "50%"));
+            Assert.Contains("50%", string.Format(ShellStrings.Text("TopBarCharging"), "50%"));
+            Assert.DoesNotContain("TopBar", ShellStrings.Text("TopBarNetworkUnavailable"));
+        }
+        finally { System.Globalization.CultureInfo.CurrentUICulture = original; }
+    }
+
+    [Theory]
+    [InlineData("en", "Search windows", "No matching clipboard entries.", "Calculation", "Reorder cards")]
+    [InlineData("de", "Fenster suchen", "Keine passenden Einträge gefunden.", "Berechnung", "Karten neu anordnen")]
+    [InlineData("fr", "Rechercher des fenêtres", "Aucun élément correspondant.", "Calcul", "Réorganiser les cartes")]
+    [InlineData("es", "Buscar ventanas", "No hay elementos que coincidan.", "Cálculo", "Reordenar tarjetas")]
+    public void UtilityLabelsAndCommandKindsUseTheSelectedCulture(string culture, string switcher, string clipboard,
+        string kind, string reorder)
+    {
+        var previous = System.Globalization.CultureInfo.CurrentUICulture;
+        try
+        {
+            System.Globalization.CultureInfo.CurrentUICulture = System.Globalization.CultureInfo.GetCultureInfo(culture);
+            Assert.Equal(switcher, ShellStrings.Text("SwitcherSearch"));
+            Assert.Equal(clipboard, ShellStrings.Text("ClipboardEmpty"));
+            Assert.Equal(reorder, ShellStrings.Text("TrayReorderCards"));
+            var result = new QuickAction("30 × 20 = 600", () => { }, Category: QuickCategory.Calculations);
+            Assert.Equal(kind, result.Kind);
+            Assert.Equal(QuickCategory.Calculations, result.Category);
+            Assert.True(QuickToolsFeature.Matches(result, QuickCategory.All, kind));
+        }
+        finally { System.Globalization.CultureInfo.CurrentUICulture = previous; }
+    }
+
+    [Fact]
+    public async Task PackagedIndexRefreshesAfterChangeDuringAnInFlightRead()
+    {
+        Action? invalidate = null;
+        int enumerations = 0;
+        int disposals = 0;
+        using var finishFirst = new ManualResetEventSlim();
+        TaskCompletionSource started = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var index = new PackagedCommandIndex(() =>
+        {
+            int count = Interlocked.Increment(ref enumerations);
+            if (count == 1)
+            {
+                started.SetResult();
+                if (!finishFirst.Wait(TimeSpan.FromSeconds(5)))
+                    throw new TimeoutException("Package index fixture was not released.");
+            }
+            return [new QuickAction(count == 1 ? "removed app" : "current app", () => { })];
+        }, callback =>
+        {
+            invalidate = callback;
+            return new TestAction(() => disposals++);
+        });
+
+        var first = index.ReadAsync();
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        invalidate!();
+        var second = index.ReadAsync();
+        Assert.Equal(1, Volatile.Read(ref enumerations));
+        finishFirst.Set();
+        Assert.Equal("current app", Assert.Single(await first.WaitAsync(TimeSpan.FromSeconds(5))).Label);
+        Assert.Equal("current app", Assert.Single(await second.WaitAsync(TimeSpan.FromSeconds(5))).Label);
+        Assert.Equal("current app", Assert.Single(await index.ReadAsync()).Label);
+        Assert.Equal(2, enumerations);
+        index.Dispose();
+        invalidate();
+        Assert.Empty(await index.ReadAsync());
+        Assert.Equal(1, disposals);
+    }
+
+    private sealed class TestAction(Action dispose) : IDisposable
+    {
+        public void Dispose() => dispose();
+    }
+
+    [Fact]
+    public void WinEventAdapterRoutesCloakAndUncloakInTheRightDirection()
+    {
+        Assert.Equal(WindowChange.Cloak, WindowCatalog.ObjectChange(0x8017));
+        Assert.Equal(WindowChange.Uncloak, WindowCatalog.ObjectChange(0x8018));
+        Assert.Null(WindowCatalog.ObjectChange(0x800B));
+    }
+
+    [Fact]
+    public void HookLifecycleInstallsOnlyNeededDevicesAndFiltersMouseMovement()
+    {
+        var active = new Dictionary<int, InputHookService.Hook>();
+        var installed = new List<int>();
+        var removed = new List<int>();
+        int forwarded = 0;
+        int clicks = 0;
+        using var service = new InputHookService((kind, callback) =>
+        {
+            installed.Add(kind);
+            active.Add(kind, callback);
+            return new IntPtr(kind);
+        }, handle =>
+        {
+            removed.Add(handle.ToInt32());
+            active.Remove(handle.ToInt32());
+        }, (_, _, _) =>
+        {
+            forwarded++;
+            return IntPtr.Zero;
+        });
+
+        using var empty = service.Subscribe(null);
+        Assert.Empty(installed);
+        var keyboard = service.Subscribe(_ => false);
+        Assert.Equal(new[] { 13 }, installed);
+        var click = service.Subscribe(null, _ => { clicks++; return true; }, mouseMoves: false);
+        Assert.Equal(new[] { 13, 14 }, installed);
+
+        var data = Marshal.AllocHGlobal(16);
+        try
+        {
+            Marshal.WriteInt32(data, 8, 0);
+            Marshal.WriteInt32(data, 12, 0);
+            service.OnHookThread(() =>
+            {
+                Assert.Equal(IntPtr.Zero, active[14](0, new IntPtr(0x0200), data));
+                Assert.Equal(new IntPtr(1), active[14](0, new IntPtr(0x0201), data));
+            });
+        }
+        finally { Marshal.FreeHGlobal(data); }
+
+        Assert.Equal(1, clicks);
+        Assert.Equal(1, forwarded);
+        click.Dispose();
+        Assert.Equal(new[] { 14 }, removed);
+        Assert.Contains(13, active.Keys);
+        keyboard.Dispose();
+        Assert.Equal(new[] { 14, 13 }, removed);
+        Assert.Empty(active);
+    }
+
+    [Fact]
+    public void ProcessCatalogResolvesTheCurrentExecutableConsistently()
+    {
+        uint process = (uint)Environment.ProcessId;
+        var first = WindowAppInfo.Executable(process);
+        Assert.NotNull(first);
+        Assert.Equal(first, WindowAppInfo.Executable(process));
+        Assert.True(File.Exists(first));
+    }
+
+    [Fact]
+    public void ProcessCatalogReadsEachProcessIdentityOnce()
+    {
+        var cache = new ProcessCatalog();
+        int reads = 0;
+        string? Read(string? path) { reads++; return path; }
+        Assert.Equal("old.exe", cache.GetOrRead(10, 100, _ => Read("old.exe")));
+        Assert.Equal("old.exe", cache.GetOrRead(10, 100, _ => Read("unexpected")));
+        Assert.Equal("new.exe", cache.GetOrRead(10, 200, _ => Read("new.exe")));
+        Assert.Null(cache.GetOrRead(11, 200, _ => Read(null)));
+        Assert.Null(cache.GetOrRead(11, 200, _ => Read("unexpected")));
+        Assert.Equal(3, reads);
+    }
+
+    [Fact]
+    public void MetricsOnlyScheduleRequestedReadingsAndUseIndividualRates()
+    {
+        var hub = new MetricsHub();
+        Assert.Null(hub.Next);
+        hub.SetDemand(MetricDemand.Cpu | MetricDemand.Battery, 1000);
+        Assert.Equal(MetricDemand.Cpu | MetricDemand.Battery, hub.TakeDue(1000));
+        Assert.Equal(3000, hub.Next);
+        Assert.Equal(MetricDemand.Cpu, hub.TakeDue(3000));
+        hub.SetDemand(MetricDemand.Battery, 4500);
+        Assert.Equal(11000, hub.Next);
+        hub.SetDemand(MetricDemand.None, 4600);
+        Assert.Null(hub.Next);
+    }
+
+    [Fact]
+    public void AgentTailContinuesFromTheLastCompleteRecord()
+    {
+        using var temp = new TemporaryDirectory();
+        var now = DateTime.Now;
+        var directory = Directory.CreateDirectory(Path.Combine(temp.Path, "sessions", now.ToString("yyyy/MM/dd",
+            System.Globalization.CultureInfo.InvariantCulture)));
+        var log = Path.Combine(directory.FullName, "rollout-test.jsonl");
+        var timestamp = now.AddSeconds(-1).ToUniversalTime().ToString("O");
+        string Entry(string type) => JsonSerializer.Serialize(new
+        {
+            timestamp, type = "event_msg", payload = new { type, turn_id = "fixture" }
+        });
+        File.WriteAllText(log, Entry("task_started") + Environment.NewLine + Entry("task_complete"));
+        File.SetLastWriteTimeUtc(log, now.AddSeconds(-1).ToUniversalTime());
+        Assert.Single(IslandAgents.LiveCodexTurns(temp.Path, now));
+        File.AppendAllText(log, Environment.NewLine);
+        File.SetLastWriteTimeUtc(log, now.ToUniversalTime());
+        Assert.Empty(IslandAgents.LiveCodexTurns(temp.Path, now.AddSeconds(1)));
+    }
+
+    [Fact]
+    public void ContentMigrationPreservesPreferencesAndAllThreeLibraries()
+    {
+        using var temp = new TemporaryDirectory();
+        var path = Path.Combine(temp.Path, "settings.json");
+        var old = new AppSettings
+        {
+            IslandCompact = true,
+            ScratchNotes = [new(Guid.NewGuid(), "Note", "Body")],
+            ShelfItems = [new(Guid.NewGuid(), "On the shelf", null)],
+            TextSnippets = [new("test", "Expanded")]
+        };
+        SettingsStore.Write(path, old);
+        var store = new SettingsStore(path, string.Empty);
+        store.Persist(store.Load());
+        Assert.DoesNotContain(nameof(AppSettings.ScratchNotes), File.ReadAllText(path));
+        var loaded = new SettingsStore(path, string.Empty).Load();
+        Assert.True(loaded.IslandCompact);
+        Assert.Equal(old.ScratchNotes, loaded.ScratchNotes);
+        Assert.Equal(old.ShelfItems, loaded.ShelfItems);
+        Assert.Equal(old.TextSnippets, loaded.TextSnippets);
+        File.WriteAllText(Path.ChangeExtension(path, ".content.json"), "{broken");
+        Assert.True(new SettingsStore(path, string.Empty).Load().IslandCompact);
+    }
+
+    [Fact]
+    public void ClipboardMigratesAndIsolatesADamagedBlob()
+    {
+        using var temp = new TemporaryDirectory();
+        var path = Path.Combine(temp.Path, "clipboard.bin");
+        ClipboardItem[] originals = [new(Guid.NewGuid(), ClipKind.Text, "alpha", null, null, DateTimeOffset.UtcNow),
+            new(Guid.NewGuid(), ClipKind.Text, "beta", null, null, DateTimeOffset.UtcNow, true)];
+        File.WriteAllBytes(path, ProtectedData.Protect(JsonSerializer.SerializeToUtf8Bytes(originals), null,
+            DataProtectionScope.CurrentUser));
+        var issues = new List<Exception>();
+        Assert.Equal(2, new HistoryStore(path, issues.Add).Load().Count);
+        Assert.False(File.Exists(path));
+        File.WriteAllText(Path.Combine(temp.Path, "clipboard-items", originals[0].Id.ToString("N") + ".bin"), "corrupt");
+        var remaining = new HistoryStore(path, issues.Add).Load();
+        Assert.Equal(originals[1].Id, Assert.Single(remaining).Id);
+        Assert.Single(issues);
+    }
+
+    [Fact]
+    public void ClipboardRetentionSchedulesTheOldestUnpinnedItem()
+    {
+        var now = new DateTimeOffset(2026, 11, 20, 12, 0, 0, TimeSpan.Zero);
+        var pinned = new ClipboardItem(Guid.NewGuid(), ClipKind.Text, "pinned", null, null, now.AddDays(-10), true);
+        var first = new ClipboardItem(Guid.NewGuid(), ClipKind.Text, "first", null, null, now.AddDays(-1).ToOffset(TimeSpan.FromHours(-6)));
+        var next = new ClipboardItem(Guid.NewGuid(), ClipKind.Text, "next", null, null, now.AddHours(-1));
+        List<ClipboardItem> items = [next, pinned, first];
+
+        Assert.Null(ClipboardFeature.RetentionDeadline(items, 0));
+        Assert.Equal(now, ClipboardFeature.RetentionDeadline(items, 1));
+        Assert.Equal(0, ClipboardFeature.RemoveExpired(items, 1, now.AddTicks(-1)));
+        Assert.Equal(1, ClipboardFeature.RemoveExpired(items, 1, now));
+        Assert.Equal(now.AddHours(23), ClipboardFeature.RetentionDeadline(items, 1));
+        Assert.Equal(1, ClipboardFeature.RemoveExpired(items, 1, now.AddHours(23)));
+        Assert.Same(pinned, Assert.Single(items));
+        Assert.Null(ClipboardFeature.RetentionDeadline(items, 1));
+    }
+
+    [Fact]
+    public void AudioSnapshotRepresentsMicrophonesAcrossAllActiveInputs()
+    {
+        AudioSnapshot snapshot = new([], [], null, null, []);
+        Assert.Null(snapshot.MicrophonesMuted);
+        AudioEndpoint muted = new("1", "Mute", 1, Muted: true);
+        AudioEndpoint live = new("2", "Live", 0.5f, Muted: false);
+        Assert.False((snapshot with { Inputs = [muted, live], DefaultInput = muted.Id }).MicrophonesMuted);
+        Assert.True((snapshot with { Inputs = [muted, live with { Muted = true }] }).MicrophonesMuted);
+    }
+
+    [Fact]
+    public void GraphicsCaptureSelectsWholeWindowsAndPreservesTheScreenCopyOptions()
+    {
+        var frame = new System.Drawing.Rectangle(-360, 120, 600, 400);
+        var clipped = new System.Drawing.Rectangle(-200, 120, 440, 400);
+        var window = new IntPtr(0x1234);
+        Assert.Equal("hwnd=4660", GraphicsCapture.WindowSelector(window, frame, frame, showPointer: false));
+        Assert.Null(GraphicsCapture.WindowSelector(window, frame, clipped, showPointer: false));
+        Assert.Null(GraphicsCapture.WindowSelector(window, frame, frame, showPointer: true));
+        Assert.Null(GraphicsCapture.WindowSelector(IntPtr.Zero, frame, frame, showPointer: false));
+        Assert.Null(GraphicsCapture.WindowSelector(window, System.Drawing.Rectangle.Empty, System.Drawing.Rectangle.Empty, showPointer: false));
+    }
+
+    [Fact]
+    public void DownloadRankingTracksDeltaAndExpiry()
+    {
+        using var temp = new TemporaryDirectory();
+        var now = DateTime.UtcNow;
+        var pending = Path.Combine(temp.Path, "video.mp4.part");
+        File.WriteAllText(pending, "file");
+        var complete = Path.Combine(temp.Path, "report.txt");
+        File.WriteAllText(complete, "done");
+        File.SetLastWriteTimeUtc(pending, now.AddSeconds(-20));
+        File.SetLastWriteTimeUtc(complete, now.AddSeconds(-5));
+        var index = new DownloadIndex();
+        var original = index.Update(temp.Path, true, [], now);
+        Assert.True(original.Items[0].Active);
+        Assert.Equal("video.mp4.part", original.Items[0].Name);
+        Assert.False(index.Update(temp.Path, false, [], now.AddMinutes(2)).Items[0].Active);
+        File.Delete(pending);
+        Assert.Equal("report.txt", Assert.Single(index.Update(temp.Path, false, [pending], now).Items).Name);
+    }
+
+    [Fact]
+    public void CalendarRecurrenceRetainsUtcAcrossDaylightSavingBoundaries()
+    {
+        using var temp = new TemporaryDirectory();
+        var calendar = Path.Combine(temp.Path, "agenda.ics");
+        File.WriteAllText(calendar, string.Join("\r\n", [
+            "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Dako//Calendar Tests//EN",
+            "BEGIN:VEVENT", "UID:dako-test", "DTSTAMP:20261001T000000Z", "DTSTART:20261031T160000Z",
+            "DTEND:20261031T163000Z", "RRULE:FREQ=DAILY;COUNT=3", "SUMMARY:Recurring meeting", "END:VEVENT",
+            "END:VCALENDAR", ""
+        ]));
+        var actual = IslandCalendar.ReadRange(calendar, new DateTime(2026, 10, 30), 7);
+        Assert.Equal(3, actual.Count);
+        Assert.All(actual, item => Assert.Equal(16, item.Start.ToUniversalTime().Hour));
+        Assert.Equal(3, actual.Select(item => item.CountdownKey).Distinct().Count());
+    }
+
+    private sealed class TemporaryDirectory : IDisposable
+    {
+        internal string Path { get; } = Directory.CreateTempSubdirectory("Dako.Tests-").FullName;
+        public void Dispose() => Directory.Delete(Path, true);
+    }
+}
