@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Buffers;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
@@ -19,6 +20,18 @@ internal static class IslandAgents
     internal static readonly TimeSpan LiveIdle = TimeSpan.FromMinutes(10);
     private const int MaximumTailBytes = 256 * 1024;
     private const int MaximumLiveFiles = 16;
+    private static readonly object TailGate = new();
+    private static readonly LruCache<(string Path, Harness Harness), Tail> Tails = new(96);
+    private sealed class Tail
+    {
+        internal DateTime Created;
+        internal DateTime Written;
+        internal long Length;
+        internal long Offset;
+        internal IslandAgentTurn? Active;
+        internal string? ActiveId;
+        internal bool FinalReply;
+    }
     private static readonly (string Label, string[] Names)[] Providers =
     [
         ("Claude", ["claude"]),
@@ -30,22 +43,7 @@ internal static class IslandAgents
     internal static Task<IReadOnlyList<IslandAgentActivity>> ReadAsync(bool showCodexActivity, bool showClaudeActivity,
         bool showCopilotActivity, bool showOpenCodeActivity) => Task.Run<IReadOnlyList<IslandAgentActivity>>(() =>
     {
-        using var current = Process.GetCurrentProcess();
-        var session = current.SessionId;
-        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var process in Process.GetProcesses())
-        {
-            using (process)
-            {
-                try
-                {
-                    if (process.SessionId == session)
-                        names.Add(process.ProcessName);
-                }
-                catch (Exception error) when (error is InvalidOperationException or System.ComponentModel.Win32Exception) { }
-            }
-        }
-
+        var names = ProcessNames();
         var now = DateTime.Now;
         var lastCodexUpdate = showCodexActivity ? LatestCodexSession(AgentHome("CODEX_HOME", ".codex"), now) : null;
         var lastClaudeUpdate = showClaudeActivity ? LatestClaudeSession(AgentHome("CLAUDE_CONFIG_DIR", ".claude"), now) : null;
@@ -65,6 +63,15 @@ internal static class IslandAgents
         var configured = Environment.GetEnvironmentVariable(variable);
         return !string.IsNullOrWhiteSpace(configured) && Path.IsPathFullyQualified(configured) ? configured
             : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), fallback);
+    }
+
+    internal static IEnumerable<string> WatchPaths(bool codex, bool copilot, bool claude, bool openCode)
+    {
+        if (codex) yield return Path.Combine(AgentHome("CODEX_HOME", ".codex"), "sessions");
+        if (copilot) yield return Path.Combine(AgentHome("COPILOT_HOME", ".copilot"), "session-state");
+        if (claude) yield return Path.Combine(AgentHome("CLAUDE_CONFIG_DIR", ".claude"), "projects");
+        if (openCode && OpenCodeDatabase() is { } file && Path.GetDirectoryName(file) is { } folder)
+            yield return folder;
     }
 
     private static string? OpenCodeDatabase()
@@ -166,15 +173,15 @@ internal static class IslandAgents
 
     internal static Task<IReadOnlyList<IslandAgentTurn>> ReadLiveAsync(bool codex, bool copilot, bool claude, bool openCode) => Task.Run<IReadOnlyList<IslandAgentTurn>>(() =>
     {
-        using var owner = Process.GetCurrentProcess();
+        var running = ProcessNames();
         var now = DateTime.Now;
-        var codexTurns = codex && (HasProcess("codex", owner.SessionId) || HasProcess("codex-app", owner.SessionId))
+        var codexTurns = codex && (running.Contains("codex") || running.Contains("codex-app"))
             ? LiveCodexTurns(AgentHome("CODEX_HOME", ".codex"), now) : [];
-        var copilotTurns = copilot && (HasProcess("copilot", owner.SessionId) || HasProcess("github-copilot", owner.SessionId))
+        var copilotTurns = copilot && (running.Contains("copilot") || running.Contains("github-copilot"))
             ? LiveCopilotTurns(AgentHome("COPILOT_HOME", ".copilot"), now) : [];
-        var claudeTurns = claude && HasProcess("claude", owner.SessionId)
+        var claudeTurns = claude && running.Contains("claude")
             ? LiveClaudeTurns(AgentHome("CLAUDE_CONFIG_DIR", ".claude"), now) : [];
-        var openCodeTurns = openCode && (HasProcess("opencode", owner.SessionId) || HasProcess("opencode-cli", owner.SessionId))
+        var openCodeTurns = openCode && (running.Contains("opencode") || running.Contains("opencode-cli"))
             ? LiveOpenCodeTurns(OpenCodeDatabase(), now) : [];
         return codexTurns.Concat(copilotTurns).Concat(claudeTurns).Concat(openCodeTurns).OrderBy(turn => turn.StartedUtc).ToArray();
     });
@@ -282,18 +289,25 @@ internal static class IslandAgents
 
     private static string? Column(IntPtr statement, int column) => Marshal.PtrToStringUTF8(sqlite3_column_text(statement, column));
 
-    private static bool HasProcess(string name, int session)
+    private static HashSet<string> ProcessNames()
     {
-        bool found = false;
-        foreach (var process in Process.GetProcessesByName(name))
+        using var current = Process.GetCurrentProcess();
+        var session = current.SessionId;
+        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var process in Process.GetProcesses())
         {
             using (process)
             {
-                try { found |= process.SessionId == session && !process.HasExited; }
+                try
+                {
+                    if (process.SessionId == session)
+                        names.Add(process.ProcessName);
+                }
                 catch (Exception error) when (error is InvalidOperationException or System.ComponentModel.Win32Exception) { }
             }
         }
-        return found;
+
+        return names;
     }
 
     internal static IReadOnlyList<IslandAgentTurn> LiveCodexTurns(string root, DateTime localNow) =>
@@ -358,21 +372,51 @@ internal static class IslandAgents
 
     private static IslandAgentTurn? ReadTurn(string path, DateTime now, Harness harness)
     {
+        lock (TailGate)
+        {
+            var cache = Tails.GetOrAdd((path, harness), _ => new Tail());
+            try
+            {
+                ReadTail(path, now, harness, cache);
+                return cache.Active is { } active && now - active.LastActivityUtc < LiveIdle ? active : null;
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return null; }
+        }
+    }
+
+    private static void ReadTail(string path, DateTime now, Harness harness, Tail cache)
+    {
+        var info = new FileInfo(path);
+        var written = info.LastWriteTimeUtc;
+        var created = info.CreationTimeUtc;
+        if (cache.Created == created && cache.Written == written && cache.Length == info.Length)
+            return;
+        using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        long size = file.Length;
+        bool append = created == cache.Created && size > cache.Length &&
+            size - cache.Offset <= MaximumTailBytes;
+        long offset = append ? cache.Offset : Math.Max(0, size - MaximumTailBytes);
+        int count = (int)(size - offset);
+        file.Position = offset;
+        var bytes = ArrayPool<byte>.Shared.Rent(count);
         try
         {
-            using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-            long size = file.Length;
-            int count = (int)Math.Min(size, MaximumTailBytes);
-            long offset = size - count;
-            file.Position = offset;
-            var bytes = new byte[count];
             int length = file.ReadAtLeast(bytes, count, false);
-            int start = offset == 0 ? 0 : Array.IndexOf(bytes, (byte)'\n', 0, length) + 1;
-            if (offset > 0 && start == 0)
-                return null;
-            IslandAgentTurn? active = null;
-            string? activeId = null;
-            bool finalReply = false;
+            int start = append || offset == 0 ? 0 : Array.IndexOf(bytes, (byte)'\n', 0, length) + 1;
+            if (!append && offset > 0 && start == 0)
+            {
+                cache.Created = created;
+                cache.Written = written;
+                cache.Length = size;
+                cache.Offset = size;
+                cache.Active = null;
+                cache.ActiveId = null;
+                cache.FinalReply = false;
+                return;
+            }
+            IslandAgentTurn? active = append ? cache.Active : null;
+            string? activeId = append ? cache.ActiveId : null;
+            bool finalReply = append && cache.FinalReply;
             while (start < length)
             {
                 int end = Array.IndexOf(bytes, (byte)'\n', start, length - start);
@@ -429,10 +473,15 @@ internal static class IslandAgents
                 }
                 catch (JsonException) { }
             }
-            return active is not null && now - active.LastActivityUtc < LiveIdle ? active : null;
+            cache.Created = created;
+            cache.Written = written;
+            cache.Length = size;
+            cache.Offset = offset + start;
+            cache.Active = active;
+            cache.ActiveId = activeId;
+            cache.FinalReply = finalReply;
         }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return null; }
-
+        finally { ArrayPool<byte>.Shared.Return(bytes, clearArray: true); }
     }
 
     private static void ReadCopilot(JsonElement envelope, DateTime moment, ref IslandAgentTurn? active, ref string? activeId, ref bool finalReply)

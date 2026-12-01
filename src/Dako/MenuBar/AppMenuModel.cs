@@ -5,10 +5,10 @@ using System.IO;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Threading;
 using Dako.Material;
 using Dako.Menus;
 using Forms = System.Windows.Forms;
+using static Dako.ShellStrings;
 
 namespace Dako.MenuBar;
 
@@ -26,42 +26,43 @@ internal sealed class AppMenuModel : IDisposable
         var version = ReadVersion(executable);
         List<MenuEntry> entries =
         [
-            new($"About {name}", Enabled: version is not null, StillValid: Current, Invoke: () =>
-                MessageBox.Show($"{version?.ProductName ?? name}\nVersion {version?.ProductVersion}", name))
+            new(string.Format(Text("TopBarAppAbout"), name), Enabled: version is not null, StillValid: Current, Invoke: () =>
+                MessageBox.Show((version?.ProductName ?? name) + Environment.NewLine +
+                    string.Format(Text("TopBarAppVersion"), version?.ProductVersion), name))
         ];
         var preferences = HelpSearch.Flatten(native).FirstOrDefault(item =>
             item.Entry.Enabled && string.Equals(item.Entry.Shortcut?.Replace(" ", ""), "Ctrl+,", StringComparison.OrdinalIgnoreCase));
         if (preferences is not null)
-            entries.Add(preferences.Entry with { Title = "Settings…" });
+            entries.Add(preferences.Entry with { Title = Text("TopBarAppSettings") });
         entries.AddRange(
         [
             MenuEntry.Separator,
-            new($"Hide {name}", StillValid: Current, Invoke: () => Hide(process, false, target)),
-            new("Hide Others", StillValid: Current, Invoke: () => Hide(process, true, target)),
-            new("Show All", Enabled: hidden.Count != 0, Invoke: () => Restore(hidden.Keys.ToArray())),
+            new(string.Format(Text("TopBarAppHide"), name), StillValid: Current, Invoke: () => Hide(process, false, target)),
+            new(Text("TopBarAppHideOthers"), StillValid: Current, Invoke: () => Hide(process, true, target)),
+            new(Text("TopBarAppShowAll"), Enabled: hidden.Count != 0, Invoke: () => Restore(hidden.Keys.ToArray())),
             MenuEntry.Separator,
-            new($"Quit {name}", StillValid: Current, Invoke: () => Quit(target, process, name, executable, settings))
+            new(string.Format(Text("TopBarAppQuit"), name), StillValid: Current, Invoke: () => Quit(target, process, name, executable, settings))
         ]);
         return entries;
     }
 
     internal static IReadOnlyList<MenuEntry> StandardView(IntPtr target) => Standard(
-        target, [("Zoom In", "Ctrl++", 0xBB), ("Zoom Out", "Ctrl+−", 0xBD), ("Full Screen", "F11", 0x7A)]);
+        target, [("TopBarAppZoomIn", "Ctrl++", 0xBB), ("TopBarAppZoomOut", "Ctrl+−", 0xBD), ("TopBarAppFullScreen", "F11", 0x7A)]);
 
     internal static IReadOnlyList<MenuEntry> StandardEdit(IntPtr target) => Standard(
         target,
         [
-            ("Undo", "Ctrl+Z", 0x5A), ("Redo", "Ctrl+Y", 0x59),
-            ("Cut", "Ctrl+X", 0x58), ("Copy", "Ctrl+C", 0x43), ("Paste", "Ctrl+V", 0x56),
-            ("Select All", "Ctrl+A", 0x41)
+            ("TopBarAppUndo", "Ctrl+Z", 0x5A), ("TopBarAppRedo", "Ctrl+Y", 0x59),
+            ("TopBarAppCut", "Ctrl+X", 0x58), ("Copy", "Ctrl+C", 0x43), ("TopBarAppPaste", "Ctrl+V", 0x56),
+            ("TopBarAppSelectAll", "Ctrl+A", 0x41)
         ]);
 
-    private static IReadOnlyList<MenuEntry> Standard(IntPtr target, (string Label, string Shortcut, ushort Key)[] commands)
+    private static IReadOnlyList<MenuEntry> Standard(IntPtr target, (string Resource, string Shortcut, ushort Key)[] commands)
     {
         uint process = WindowService.ProcessId(target);
         var result = new List<MenuEntry>(commands.Length + 2);
         foreach (var command in commands)
-            result.Add(new(command.Label, Shortcut: command.Shortcut,
+            result.Add(new(Text(command.Resource), Shortcut: command.Shortcut,
                 Enabled: process != 0,
                 StillValid: () => process != 0 && WindowService.Foreground == target && WindowService.ProcessId(target) == process,
                 Invoke: () =>
@@ -70,7 +71,7 @@ internal sealed class AppMenuModel : IDisposable
                     else InputInjection.ControlKeyPress(command.Key);
                 }));
         result.Add(MenuEntry.Separator);
-        result.Add(new("Standard commands", MenuKind.Header));
+        result.Add(new(Text("TopBarAppStandardCommands"), MenuKind.Header));
         return result;
     }
 
@@ -103,26 +104,31 @@ internal sealed class AppMenuModel : IDisposable
     private void ShowUndo(IntPtr target, Action undo)
     {
         undoToast?.Close();
-        var toast = OverlayHost.Create("Windows hidden", false, 224, 54);
+        var toast = OverlayHost.Create(Text("TopBarAppWindowsHidden"), false, 224, 54);
         undoToast = toast;
         GlassHost.Apply(toast, GlassKind.Acrylic);
         UtilityUi.ApplyTheme(toast.Resources);
-        var button = UtilityUi.Button("Undo", () => { undo(); toast.Close(); });
+        var button = UtilityUi.Button(Text("TopBarAppUndo"), () => { undo(); toast.Close(); });
         button.Focusable = false;
         var row = new DockPanel();
         DockPanel.SetDock(button, Dock.Right);
         row.Children.Add(button);
-        var label = new TextBlock { Text = "Other apps hidden", VerticalAlignment = VerticalAlignment.Center };
+        var label = new TextBlock { Text = Text("TopBarAppOtherAppsHidden"), TextWrapping = TextWrapping.Wrap,
+            VerticalAlignment = VerticalAlignment.Center };
         label.SetResourceReference(TextBlock.ForegroundProperty, "Label.Primary");
         row.Children.Add(label);
         toast.Content = new GlassSurface { Padding = new Thickness(9, 4, 4, 4), Child = row };
-        var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(4) };
-        timer.Tick += (_, _) => toast.Close();
-        toast.Closed += (_, _) => { timer.Stop(); undoToast = null; };
+        IDisposable? expiration = null;
+        toast.Closed += (_, _) =>
+        {
+            expiration?.Dispose();
+            if (ReferenceEquals(undoToast, toast)) undoToast = null;
+        };
         toast.WindowStartupLocation = WindowStartupLocation.Manual;
         OverlayHost.Position(toast, Forms.Screen.FromHandle(target).WorkingArea, top: false);
         toast.Show();
-        timer.Start();
+        if (ReferenceEquals(undoToast, toast))
+            expiration = UiScheduler.Current.At(toast.Dispatcher, DateTimeOffset.UtcNow.AddSeconds(4), toast.Close);
     }
 
     private static void Quit(IntPtr target, uint process, string name, string? executable, AppSettings settings)
@@ -130,7 +136,7 @@ internal sealed class AppMenuModel : IDisposable
         if (executable is not null && settings.InstalledFeatures.Contains(QuitProtectionFeature.Id) &&
             (settings.ProtectedApps.Contains(executable, StringComparer.OrdinalIgnoreCase) ||
              settings.QuitProtectionAppModes.Keys.Contains(executable, StringComparer.OrdinalIgnoreCase)) &&
-            MessageBox.Show($"Close all {name} windows?", Program.AppName, MessageBoxButton.YesNo,
+            MessageBox.Show(string.Format(Text("TopBarAppConfirmQuit"), name), Program.AppName, MessageBoxButton.YesNo,
                 MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes)
             return;
         if (WindowService.ProcessId(target) != process || !WindowService.IsApplicationWindow(target))

@@ -8,6 +8,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using static Dako.ShellStrings;
+using static Dako.ActivityArbiter;
 
 namespace Dako;
 
@@ -18,8 +19,6 @@ internal sealed class IslandActivityPicker : StackPanel
     private const double ChoiceHeight = 32;
     private const double CombinationHeight = 24;
     private const double Gap = 6;
-    private static readonly IslandCompactActivity[] Order = [IslandCompactActivity.Timer, IslandCompactActivity.Downloads,
-        IslandCompactActivity.Agents, IslandCompactActivity.Calendar, IslandCompactActivity.Music, IslandCompactActivity.KeepAwake];
     private readonly Grid choices = new();
     private readonly Dictionary<IslandCompactActivity, (Border Fill, Button Button)> buttons = new();
     private readonly Button combine;
@@ -38,7 +37,7 @@ internal sealed class IslandActivityPicker : StackPanel
     {
         Margin = new Thickness(SideInset, VerticalInset, SideInset, VerticalInset);
         Visibility = Visibility.Collapsed;
-        foreach (var activity in Order)
+        foreach (var activity in Choices(All))
         {
             var fill = new Border { CornerRadius = new CornerRadius(8),
                 Background = new SolidColorBrush(Color.FromArgb(31, 255, 255, 255)) };
@@ -47,7 +46,7 @@ internal sealed class IslandActivityPicker : StackPanel
         }
         highlight.RenderTransform = translate;
         choices.Children.Add(highlight);
-        foreach (var activity in Order)
+        foreach (var activity in Choices(All))
             choices.Children.Add(buttons[activity].Button);
         Children.Add(choices);
 
@@ -57,11 +56,11 @@ internal sealed class IslandActivityPicker : StackPanel
             FontSize = 11, FontWeight = FontWeights.Medium, Style = OverlayHost.ShellStyle("IslandDownloadFileButton"),
             Content = combineLabel
         };
-        var menu = new ContextMenu { Placement = PlacementMode.Bottom, PlacementTarget = combine };
+        var menu = new SurfaceContextMenu { Placement = PlacementMode.Bottom, PlacementTarget = combine };
         var all = IslandCompactActivity.Timer | IslandCompactActivity.Downloads | IslandCompactActivity.Calendar |
             IslandCompactActivity.Music | IslandCompactActivity.Agents;
-        foreach (var primary in Order)
-        foreach (var partner in Order)
+        foreach (var primary in Choices(all))
+        foreach (var partner in Choices(all))
         {
             if ((Companions(primary, all, true) & partner) == 0)
                 continue;
@@ -76,28 +75,6 @@ internal sealed class IslandActivityPicker : StackPanel
         combine.ContextMenu = menu;
         Children.Add(combine);
 
-    }
-
-    internal static IslandCompactActivity First(IslandCompactActivity available) =>
-        Order.FirstOrDefault(activity => (available & activity) != 0);
-
-    internal static IEnumerable<IslandCompactActivity> Choices(IslandCompactActivity available) =>
-        Order.Where(activity => (available & activity) != 0);
-
-    internal static int Count(IslandCompactActivity available) =>
-        System.Numerics.BitOperations.PopCount((uint)available);
-
-    internal static IslandCompactActivity Companions(IslandCompactActivity primary, IslandCompactActivity available, bool running)
-    {
-        if ((available & primary) == 0)
-            return IslandCompactActivity.None;
-        return available & (primary switch
-        {
-            IslandCompactActivity.Timer => IslandCompactActivity.Downloads |
-                (running ? IslandCompactActivity.Music | IslandCompactActivity.Calendar | IslandCompactActivity.Agents : IslandCompactActivity.None),
-            IslandCompactActivity.Calendar => IslandCompactActivity.Downloads | IslandCompactActivity.Music | IslandCompactActivity.Agents,
-            _ => IslandCompactActivity.None
-        });
     }
 
     internal static string Title(IslandCompactActivity activity) => Text(activity switch
@@ -156,7 +133,7 @@ internal sealed class IslandActivityPicker : StackPanel
         }
 
         string selectedStatus = Text("IslandTimerModeSelected");
-        foreach (var activity in Order)
+        foreach (var activity in Choices(All))
         {
             var button = buttons[activity].Button;
             bool chosen = !paired && activity == selected;
@@ -200,7 +177,7 @@ internal sealed class IslandActivityPicker : StackPanel
         for (int row = 0; row < 2 * rows - 1; row++)
             choices.RowDefinitions.Add(new RowDefinition { Height = new GridLength(row % 2 == 0 ? ChoiceHeight : Gap) });
         int index = 0;
-        foreach (var activity in Order)
+        foreach (var activity in Choices(All))
         {
             var (fill, button) = buttons[activity];
             bool visible = (available & activity) != 0;
@@ -222,7 +199,7 @@ internal sealed class IslandActivityPicker : StackPanel
         var button = buttons[IslandCompactActivity.Timer].Button;
         var face = new Typeface(button.FontFamily, button.FontStyle, button.FontWeight, button.FontStretch);
         double dpi = VisualTreeHelper.GetDpi(this).PixelsPerDip;
-        double widest = Order.Where(activity => (displayed & activity) != 0)
+        double widest = Choices(displayed)
             .Max(activity => new FormattedText(Title(activity), CultureInfo.CurrentUICulture,
                 FlowDirection, face, 12, Brushes.White, dpi).WidthIncludingTrailingWhitespace);
         return columns * (widest + 48) + (columns - 1) * Gap + 2 * SideInset;

@@ -1,5 +1,6 @@
 using System;
 using System.Globalization;
+using System.Linq;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -17,6 +18,8 @@ internal sealed class IslandCompactAgent : Button
     private readonly TextBlock reading = new() { FontSize = 15, FontWeight = FontWeights.Medium, Foreground = Brushes.White };
     private readonly double readingInset;
     private readonly double markWidth;
+    private (int Length, string Culture, double Dpi)? measured;
+    private double preferredWidth;
     private const double CameraPadding = 6;
 
     internal IslandCompactAgent(double cameraWidth, double height, Func<double, double, double> inset, Action open)
@@ -56,10 +59,17 @@ internal sealed class IslandCompactAgent : Button
         reading.Text = value;
         AutomationProperties.SetItemStatus(this, oldest.Provider + ", " + value);
         ToolTip = oldest.Provider + ", " + value;
+        var culture = CultureInfo.CurrentUICulture;
+        double dpi = VisualTreeHelper.GetDpi(this).PixelsPerDip;
+        var layout = (value.Length, culture.Name, dpi);
+        if (measured == layout) return preferredWidth;
+        measured = layout;
+        string sample = string.Concat(value.Select(character => char.IsDigit(character) ? '0' : character));
         var face = new Typeface(FontFamily, FontStyle, FontWeights.Medium, FontStretch);
-        double width = new FormattedText(value, CultureInfo.CurrentUICulture, FlowDirection, face, 15,
-            Brushes.White, VisualTreeHelper.GetDpi(this).PixelsPerDip).WidthIncludingTrailingWhitespace;
-        return Math.Clamp(Math.Ceiling(Math.Max(width + readingInset, markWidth) + CameraPadding), MinimumRoom, 80);
+        double width = new FormattedText(sample, culture, FlowDirection, face, 15,
+            Brushes.White, dpi).WidthIncludingTrailingWhitespace;
+        preferredWidth = Math.Clamp(Math.Ceiling(Math.Max(width + readingInset, markWidth) + CameraPadding), MinimumRoom, 80);
+        return preferredWidth;
     }
 
     internal static string Clock(TimeSpan elapsed)

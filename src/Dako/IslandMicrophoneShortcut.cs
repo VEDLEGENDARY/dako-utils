@@ -3,7 +3,6 @@ using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Media;
-using System.Windows.Threading;
 using static Dako.ShellStrings;
 
 namespace Dako;
@@ -12,55 +11,55 @@ namespace Dako;
 // disposes a microphone request made by the mixer or its global shortcut.
 internal sealed class IslandMicrophoneShortcut : IslandControlToggleTile
 {
-    private readonly Func<bool?> read;
+    private readonly Func<bool> available;
     private readonly Action toggle;
-    private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(1) };
-    private bool failed;
+    private IDisposable? watch;
     private string? displayedTitle;
 
-    internal IslandMicrophoneShortcut(Func<bool?> read, Action toggle)
+    internal IslandMicrophoneShortcut(Func<bool> available, Action toggle)
     {
-        this.read = read;
+        this.available = available;
         this.toggle = toggle;
         IslandControlTile.Configure(this, "microphone", Text("IslandMuteMicrophone"), Toggle);
         IsEnabled = false;
-        Loaded += (_, _) => { if (IsVisible) { RefreshState(); timer.Start(); } };
-        IsVisibleChanged += (_, _) =>
-        {
-            if (!IsLoaded) return;
-            if (IsVisible) { RefreshState(); timer.Start(); } else timer.Stop();
-        };
-        Unloaded += (_, _) => timer.Stop();
-        timer.Tick += (_, _) => RefreshState();
+        Loaded += (_, _) => SyncWatch();
+        IsVisibleChanged += (_, _) => SyncWatch();
+        Unloaded += (_, _) => StopWatching();
     }
 
-    internal void RefreshState()
+    private void SyncWatch()
+    {
+        if (!IsLoaded || !IsVisible)
+        {
+            StopWatching();
+            return;
+        }
+        if (available()) watch ??= AudioModel.Watch(RefreshState);
+        else StopWatching();
+        RefreshState(AudioModel.Current);
+    }
+
+    private void StopWatching()
+    {
+        watch?.Dispose();
+        watch = null;
+    }
+
+    private void RefreshState(AudioSnapshot? snapshot)
     {
         if (!IsLoaded || !IsVisible) return;
-        try
+        var muted = available() ? snapshot?.MicrophonesMuted : null;
+        IsEnabled = muted is not null;
+        Refresh(muted == true, muted == true ? "microphoneMuted" : "microphone", Color.FromRgb(255, 69, 58), whiteInk: true);
+        var title = Text(muted == true ? "IslandUnmuteMicrophone" : "IslandMuteMicrophone");
+        if (displayedTitle != title)
         {
-            var muted = read();
-            failed = false;
-            IsEnabled = muted is not null;
-            Refresh(muted == true, muted == true ? "microphoneMuted" : "microphone", Color.FromRgb(255, 69, 58), whiteInk: true);
-            var title = Text(muted == true ? "IslandUnmuteMicrophone" : "IslandMuteMicrophone");
-            if (displayedTitle != title)
-            {
-                IslandControlTile.SetTitle(this, title);
-                displayedTitle = title;
-            }
-            else ToolTip = title;
-            AutomationProperties.SetHelpText(this, muted is null ? Text("IslandNoMicrophones") : title);
-            if (muted is null) ToolTip = Text("IslandNoMicrophones");
+            IslandControlTile.SetTitle(this, title);
+            displayedTitle = title;
         }
-        catch (Exception error) when (IsAudioError(error))
-        {
-            if (!failed) SettingsStore.Log(error);
-            failed = true;
-            IsEnabled = false;
-            ToolTip = Text("IslandMicrophoneFailed");
-            AutomationProperties.SetHelpText(this, Text("IslandMicrophoneFailed"));
-        }
+        var detail = muted is null ? Text("IslandNoMicrophones") : title;
+        ToolTip = detail;
+        AutomationProperties.SetHelpText(this, detail);
     }
 
     private void Toggle()
@@ -70,12 +69,11 @@ internal sealed class IslandMicrophoneShortcut : IslandControlToggleTile
         catch (Exception error) when (IsAudioError(error))
         {
             SettingsStore.Log(error);
-            RefreshState();
+            RefreshState(AudioModel.Current);
             ToolTip = Text("IslandMicrophoneFailed");
             AutomationProperties.SetHelpText(this, Text("IslandMicrophoneFailed"));
             return;
         }
-        RefreshState();
     }
 
     private static bool IsAudioError(Exception error) => error is COMException or UnauthorizedAccessException or InvalidOperationException;

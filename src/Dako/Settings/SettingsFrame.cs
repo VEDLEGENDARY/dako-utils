@@ -20,11 +20,6 @@ namespace Dako;
 
 internal sealed class SettingsFrame : DockPanel
 {
-    private static readonly ResourceDictionary Styles = new()
-    {
-        Source = new Uri("/Dako;component/Settings/SettingsTheme.xaml", UriKind.Relative)
-    };
-
     internal TabControl? Tabs { get; private set; }
 
     internal SettingsFrame(Window window)
@@ -52,7 +47,7 @@ internal sealed class SettingsFrame : DockPanel
         {
             bool restored = window.WindowState != WindowState.Maximized;
             maximize.Content = restored ? "\uE922" : "\uE923";
-            maximize.ToolTip = restored ? "Maximize" : "Restore";
+            maximize.ToolTip = ShellStrings.Text(restored ? "WindowCaptionMaximize" : "WindowCaptionRestore");
             AutomationProperties.SetName(maximize, (string)maximize.ToolTip);
         };
         caption.Children.Add(new TextBlock { Text = window.Title, Margin = new Thickness(14, 0, 0, 0),
@@ -61,8 +56,8 @@ internal sealed class SettingsFrame : DockPanel
 
         Button Add(string glyph, string name, Action action)
         {
-            var button = new Button { Content = glyph, Style = (Style)Styles["SettingsCaption"], ToolTip = name, Tag = name };
-            AutomationProperties.SetName(button, name);
+            var button = new Button { Content = glyph, Style = OverlayHost.ShellStyle("SettingsCaption"), ToolTip = ShellStrings.Text("WindowCaption" + name), Tag = name };
+            AutomationProperties.SetName(button, (string)button.ToolTip);
             WindowChrome.SetIsHitTestVisibleInChrome(button, true);
             DockPanel.SetDock(button, Dock.Right);
             button.Click += (_, _) => action();
@@ -75,7 +70,7 @@ internal sealed class SettingsFrame : DockPanel
     {
         if (Tabs is not null) Children.Remove(Tabs);
         Tabs = tabs;
-        tabs.Style = (Style)Styles["SettingsNavigation"];
+        tabs.Style = OverlayHost.ShellStyle("SettingsNavigation");
         tabs.Margin = new Thickness(14, 8, 14, 12);
         var search = new SearchField(ShellStrings.Text("SearchSettings"));
         var matches = new ListBox { MaxHeight = 270, Margin = new Thickness(0, 4, 0, 0), Visibility = Visibility.Collapsed };
@@ -125,8 +120,8 @@ internal sealed class SettingsFrame : DockPanel
     {
         var styles = new (Icon Icon, string Tint)[]
         {
-            (Icon.Settings, "#656672"), (Icon.Apps, "#326DF1"),
-            (Icon.Focus, "#28834C"), (Icon.Keyboard, "#BA570E")
+            (Icon.Settings, "Settings.BadgeGeneral"), (Icon.Apps, "Settings.BadgeFeatures"),
+            (Icon.Focus, "Settings.BadgePermissions"), (Icon.Keyboard, "Settings.BadgeShortcuts")
         };
         for (int i = 0; i < styles.Length && i < tabs.Items.Count; i++)
             if (tabs.Items[i] is TabItem { Header: string label } tab)
@@ -142,10 +137,10 @@ internal sealed class SettingsFrame : DockPanel
 
     private static void SetHeader(TabItem tab, string label, Icon icon, string tint)
     {
-        var badgeColor = new SolidColorBrush((Color)ColorConverter.ConvertFromString(tint));
-        badgeColor.Freeze();
-        var glyph = new Border { Width = 22, Height = 22, CornerRadius = new CornerRadius(6),
+        var glyph = new Border { Width = 22, Height = 22,
             Margin = new Thickness(0, 0, 8, 0), Child = IconRegistry.Create(icon, 15, "Icon.OnColor") };
+        glyph.SetResourceReference(Border.CornerRadiusProperty, "Radius.Control");
+        glyph.SetResourceReference(Border.BackgroundProperty, tint);
         glyph.SetResourceReference(Border.BorderBrushProperty, "Focus.Stroke");
         glyph.Loaded += (_, _) =>
         {
@@ -173,7 +168,7 @@ internal sealed class SettingsFrame : DockPanel
             }
             else
             {
-                glyph.Background = badgeColor;
+                glyph.SetResourceReference(Border.BackgroundProperty, tint);
                 glyph.BorderThickness = new Thickness();
             }
         }
@@ -184,6 +179,7 @@ internal sealed class SettingsFrame : DockPanel
         string? own = root switch
         {
             TextBlock text => text.Text,
+            PopUpButton { Label: string label } => label,
             ContentControl { Content: string label } => label,
             _ => null
         };

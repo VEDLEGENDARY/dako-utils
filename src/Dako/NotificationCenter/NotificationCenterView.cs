@@ -24,10 +24,7 @@ internal sealed class NotificationCenterView : Grid, IDisposable
     private readonly NotificationCalendarView calendar;
     private readonly HashSet<string> expanded = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<(TextBlock Text, Func<string?> Describe)> widgetStatus = [];
-    private readonly DispatcherTimer widgetTimer = new(DispatcherPriority.Background)
-    {
-        Interval = TimeSpan.FromSeconds(1)
-    };
+    private IDisposable? widgetJob;
     private IslandNotification[] items = [];
     private Action? stopWatching;
     private bool refreshing;
@@ -46,19 +43,21 @@ internal sealed class NotificationCenterView : Grid, IDisposable
         body.Children.Add(calendar);
         if (widgets.Count > 0)
         {
-            body.Children.Add(Heading("Widgets"));
+            body.Children.Add(Heading(Text("NotificationWidgets")));
             body.Children.Add(CreateWidgets(widgets));
         }
-        Children.Add(new ScrollViewer { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
+        var scroll = new ScrollViewer { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        scroll.SetResourceReference(StyleProperty, "Surface.ScrollViewer");
+        Children.Add(scroll);
         Loaded += Opened;
-        widgetTimer.Tick += (_, _) => UpdateWidgets();
+        Loaded += WidgetsLoaded;
+        IsVisibleChanged += WidgetVisibilityChanged;
+        Unloaded += WidgetsUnloaded;
     }
 
     private async void Opened(object sender, RoutedEventArgs args)
     {
         Loaded -= Opened;
-        UpdateWidgets();
-        if (widgetStatus.Count > 0) widgetTimer.Start();
         _ = calendar.LoadAsync();
         if (IslandNotifications.SupportsAccess())
             await RefreshAsync();
@@ -188,8 +187,8 @@ internal sealed class NotificationCenterView : Grid, IDisposable
                 {
                     bool open = expanded.Contains(group.Key);
                     Populate(open ? messages.Length : 1);
-                    toggle.Content = open ? "Show less" : $"Show all {messages.Length}";
-                    AutomationProperties.SetItemStatus(toggle, open ? "Expanded" : "Collapsed");
+                    toggle.Content = open ? Text("NotificationShowLess") : string.Format(Text("NotificationShowAll"), messages.Length);
+                    AutomationProperties.SetItemStatus(toggle, Text(open ? "NotificationExpanded" : "NotificationCollapsed"));
                 }
             }
             else
@@ -214,7 +213,7 @@ internal sealed class NotificationCenterView : Grid, IDisposable
         dismiss.VerticalAlignment = VerticalAlignment.Top;
         dismiss.Margin = new Thickness(6, 0, 0, 0);
         dismiss.Padding = new Thickness(0);
-        AutomationProperties.SetName(dismiss, $"Dismiss {title}");
+        AutomationProperties.SetName(dismiss, string.Format(Text("NotificationDismiss"), title));
         DockPanel.SetDock(dismiss, Dock.Right);
         row.Children.Add(dismiss);
         var details = new StackPanel();
@@ -306,6 +305,28 @@ internal sealed class NotificationCenterView : Grid, IDisposable
         }
     }
 
+    private void WidgetsLoaded(object sender, RoutedEventArgs args) => SyncWidgetUpdates();
+    private void WidgetVisibilityChanged(object sender, DependencyPropertyChangedEventArgs args) => SyncWidgetUpdates();
+    private void WidgetsUnloaded(object sender, RoutedEventArgs args) => StopWidgetUpdates();
+
+    private void SyncWidgetUpdates()
+    {
+        if (disposed || !IsLoaded || !IsVisible || widgetStatus.Count == 0)
+        {
+            StopWidgetUpdates();
+            return;
+        }
+        if (widgetJob is not null) return;
+        UpdateWidgets();
+        widgetJob = UiScheduler.Current.Every(Dispatcher, TimeSpan.FromSeconds(1), UpdateWidgets);
+    }
+
+    private void StopWidgetUpdates()
+    {
+        widgetJob?.Dispose();
+        widgetJob = null;
+    }
+
     private static void OpenPrivacySettings() =>
         Process.Start(new ProcessStartInfo("ms-settings:privacy-notifications") { UseShellExecute = true })?.Dispose();
 
@@ -335,9 +356,13 @@ internal sealed class NotificationCenterView : Grid, IDisposable
 
     public void Dispose()
     {
+        if (disposed) return;
         disposed = true;
         Loaded -= Opened;
-        widgetTimer.Stop();
+        Loaded -= WidgetsLoaded;
+        IsVisibleChanged -= WidgetVisibilityChanged;
+        Unloaded -= WidgetsUnloaded;
+        StopWidgetUpdates();
         StopWatching();
         calendar.Dispose();
     }

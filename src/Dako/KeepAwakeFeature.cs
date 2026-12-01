@@ -347,7 +347,7 @@ internal sealed class KeepAwakeFeature(HotkeyService hotkeys, Func<AppSettings> 
             BatteryMeetsMinimum(power.BatteryLifePercent, minimum);
     }
 
-    internal static string FormatRemaining(long milliseconds)
+    private static string FormatRemaining(long milliseconds)
     {
         var seconds = (Math.Max(0, milliseconds) + 999) / 1000;
         return string.Format(Text("KeepAwakeRemaining"), $"{seconds / 3600}:{seconds / 60 % 60:00}:{seconds % 60:00}");

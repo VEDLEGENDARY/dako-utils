@@ -1,0 +1,56 @@
+<UserControl x:Class="Dako.IslandExpandedView" x:ClassModifier="internal"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:Dako.Controls">
+    <StackPanel>
+        <Grid x:Name="Header" Margin="{DynamicResource Spacing.After12}">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition/>
+                <ColumnDefinition x:Name="CenterSpace"/>
+                <ColumnDefinition/>
+            </Grid.ColumnDefinitions>
+            <DockPanel VerticalAlignment="Center" ClipToBounds="True">
+                <Button x:Name="Sections" DockPanel.Dock="Left"
+                        Style="{DynamicResource IslandIconButton}" Background="Transparent" Padding="0"
+                        Foreground="{DynamicResource Island.LabelSecondary}" Margin="0,0,6,0"
+                        AutomationProperties.HelpText="{controls:Localized IslandSectionKeyboardHelp}"/>
+                <Grid>
+                    <TextBlock x:Name="PageTitle" Style="{DynamicResource Type.Title}"
+                               Text="{controls:Localized IslandSections}" Foreground="{DynamicResource Island.Label}"
+                               TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
+                               AutomationProperties.HeadingLevel="Level1" Margin="7,0,0,0" VerticalAlignment="Center"/>
+                    <ContentPresenter x:Name="SearchSlot"/>
+                    <Button x:Name="CalendarHeading" Style="{DynamicResource IslandBandButton}"
+                            Background="Transparent" Visibility="Collapsed" Padding="7,0"
+                            Foreground="{DynamicResource Island.Label}" FontFamily="{DynamicResource Font.Interface}"
+                            FontSize="{DynamicResource Font.Body}" FontWeight="SemiBold"
+                            MinHeight="{DynamicResource Control.Compact}" HorizontalAlignment="Left"/>
+                    <ContentControl x:Name="ControlsBand" Visibility="Collapsed" VerticalAlignment="Center"
+                                    HorizontalContentAlignment="Stretch"/>
+                    <Button x:Name="DownloadsHeading" Style="{DynamicResource IslandBandButton}"
+                            Visibility="Collapsed" Padding="7,0" Foreground="{DynamicResource Island.Label}"
+                            FontFamily="{DynamicResource Font.Interface}" FontSize="{DynamicResource Font.Body}"
+                            FontWeight="Medium" HorizontalAlignment="Left" MaxWidth="300"
+                            MinHeight="{DynamicResource Control.Compact}"/>
+                </Grid>
+            </DockPanel>
+            <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                <ContentControl x:Name="BrightnessBand" Visibility="Collapsed" VerticalAlignment="Center"
+                                HorizontalContentAlignment="Stretch"/>
+                <StackPanel x:Name="CalendarNavigation" Orientation="Horizontal" Visibility="Collapsed">
+                    <Button x:Name="CalendarBack" Style="{DynamicResource IslandIconButton}" Background="Transparent" Padding="0"/>
+                    <Button x:Name="CalendarToday" Style="{DynamicResource IslandIconButton}" Background="Transparent" Padding="0"/>
+                    <Button x:Name="CalendarForward" Style="{DynamicResource IslandIconButton}" Background="Transparent" Padding="0"/>
+                    <Button x:Name="CalendarFile" Style="{DynamicResource IslandIconButton}" Background="Transparent"
+                            Margin="6,0,0,0" Padding="0"/>
+                </StackPanel>
+                <Button x:Name="Pin" Style="{DynamicResource IslandIconButton}" Background="{DynamicResource Island.StateHover}"
+                        Padding="0" Visibility="Collapsed" HorizontalAlignment="Right" VerticalAlignment="Center"
+                        Margin="6,0,0,0"/>
+            </StackPanel>
+        </Grid>
+        <ScrollViewer x:Name="PageScroller" VerticalScrollBarVisibility="Auto" Style="{DynamicResource IslandScrollViewer}">
+            <ContentControl x:Name="Page" HorizontalContentAlignment="Stretch"/>
+        </ScrollViewer>
+    </StackPanel>
+</UserControl>

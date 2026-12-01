@@ -17,7 +17,7 @@ internal sealed class IslandVolumeControls : Grid
     private readonly Button mute;
     private readonly Slider level;
     private readonly Button picker;
-    private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(1) };
+    private IDisposable? audioWatch;
     private readonly Func<(AudioEndpoint[] Outputs, string? Default)> read;
     private readonly Action<string, float?, bool?> set;
     private readonly Action<string> select;
@@ -35,11 +35,11 @@ internal sealed class IslandVolumeControls : Grid
         this.mixer = mixer;
         this.read = read ?? (() =>
         {
-            audio ??= new AudioService();
-            return (audio.Endpoints(DataFlow.Render), audio.Default(DataFlow.Render));
+            var current = AudioModel.Current;
+            return (current?.Outputs ?? [], current?.DefaultOutput);
         });
-        this.set = set ?? ((id, volume, muted) => audio!.SetEndpoint(id, volume, muted));
-        this.select = select ?? (id => audio!.Switch(id, DataFlow.Render));
+        this.set = set ?? ((id, volume, muted) => (audio ??= new AudioService()).SetEndpoint(id, volume, muted));
+        this.select = select ?? (id => (audio ??= new AudioService()).Switch(id, DataFlow.Render));
         Height = 28;
         ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(18) });
         ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -69,11 +69,26 @@ internal sealed class IslandVolumeControls : Grid
         picker.Click += (_, _) => OpenPicker();
         SetColumn(picker, 2);
         Children.Add(picker);
-        timer.Tick += (_, _) => Refresh();
-        Loaded += (_, _) => { Refresh(); timer.Start(); };
+        void Watch()
+        {
+            if (IsLoaded && IsVisible)
+            {
+                if (read is null) audioWatch ??= AudioModel.Watch(_ => Refresh());
+                Refresh();
+            }
+            else
+            {
+                audioWatch?.Dispose();
+                audioWatch = null;
+            }
+        }
+        Loaded += (_, _) => Watch();
+        IsVisibleChanged += (_, _) => Watch();
+        level.LostMouseCapture += (_, _) => Refresh();
         Unloaded += (_, _) =>
         {
-            timer.Stop();
+            audioWatch?.Dispose();
+            audioWatch = null;
             if (picker.ContextMenu is { } menu) menu.IsOpen = false;
             audio?.Dispose();
             audio = null;
@@ -117,7 +132,7 @@ internal sealed class IslandVolumeControls : Grid
     private void OpenPicker()
     {
         Refresh();
-        var menu = new ContextMenu { PlacementTarget = picker };
+        var menu = new SurfaceContextMenu { PlacementTarget = picker };
         try
         {
             foreach (var endpoint in read().Outputs)

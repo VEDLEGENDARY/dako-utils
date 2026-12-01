@@ -40,19 +40,22 @@ internal sealed record IslandAppointment(DateTime Start, DateTime? End, bool All
 
 internal sealed class IslandCalendarTooLargeException() : IOException("The calendar file exceeds 8 MiB.");
 
+internal readonly record struct CalendarStamp(DateTime Day, DateTime LastWrite, long Length, long Version);
+
 internal static class IslandCalendar
 {
-    internal static (DateTime Day, DateTime LastWrite, long Length) Stamp(string path)
+    internal static CalendarStamp Stamp(string path)
     {
         var day = DateTime.Today;
         try
         {
             var file = new FileInfo(path);
-            if (file.Exists)
-                return (day, file.LastWriteTimeUtc, file.Length);
+            var version = CalendarStore.Version(file.FullName);
+            return file.Exists ? new CalendarStamp(day, file.LastWriteTimeUtc, file.Length, version)
+                : new CalendarStamp(day, default, -1, version);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException) { }
-        return (day, default, -1);
+        return new CalendarStamp(day, default, -1, 0);
     }
 
     internal static DateTime WeekStart(DateTime day) => day.Date.AddDays(-((7 + (int)day.DayOfWeek -
@@ -63,16 +66,11 @@ internal static class IslandCalendar
         const int occurrenceLimit = 512;
         if (days is < 1 or > 62)
             throw new ArgumentOutOfRangeException(nameof(days));
-        using var file = File.OpenRead(path);
-        if (file.Length > 8 * 1024 * 1024)
-            throw new IslandCalendarTooLargeException();
-
-        var calendars = CalendarCollection.Load(file);
         var calendarIdentity = Path.GetFullPath(path).ToUpperInvariant();
         var today = localToday.Date;
         var first = new CalDateTime(today, TimeZoneInfo.Local.Id);
         var last = new CalDateTime(today.AddDays(days), TimeZoneInfo.Local.Id);
-        return calendars.SelectMany(calendar =>
+        return CalendarStore.Read(path, calendars => calendars.SelectMany(calendar =>
         {
             string name = calendar.Properties.Get<string>("X-WR-CALNAME")?.Trim() ?? string.Empty;
             if (name.Length == 0)
@@ -101,7 +99,7 @@ internal static class IslandCalendar
             .Where(item => item.Start >= today || item.End > today)
             .OrderBy(item => item.Start)
             .Take(occurrenceLimit)
-            .ToArray();
+            .ToArray());
     }
 
     private static string CountdownIdentity(string calendar, CalendarEvent appointment, CalDateTime start)

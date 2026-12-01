@@ -15,6 +15,7 @@ internal sealed class IslandCalendarMonthGrid : Grid
 {
     private readonly Action<DateTime> select;
     private readonly bool shellTheme;
+    private (DateTime Month, DateTime? Selected, DateTime Today, double Height, IReadOnlyList<IslandAppointment> Items)? rendered;
 
     internal IslandCalendarMonthGrid(Action<DateTime> select, bool shellTheme = false)
     {
@@ -25,12 +26,17 @@ internal sealed class IslandCalendarMonthGrid : Grid
 
     internal void Update(DateTime month, DateTime? selected, DateTime now, IReadOnlyList<IslandAppointment> events, double height)
     {
+        var first = IslandCalendar.WeekStart(new DateTime(month.Year, month.Month, 1));
+        var display = (new DateTime(month.Year, month.Month, 1), selected?.Date, now.Date, height, events);
+        if (rendered == display)
+            return;
+        rendered = display;
+
         DateTime? focused = IsKeyboardFocusWithin && Keyboard.FocusedElement is Button { Tag: DateTime focusedDate } ? focusedDate : null;
         Button? replacement = null;
         Height = height;
         double rowHeight = Math.Min(30, Math.Max(16, Math.Floor((height - 14) / 6)));
         double circle = Math.Min(24, rowHeight - 3);
-        var first = IslandCalendar.WeekStart(new DateTime(month.Year, month.Month, 1));
         Children.Clear();
         RowDefinitions.Clear();
         ColumnDefinitions.Clear();
@@ -50,14 +56,14 @@ internal sealed class IslandCalendarMonthGrid : Grid
             SetColumn(label, column);
             Children.Add(label);
         }
+        var agenda = CalendarIndex.For(events);
         for (int index = 0; index < 42; index++)
         {
             var date = first.AddDays(index);
             bool today = date.Date == now.Date;
             bool chosen = selected?.Date == date.Date;
             bool inMonth = date.Month == month.Month && date.Year == month.Year;
-            var colors = events.Where(item => item.OccursOn(date)).OrderByDescending(item => item.AllDay)
-                .ThenBy(item => item.Start).Select(item => item.CalendarColor).Distinct().Take(3).ToArray();
+            var colors = agenda.On(date).Select(item => item.CalendarColor).Distinct().Take(3).ToArray();
             var content = new StackPanel { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
             var number = new TextBlock { Text = date.Day.ToString(CultureInfo.CurrentCulture), FontSize = Math.Min(11, circle * .62),
                 FontWeight = today || chosen ? FontWeights.Bold : FontWeights.Medium,

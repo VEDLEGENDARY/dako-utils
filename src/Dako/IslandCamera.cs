@@ -18,6 +18,9 @@ internal sealed class IslandCamera : IDisposable
     private MediaCapture? capture;
     private MediaFrameReader? reader;
     private TimeSpan? lastFrameTime;
+    private WriteableBitmap? preview;
+    private Windows.Storage.Streams.Buffer? frameBuffer;
+    private byte[]? pixels;
 
     internal event Action<int>? Failed;
 
@@ -80,12 +83,18 @@ internal sealed class IslandCamera : IDisposable
         var width = bitmap.PixelWidth;
         var height = bitmap.PixelHeight;
         var stride = checked(width * 4);
-        var bytes = new Windows.Storage.Streams.Buffer(checked((uint)(stride * height)));
-        bytes.Length = bytes.Capacity;
-        bitmap.CopyToBuffer(bytes);
-        var image = BitmapSource.Create(width, height, 96, 96, PixelFormats.Bgra32, null, bytes.ToArray(), stride);
+        if (preview is null || preview.PixelWidth != width || preview.PixelHeight != height)
+        {
+            preview = new WriteableBitmap(width, height, 96, 96, PixelFormats.Bgra32, null);
+            pixels = new byte[checked(stride * height)];
+            frameBuffer = new Windows.Storage.Streams.Buffer((uint)pixels.Length);
+            frameBuffer.Length = frameBuffer.Capacity;
+        }
+        bitmap.CopyToBuffer(frameBuffer);
+        frameBuffer!.CopyTo(0, pixels, 0, pixels!.Length);
+        preview.WritePixels(new System.Windows.Int32Rect(0, 0, width, height), pixels, stride, 0);
         lastFrameTime = timestamp;
-        return image;
+        return preview;
     }
 
     public void Dispose()
@@ -95,6 +104,9 @@ internal sealed class IslandCamera : IDisposable
         reader = null;
         capture = null;
         lastFrameTime = null;
+        preview = null;
+        frameBuffer = null;
+        pixels = null;
         try { currentReader?.Dispose(); }
         finally
         {

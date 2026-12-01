@@ -1,0 +1,30 @@
+<Button x:Class="Dako.IslandCalendarCard" x:ClassModifier="internal"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="clr-namespace:Dako.Controls"
+        Style="{DynamicResource CalendarEventButton}" Padding="{DynamicResource Spacing.12}"
+        ClipToBounds="True" HorizontalContentAlignment="Stretch" MinHeight="{DynamicResource Control.Standard}"
+        AutomationProperties.HelpText="{controls:Localized IslandCalendarOpen}">
+    <DockPanel>
+        <Border x:Name="CalendarColor" DockPanel.Dock="Left" Width="3" CornerRadius="{DynamicResource Radius.Pill}"
+                Margin="0,0,8,0"/>
+        <StackPanel>
+            <TextBlock x:Name="StateText" Style="{DynamicResource Type.BodyStrong}" Foreground="{DynamicResource Island.LabelSecondary}"
+                       Visibility="Collapsed" Margin="0,0,0,4"/>
+            <TextBlock x:Name="TitleText" Style="{DynamicResource Type.BodyStrong}" Foreground="{DynamicResource Island.Label}"/>
+            <DockPanel Margin="0,4,0,0">
+                <ContentPresenter x:Name="CountdownIcon" DockPanel.Dock="Left" VerticalAlignment="Center"
+                                  Visibility="Collapsed" Margin="0,0,4,0"/>
+                <TextBlock x:Name="TimeText" Style="{DynamicResource Type.Caption}" Foreground="{DynamicResource Island.LabelSecondary}"
+                           Typography.NumeralAlignment="Tabular"/>
+            </DockPanel>
+            <TextBlock x:Name="CalendarNameText" Style="{DynamicResource Type.Caption}" Foreground="{DynamicResource Island.LabelSecondary}"
+                       TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" Margin="0,4,0,0" Visibility="Collapsed"/>
+            <DockPanel x:Name="LocationRow" Margin="0,4,0,0" Visibility="Collapsed">
+                <ContentPresenter x:Name="LocationIcon" DockPanel.Dock="Left" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                <TextBlock x:Name="LocationText" Style="{DynamicResource Type.Caption}" Foreground="{DynamicResource Island.LabelSecondary}"
+                           TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"/>
+            </DockPanel>
+        </StackPanel>
+    </DockPanel>
+</Button>

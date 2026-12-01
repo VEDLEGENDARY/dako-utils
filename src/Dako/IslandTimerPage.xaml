@@ -1,0 +1,70 @@
+<UserControl x:Class="Dako.IslandTimerPage" x:ClassModifier="internal"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:Dako"
+             xmlns:controls="clr-namespace:Dako.Controls">
+    <UserControl.Resources>
+        <Style x:Key="ModeTab" TargetType="Button">
+            <Setter Property="MinHeight" Value="{DynamicResource Control.Compact}"/>
+            <Setter Property="Padding" Value="4,0"/>
+            <Setter Property="Margin" Value="0,0,8,0"/>
+            <Setter Property="FontFamily" Value="{DynamicResource Font.Interface}"/>
+            <Setter Property="FontSize" Value="{DynamicResource Font.Body}"/>
+            <Setter Property="Foreground" Value="{DynamicResource Island.LabelSecondary}"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="ControlOutline" Padding="{TemplateBinding Padding}" Background="Transparent"
+                                BorderThickness="{DynamicResource Focus.Thickness}" BorderBrush="Transparent"
+                                CornerRadius="{DynamicResource Radius.Control}">
+                            <Grid>
+                                <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center"/>
+                                <Border x:Name="Indicator" Height="2" Background="{DynamicResource Island.TimerInk}"
+                                        VerticalAlignment="Bottom" Visibility="Hidden" IsHitTestVisible="False"/>
+                            </Grid>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="Tag" Value="True">
+                                <Setter Property="Foreground" Value="{DynamicResource Island.Label}"/>
+                                <Setter TargetName="Indicator" Property="Visibility" Value="Visible"/>
+                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="ControlOutline" Property="Background" Value="{DynamicResource Island.StateHover}"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="ControlOutline" Property="BorderBrush" Value="{DynamicResource Focus.Stroke}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </UserControl.Resources>
+    <StackPanel>
+        <DockPanel Margin="{DynamicResource Spacing.After12}">
+            <Button x:Name="StartReset" DockPanel.Dock="Right" Style="{DynamicResource TimerStartButton}"
+                    Content="{controls:Localized IslandTimerStart}" MinHeight="{DynamicResource Control.Compact}"
+                    Click="StartOrReset" Padding="10,0"/>
+            <TextBlock x:Name="Phase" Style="{DynamicResource Type.BodyStrong}" Foreground="{DynamicResource Island.TimerInk}"
+                       VerticalAlignment="Center" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite"/>
+            <WrapPanel x:Name="Modes" Orientation="Horizontal">
+                <Button x:Name="TimerModeTab" Style="{StaticResource ModeTab}" Content="{controls:Localized IslandTimer}" Click="ChooseMode"/>
+                <Button x:Name="PomodoroModeTab" Style="{StaticResource ModeTab}" Content="{controls:Localized IslandPomodoroMode}" Click="ChooseMode"/>
+                <Button x:Name="StopwatchModeTab" Style="{StaticResource ModeTab}" Content="{controls:Localized IslandStopwatch}" Click="ChooseMode"/>
+            </WrapPanel>
+        </DockPanel>
+        <DockPanel Height="82" Margin="{DynamicResource Spacing.After8}">
+            <Button x:Name="RunPause" DockPanel.Dock="Left" Width="52" Height="52" Margin="0,0,16,0"
+                    VerticalAlignment="Center" Style="{DynamicResource TimerRoundButton}" Visibility="Collapsed" Click="ToggleRunning"/>
+            <Viewbox x:Name="Reading" DockPanel.Dock="Right" Width="84" StretchDirection="DownOnly">
+                <TextBlock x:Name="Clock" Style="{DynamicResource Type.Display}" Foreground="{DynamicResource Island.TimerInk}"
+                           FontWeight="Thin" Typography.NumeralAlignment="Tabular" TextAlignment="Right"/>
+            </Viewbox>
+            <local:IslandTimerRuler x:Name="Ruler" AutomationProperties.Name="{controls:Localized IslandTimer}"
+                                    AutomationProperties.HelpText="{controls:Localized IslandTimerKeyboardHelp}"/>
+        </DockPanel>
+        <UniformGrid x:Name="Options" Rows="1" Columns="4" Margin="{DynamicResource Spacing.After8}"
+                     Visibility="Collapsed"/>
+    </StackPanel>
+</UserControl>

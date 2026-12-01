@@ -11,6 +11,16 @@ internal static class InputInjection
         new Packet { Type = 0, Data = new() { Mouse = new() { Flags = horizontal ? 0x1000u : 0x800u, Data = (uint)delta } } }
     ]) == 1;
 
+    internal static bool AltWheelToControl(int delta)
+    {
+        const ushort alt = 0xA4;
+        const ushort control = 0xA2;
+        var wheel = new Packet { Type = 0, Data = new() { Mouse = new() { Flags = 0x800, Data = (uint)delta } } };
+        return Held(control) || Held(0xA3)
+            ? Send([Key(alt, true), wheel, Key(alt, false)]) == 3
+            : Send([Key(alt, true), Key(control, false), wheel, Key(control, true), Key(alt, false)]) == 5;
+    }
+
     internal static bool MiddleClick() => Send([
         new Packet { Type = 0, Data = new() { Mouse = new() { Flags = 0x20 } } },
         new Packet { Type = 0, Data = new() { Mouse = new() { Flags = 0x40 } } }

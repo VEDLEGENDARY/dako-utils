@@ -1,0 +1,36 @@
+<UserControl x:Class="Dako.IslandCalendarPage" x:ClassModifier="internal"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:Dako"
+             xmlns:controls="clr-namespace:Dako.Controls">
+    <Grid>
+        <Border x:Name="SetupCard" Style="{DynamicResource Surface.Empty}" VerticalAlignment="Center">
+            <StackPanel>
+                <ContentPresenter x:Name="SetupIcon" HorizontalAlignment="Center" Margin="{DynamicResource Spacing.After12}"/>
+                <TextBlock Text="{controls:Localized IslandCalendarHint}" Style="{DynamicResource Type.Body}"
+                           Foreground="{DynamicResource Island.LabelSecondary}" TextAlignment="Center"
+                           Margin="{DynamicResource Spacing.After12}"/>
+                <Button Content="{controls:Localized IslandCalendarChoose}" Style="{DynamicResource IslandPillButton}"
+                        MinHeight="{DynamicResource Control.Standard}" HorizontalAlignment="Center" Click="ChooseFile"/>
+            </StackPanel>
+        </Border>
+        <StackPanel x:Name="WeekView" Visibility="Collapsed">
+            <ContentPresenter x:Name="WeekStrip" Margin="{DynamicResource Spacing.After8}"/>
+            <ScrollViewer x:Name="AgendaScroller" VerticalScrollBarVisibility="Auto"
+                          Style="{DynamicResource IslandScrollViewer}">
+                <Grid>
+                    <StackPanel x:Name="Entries"/>
+                    <StackPanel x:Name="AgendaStatus" VerticalAlignment="Center" Visibility="Collapsed"
+                                Margin="{DynamicResource Spacing.16}">
+                        <local:IslandProgressSpinner x:Name="Loading" Visibility="Collapsed" HorizontalAlignment="Center"
+                                                     AutomationProperties.Name="{controls:Localized IslandCalendarLoading}"/>
+                        <TextBlock x:Name="StatusMessage" Style="{DynamicResource Type.Body}"
+                                   Foreground="{DynamicResource Island.LabelSecondary}" TextAlignment="Center"
+                                   AutomationProperties.LiveSetting="Polite"/>
+                    </StackPanel>
+                </Grid>
+            </ScrollViewer>
+        </StackPanel>
+        <ContentPresenter x:Name="MonthView" Visibility="Collapsed"/>
+    </Grid>
+</UserControl>

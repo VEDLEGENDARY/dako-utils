@@ -17,7 +17,7 @@ internal sealed class QuitProtectionFeature(InputHookService input, Func<AppSett
 {
     internal const string Id = "quit-protection";
     private readonly Dispatcher dispatcher = Dispatcher.CurrentDispatcher;
-    private readonly DispatcherTimer applications = new() { Interval = TimeSpan.FromSeconds(1) };
+    private IDisposable? targetWatch;
     private Dictionary<uint, CloseConfirmationMode> protectedProcesses = new();
     private IDisposable? subscription;
     private IntPtr lastWindow;
@@ -31,18 +31,31 @@ internal sealed class QuitProtectionFeature(InputHookService input, Func<AppSett
     private HoldRequest? pendingHold;
     private CloseConfirmationMode lastMode;
 
-    public void Start()
+    public void Start() => SettingsChanged();
+
+    public void SettingsChanged()
     {
-        RefreshProcesses();
-        subscription = input.Subscribe(Filter);
-        applications.Tick += OnTick;
-        applications.Start();
+        var settings = readSettings();
+        if (settings.ProtectedApps.Count > 0)
+        {
+            targetWatch ??= WindowCatalog.WatchForeground(RefreshTarget);
+            subscription ??= input.Subscribe(Filter);
+            RefreshTarget(WindowService.Foreground);
+        }
+        else
+        {
+            targetWatch?.Dispose();
+            targetWatch = null;
+            subscription?.Dispose();
+            subscription = null;
+            Volatile.Write(ref protectedProcesses, new());
+        }
     }
 
     public void Dispose()
     {
-        applications.Stop();
-        applications.Tick -= OnTick;
+        targetWatch?.Dispose();
+        targetWatch = null;
         subscription?.Dispose();
         subscription = null;
         lastWindow = IntPtr.Zero;
@@ -53,22 +66,21 @@ internal sealed class QuitProtectionFeature(InputHookService input, Func<AppSett
         HideConfirmation();
     }
 
-    private void OnTick(object? sender, EventArgs args) => RefreshProcesses();
+    private void RefreshProcesses() => RefreshTarget(WindowService.Foreground);
 
-    private void RefreshProcesses()
+    private void RefreshTarget(IntPtr target)
     {
         var settings = readSettings();
-        var paths = new HashSet<string>(settings.ProtectedApps, StringComparer.OrdinalIgnoreCase);
-        var overrides = new Dictionary<string, CloseConfirmationMode>(StringComparer.OrdinalIgnoreCase);
-        foreach (var (path, method) in settings.QuitProtectionAppModes)
-            if (Enum.IsDefined(method))
-                overrides[path] = method;
         var next = new Dictionary<uint, CloseConfirmationMode>();
-        if (paths.Count > 0)
-            foreach (var process in WindowService.Enumerate().Select(window => window.ProcessId).Distinct())
-                if (WindowAppInfo.Executable(process) is { } path && paths.Contains(path))
-                    next[process] = overrides.TryGetValue(path, out var method) ? method : ReadMode(settings);
-
+        if (target != IntPtr.Zero && WindowService.IsApplicationWindow(target))
+        {
+            var process = WindowService.ProcessId(target);
+            if (WindowAppInfo.Executable(process) is { } path &&
+                settings.ProtectedApps.Contains(path, StringComparer.OrdinalIgnoreCase))
+                next.Add(process, settings.QuitProtectionAppModes.FirstOrDefault(entry =>
+                    string.Equals(entry.Key, path, StringComparison.OrdinalIgnoreCase)) is { Key: not null } entry
+                    ? entry.Value : ReadMode(settings));
+        }
         Volatile.Write(ref protectedProcesses, next);
     }
 

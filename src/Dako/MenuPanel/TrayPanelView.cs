@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
 using System.Windows.Automation;
+using System.Windows.Automation.Peers;
+using System.Windows.Automation.Provider;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
@@ -11,6 +13,7 @@ using Dako.Icons;
 using Dako.Material;
 using Dako.Menus;
 using Dako.Motion;
+using static Dako.ShellStrings;
 
 namespace Dako.MenuPanel;
 
@@ -30,8 +33,8 @@ internal sealed class TrayPanelView : Grid
         RenderTransform = offset;
         var panel = new DockPanel();
         var headline = new DockPanel { Margin = new Thickness(3, 0, 0, 9) };
-        settingsButton = IconButton(ShellStrings.Text("Settings"), Icon.Settings, showSettings);
-        var quitButton = IconButton(ShellStrings.Text("Quit"), Icon.Power, quit);
+        settingsButton = IconButton(Text("Settings"), Icon.Settings, showSettings);
+        var quitButton = IconButton(Text("Quit"), Icon.Power, quit);
         DockPanel.SetDock(quitButton, Dock.Right);
         DockPanel.SetDock(settingsButton, Dock.Right);
         headline.Children.Add(quitButton);
@@ -128,14 +131,15 @@ internal sealed class TrayPanelView : Grid
         var body = new StackPanel();
         if (available.Length > 1)
         {
-            const string label = "Reorder cards";
+            var label = Text("TrayReorderCards");
             var reorder = new PopUpButton { Label = label, Margin = new Thickness(0, 0, 0, 8) };
+            reorder.SetResourceReference(HeightProperty, "Control.Standard");
             AutomationProperties.SetName(reorder, label);
             reorder.SetMenu(() => available.Select((key, index) => new MenuEntry(catalog[key].Title,
                 Submenu:
                 [
-                    new("Move earlier", Enabled: index > 0, Invoke: () => Move(index, -1)),
-                    new("Move later", Enabled: index < available.Length - 1, Invoke: () => Move(index, 1))
+                    new(Text("TrayMoveEarlier"), Enabled: index > 0, Invoke: () => Move(index, -1)),
+                    new(Text("TrayMoveLater"), Enabled: index < available.Length - 1, Invoke: () => Move(index, 1))
                 ])).ToArray(), input);
             body.Children.Add(reorder);
         }
@@ -174,11 +178,12 @@ internal sealed class TrayPanelView : Grid
         var label = new TextBlock { Text = title, FontSize = 13, FontWeight = FontWeights.SemiBold };
         label.SetResourceReference(TextBlock.ForegroundProperty, "Label.Primary");
         heading.Children.Add(label);
-        var header = new Button
+        var header = new SectionHeader
         {
             Style = ControlTheme.Get("SmallIconButtonStyle"), Content = heading,
-            HorizontalContentAlignment = HorizontalAlignment.Stretch, Height = 28
+            HorizontalContentAlignment = HorizontalAlignment.Stretch
         };
+        header.SetResourceReference(MinHeightProperty, "Control.Standard");
         AutomationProperties.SetName(header, title);
         layout.Children.Add(header);
         var body = new Border { Margin = new Thickness(4, 6, 4, 4), Child = content, RenderTransformOrigin = new Point(.5, 0) };
@@ -186,17 +191,57 @@ internal sealed class TrayPanelView : Grid
         body.RenderTransform = scale;
         var driver = new SpringDriver(1, new Spring(.34, .86), value => scale.ScaleY = value, .001);
         body.Unloaded += (_, _) => driver.Dispose();
-        header.Click += (_, _) =>
+        header.ExpansionChanged += expand =>
         {
-            bool expand = body.Visibility != Visibility.Visible;
             body.Visibility = expand ? Visibility.Visible : Visibility.Collapsed;
             rotation.Angle = expand ? 90 : 0;
-            AutomationProperties.SetItemStatus(header, expand ? "Expanded" : "Collapsed");
             driver.SnapTo(expand && Theme.Environment.MotionOn ? .96 : 1);
             if (expand) driver.To(1);
         };
-        AutomationProperties.SetItemStatus(header, "Expanded");
         layout.Children.Add(body);
         return new Card { Child = layout, Padding = new Thickness(6), Margin = new Thickness(0, 0, 0, 8) };
+    }
+
+    private sealed class SectionHeader : Button
+    {
+        private bool expanded = true;
+        internal event Action<bool>? ExpansionChanged;
+
+        protected override void OnClick()
+        {
+            SetExpanded(!expanded);
+            base.OnClick();
+        }
+
+        private void SetExpanded(bool next)
+        {
+            if (expanded == next) return;
+            expanded = next;
+            ExpansionChanged?.Invoke(next);
+            if (UIElementAutomationPeer.FromElement(this) is SectionHeaderPeer peer)
+                peer.RaisePropertyChangedEvent(ExpandCollapsePatternIdentifiers.ExpandCollapseStateProperty,
+                    State(!next), State(next));
+        }
+
+        protected override AutomationPeer OnCreateAutomationPeer() => new SectionHeaderPeer(this);
+
+        private static ExpandCollapseState State(bool value) =>
+            value ? ExpandCollapseState.Expanded : ExpandCollapseState.Collapsed;
+
+        private sealed class SectionHeaderPeer(SectionHeader owner) : ButtonAutomationPeer(owner), IExpandCollapseProvider
+        {
+            public override object GetPattern(PatternInterface pattern) =>
+                pattern == PatternInterface.ExpandCollapse ? this : base.GetPattern(pattern);
+
+            public ExpandCollapseState ExpandCollapseState => State(owner.expanded);
+            public void Expand() => SetState(true);
+            public void Collapse() => SetState(false);
+
+            private void SetState(bool expand)
+            {
+                if (!IsEnabled()) throw new ElementNotEnabledException();
+                owner.SetExpanded(expand);
+            }
+        }
     }
 }

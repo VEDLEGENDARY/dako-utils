@@ -332,8 +332,6 @@ internal sealed class SettingsStore(string? settingsPath = null, string? sharedS
             throw new InvalidOperationException("The shared settings file is read-only.");
     }
 
-    internal void Save(AppSettings settings) => Persist(LocalSettingsFor(settings));
-
     internal void Persist(AppSettings next)
     {
         ValidateWritePath();

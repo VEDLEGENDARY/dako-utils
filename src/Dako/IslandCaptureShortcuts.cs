@@ -4,7 +4,6 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media;
-using System.Windows.Threading;
 using static Dako.ShellStrings;
 
 namespace Dako;
@@ -33,31 +32,40 @@ internal sealed class IslandScreenshotShortcut : Button
 
 internal sealed class IslandRecordingShortcut : IslandControlToggleTile
 {
-    private readonly Func<IslandCaptureState?> read;
+    private readonly Func<CaptureFeature?> capture;
     private readonly Func<Task> toggle;
-    private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(1) };
+    private CaptureFeature? watched;
     private bool pending;
-    internal IslandRecordingShortcut(Func<IslandCaptureState?> read, Func<Task> toggle)
+    internal IslandRecordingShortcut(Func<CaptureFeature?> capture, Func<Task> toggle)
     {
-        this.read = read;
+        this.capture = capture;
         this.toggle = toggle;
         IslandControlTile.Configure(this, "recording", Text("IslandScreenRecording"), Run);
         IslandControlTile.SetTitle(this, Text("IslandScreenRecording"));
         IsEnabled = false;
-        Loaded += (_, _) => { if (IsVisible) { RefreshState(); timer.Start(); } };
-        IsVisibleChanged += (_, _) =>
-        {
-            if (!IsLoaded) return;
-            if (IsVisible) { RefreshState(); timer.Start(); } else timer.Stop();
-        };
-        Unloaded += (_, _) => timer.Stop();
-        timer.Tick += (_, _) => RefreshState();
+        Loaded += (_, _) => SyncWatch();
+        IsVisibleChanged += (_, _) => SyncWatch();
+        Unloaded += (_, _) => SetWatch(null);
     }
 
-    internal void RefreshState()
+    private void SyncWatch()
+    {
+        SetWatch(IsLoaded && IsVisible ? capture() : null);
+        RefreshState();
+    }
+
+    private void SetWatch(CaptureFeature? feature)
+    {
+        if (ReferenceEquals(watched, feature)) return;
+        if (watched is not null) watched.StateChanged -= RefreshState;
+        watched = feature;
+        if (watched is not null) watched.StateChanged += RefreshState;
+    }
+
+    private void RefreshState()
     {
         if (!IsLoaded || !IsVisible) return;
-        var state = read();
+        var state = watched?.State;
         IsEnabled = state is { Busy: false } && !pending;
         Refresh(state?.Recording == true, state?.Recording == true ? "stopRecording" : "recording",
             Color.FromRgb(255, 69, 58), whiteInk: true);

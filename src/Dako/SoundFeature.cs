@@ -23,15 +23,6 @@ internal sealed class SoundFeature(HotkeyService hotkeys, Func<AppSettings> read
     private readonly HashSet<IDisposable> viewWatches = [];
     private event Action? PreferencesChanged;
     internal AudioService? PanelAudio => audio;
-    internal bool? MicrophonesMuted
-    {
-        get
-        {
-            if (audio is null) return null;
-            var inputs = audio.Endpoints(DataFlow.Capture);
-            return inputs.Length == 0 ? null : inputs.All(input => input.Muted);
-        }
-    }
     internal void ToggleMicrophones() => audio?.ToggleMicrophones();
 
     public void Start()

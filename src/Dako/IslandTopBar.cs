@@ -24,6 +24,7 @@ using Windows.Win32.Foundation;
 using Windows.Win32.UI.WindowsAndMessaging;
 using Rectangle = System.Drawing.Rectangle;
 using Forms = System.Windows.Forms;
+using static Dako.ShellStrings;
 
 namespace Dako;
 
@@ -49,6 +50,7 @@ internal sealed class IslandTopBar : IDisposable
     private readonly Button windowMenuButton;
     private readonly Button helpMenuButton;
     private readonly Button explorerButton;
+    private readonly Button overflowButton;
     private readonly Button controlCenterButton;
     private readonly ColumnDefinition notchSpace = new();
     private const double NotchClearance = 9;
@@ -89,7 +91,10 @@ internal sealed class IslandTopBar : IDisposable
     private Func<CaptureFeature?>? capture;
     private Window? pendingControlCenterPlacement;
     private System.Drawing.Point? lastControlCenterPlacement;
-    private long nextStatusUpdate;
+    private IDisposable? foregroundWatch;
+    private IDisposable? menuWatch;
+    private IDisposable? clockJob;
+    private bool statusQueued;
 
     internal IslandTopBar(Action? showSettings, Action reposition, Action? compactRoomChanged = null,
         Func<QuickToolsFeature?>? commandBar = null)
@@ -97,7 +102,7 @@ internal sealed class IslandTopBar : IDisposable
         this.showSettings = showSettings;
         this.reposition = reposition;
         this.compactRoomChanged = compactRoomChanged;
-        window = OverlayHost.Create("Dako Top Bar", false, 600, Height);
+        window = OverlayHost.Create(Text("TopBarTitle"), false, 600, Height);
         OverlayHost.ExcludeFromCapture(window);
         window.WindowStartupLocation = WindowStartupLocation.Manual;
         window.DpiChanged += (_, _) => QueuePosition();
@@ -118,19 +123,21 @@ internal sealed class IslandTopBar : IDisposable
             Data = Geometry.Parse("M0,0h6v6h-6z M8,0h6v6h-6z M0,8h6v6h-6z M8,8h6v6h-6z") };
         systemMark.SetBinding(System.Windows.Shapes.Shape.FillProperty, new Binding(nameof(Control.Foreground)) { Source = systemButton });
         systemButton.Content = systemMark;
-        application = new TextBlock { Text = "Desktop", FontSize = 13,
+        application = new TextBlock { Text = Text("TopBarDesktop"), FontSize = 13,
             FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis,
             VerticalAlignment = VerticalAlignment.Center };
-        appMenuButton = Button("", "Active application", OpenAppMenu);
+        appMenuButton = Button("", Text("TopBarActiveApp"), OpenAppMenu);
         appMenuButton.Content = application;
         appMenuButton.MaxWidth = 180;
         appMenuButton.IsEnabled = false;
-        windowMenuButton = Button("Window", "Window menu", OpenWindowMenu);
-        helpMenuButton = Button("Help", "Help and menu search", OpenHelpSearch);
+        windowMenuButton = Button(Text("TopBarWindow"), Text("TopBarWindowMenu"), OpenWindowMenu);
+        helpMenuButton = Button(Text("TopBarHelp"), Text("TopBarHelpSearch"), OpenHelpSearch);
         windowMenuButton.IsEnabled = helpMenuButton.IsEnabled = false;
-        explorerButton = Button("Files", "Open File Explorer", () => Open("explorer.exe"));
-        UIElement[] initialTitles = [systemButton, appMenuButton, windowMenuButton, helpMenuButton, explorerButton];
-        appSlot = new TopBarControlRow(initialTitles, initialTitles,
+        explorerButton = Button(Text("TopBarFiles"), Text("TopBarOpenFiles"), () => Open("explorer.exe"));
+        overflowButton = Button("…", ShellStrings.Text("TopBarMoreMenus"), ShowOverflow);
+        overflowButton.SetResourceReference(FrameworkElement.MinWidthProperty, "Control.Standard");
+        UIElement[] initialTitles = [systemButton, appMenuButton, windowMenuButton, helpMenuButton, explorerButton, overflowButton];
+        appSlot = new TopBarControlRow(initialTitles, [systemButton, overflowButton, appMenuButton, windowMenuButton, helpMenuButton, explorerButton],
             alignRight: false, flexible: appMenuButton, minimumFlexibleWidth: 56);
         layout.Children.Add(appSlot);
         RegisterMenuTitle(systemButton, () => ToggleSystemMenu(false));
@@ -139,8 +146,8 @@ internal sealed class IslandTopBar : IDisposable
         RegisterMenuTitle(helpMenuButton, OpenHelpMenu);
         menuHost.SwitchMenu = SwitchBarMenu;
 
-        batteryButton = Button("\uE83F", "Power and battery", () => Open("ms-settings:powersleep"), icon: true);
-        networkButton = Button("\uE871", "Network settings", () => Open("ms-settings:network-status"), icon: true);
+        batteryButton = Button("\uE83F", Text("TopBarPower"), () => Open("ms-settings:powersleep"), icon: true);
+        networkButton = Button("\uE871", Text("TopBarNetworkSettings"), () => Open("ms-settings:network-status"), icon: true);
         var search = Button("\uE721", ShellStrings.Text("SearchAppsFiles"), () =>
         {
             if (commandBar?.Invoke() is { } command) command.Open();
@@ -166,7 +173,7 @@ internal sealed class IslandTopBar : IDisposable
         compactClock = new TextBlock();
         dateButton.Content = clock;
         timeButton.Content = compactClock;
-        var volume = Button("\uE767", "Sound settings", () => Open("ms-settings:sound"), icon: true);
+        var volume = Button("\uE767", Text("ControlCenterSoundSettings"), () => Open("ms-settings:sound"), icon: true);
         statusButtons = new(StringComparer.Ordinal)
         {
             ["battery"] = batteryButton, ["network"] = networkButton, ["volume"] = volume,
@@ -238,7 +245,18 @@ internal sealed class IslandTopBar : IDisposable
         if (currentDpi != 0 && currentDpi != previousDpi)
             area = Move(currentDpi);
         if (!window.IsVisible)
+        {
             window.Show();
+            foregroundWatch = WindowCatalog.WatchForeground(RefreshForeground);
+            menuWatch = new WindowEvents(7, 7, (_, _) => RefreshForeground(WindowService.Foreground),
+                windowObjectsOnly: false, reportError: SettingsStore.Log);
+            Microsoft.Win32.SystemEvents.PowerModeChanged += PowerChanged;
+            Microsoft.Win32.SystemEvents.TimeChanged += TimeChanged;
+            NetworkInformation.NetworkStatusChanged += NetworkChanged;
+            RefreshForeground(WindowService.Foreground);
+            RefreshStatus();
+            RefreshClock();
+        }
         // Use the visible HWND as the anchor after WPF and the shell have applied placement.
         return GetWindowRect(handle, out var placed) && placed.Rectangle is { Width: > 0, Height: > 0 } bounds
             ? bounds : area;
@@ -248,10 +266,10 @@ internal sealed class IslandTopBar : IDisposable
             int height = (int)Math.Round(window.Height * (dpi == 0 ? 1 : dpi / 96d));
             var area = Reserve(handle, display, height) ?? new Rectangle(workingArea.Location,
                 new System.Drawing.Size(workingArea.Width, height));
-            var flags = SET_WINDOW_POS_FLAGS.SWP_NOACTIVATE;
             if (GetWindowRect(handle, out var actual) && actual.Rectangle == area)
-                flags |= SET_WINDOW_POS_FLAGS.SWP_NOMOVE | SET_WINDOW_POS_FLAGS.SWP_NOSIZE;
-            PInvoke.SetWindowPos(hwnd, new HWND(new IntPtr(-1)), area.Left, area.Top, area.Width, area.Height, flags);
+                return area;
+            PInvoke.SetWindowPos(hwnd, new HWND(new IntPtr(-1)), area.Left, area.Top, area.Width, area.Height,
+                SET_WINDOW_POS_FLAGS.SWP_NOACTIVATE);
             return area;
         }
     }
@@ -312,6 +330,7 @@ internal sealed class IslandTopBar : IDisposable
 
     internal void Hide()
     {
+        StopWatching();
         InvalidateUiaMenus();
         menuHost.Close();
         helpSearch.Close();
@@ -322,11 +341,15 @@ internal sealed class IslandTopBar : IDisposable
         ReleaseReservation();
     }
 
-    internal void Refresh(IntPtr foreground)
+    private void RefreshClock()
     {
-        var now = DateTime.Now;
-        var time = menuBar.FormatClock(now, includeDate: false);
-        var date = menuBar.FormatClock(now, includeDate: true);
+        clockJob?.Dispose();
+        clockJob = null;
+        if (!window.IsVisible || !menuBar.IsVisible("clock"))
+            return;
+        var now = DateTimeOffset.Now;
+        var time = menuBar.FormatClock(now.LocalDateTime, includeDate: false);
+        var date = menuBar.FormatClock(now.LocalDateTime, includeDate: true);
         if (clock.Text != date)
         {
             clock.Text = date;
@@ -335,11 +358,45 @@ internal sealed class IslandTopBar : IDisposable
             AutomationProperties.SetName(timeButton, NotificationCenterTitle + ", " + date);
             timeButton.ToolTip = date;
         }
-        if (Environment.TickCount64 >= nextStatusUpdate)
+        var interval = menuBar.ClockSeconds ? TimeSpan.TicksPerSecond : TimeSpan.TicksPerMinute;
+        var next = new DateTimeOffset(now.Ticks - now.Ticks % interval + interval, now.Offset);
+        clockJob = UiScheduler.Current.At(window.Dispatcher, next, RefreshClock);
+    }
+
+    private void TimeChanged(object? sender, EventArgs args) => window.Dispatcher.InvokeAsync(RefreshClock);
+    private void PowerChanged(object? sender, Microsoft.Win32.PowerModeChangedEventArgs args) => QueueStatus();
+    private void NetworkChanged(object sender) => QueueStatus();
+
+    private void QueueStatus() => window.Dispatcher.InvokeAsync(() =>
+    {
+        if (!window.IsVisible || statusQueued)
+            return;
+        statusQueued = true;
+        window.Dispatcher.InvokeAsync(() =>
         {
-            nextStatusUpdate = Environment.TickCount64 + 5000;
-            RefreshStatus();
-        }
+            statusQueued = false;
+            if (window.IsVisible)
+                RefreshStatus();
+        }, DispatcherPriority.Background);
+    });
+
+    private void StopWatching()
+    {
+        if (foregroundWatch is null)
+            return;
+        foregroundWatch.Dispose();
+        foregroundWatch = null;
+        menuWatch?.Dispose();
+        menuWatch = null;
+        clockJob?.Dispose();
+        clockJob = null;
+        Microsoft.Win32.SystemEvents.PowerModeChanged -= PowerChanged;
+        Microsoft.Win32.SystemEvents.TimeChanged -= TimeChanged;
+        NetworkInformation.NetworkStatusChanged -= NetworkChanged;
+    }
+
+    private void RefreshForeground(IntPtr foreground)
+    {
         if (menuHost.IsOpen || helpSearch.IsOpen || notificationCenter.IsOpen)
             return;
         uint processId = WindowService.IsApplicationWindow(foreground) ? WindowService.ProcessId(foreground) : 0;
@@ -348,7 +405,7 @@ internal sealed class IslandTopBar : IDisposable
         if (processId == foregroundProcess)
             return;
         foregroundProcess = processId;
-        string title = "Desktop";
+        string title = Text("TopBarDesktop");
         if (processId != 0)
         {
             try
@@ -363,7 +420,7 @@ internal sealed class IslandTopBar : IDisposable
             catch (System.ComponentModel.Win32Exception) { }
         }
         application.Text = title;
-        AutomationProperties.SetName(appMenuButton, title + " menu");
+        AutomationProperties.SetName(appMenuButton, string.Format(Text("TopBarMenuForApp"), title));
     }
 
     internal void Configure(AppSettings settings, Action<AppSettings> save,
@@ -379,6 +436,7 @@ internal sealed class IslandTopBar : IDisposable
         if (menuBar == preferences) return;
         bool materialChanged = menuBar.Solid != preferences.Solid;
         menuBar = preferences;
+        RefreshClock();
         window.Height = menuBar.Compact ? 24 : Height;
         if (materialChanged && window.IsLoaded)
             ApplyTopBarBackdrop();
@@ -426,12 +484,12 @@ internal sealed class IslandTopBar : IDisposable
         notificationCenter.Close();
         var entries = menuBar.OrderedItems().Select(id => new MenuEntry(id switch
         {
-            "battery" => "Battery",
-            "network" => "Network",
-            "volume" => "Volume",
-            "search" => "Search",
-            "controls" => "Control Center",
-            _ => "Clock"
+            "battery" => Text("TopBarBattery"),
+            "network" => Text("IslandNetwork"),
+            "volume" => Text("TopBarVolume"),
+            "search" => Text("TopBarSearch"),
+            "controls" => Text("ControlCenterTitle"),
+            _ => Text("TopBarClock")
         }, MenuKind.Check, Checked: menuBar.IsVisible(id), Invoke: () =>
         {
             var hidden = (menuBar.Hidden ?? []).ToHashSet(StringComparer.Ordinal);
@@ -441,18 +499,18 @@ internal sealed class IslandTopBar : IDisposable
 
         entries.AddRange([
             MenuEntry.Separator,
-            new("Solid menu bar", MenuKind.Check, Checked: menuBar.Solid,
+            new(Text("SolidMenuBar"), MenuKind.Check, Checked: menuBar.Solid,
                 Invoke: () => SaveMenuBar(menuBar with { Solid = !menuBar.Solid })),
-            new("Compact menu bar", MenuKind.Check, Checked: menuBar.Compact,
+            new(Text("CompactMenuBar"), MenuKind.Check, Checked: menuBar.Compact,
                 Invoke: () => SaveMenuBar(menuBar with { Compact = !menuBar.Compact })),
-            new("Clock format", Submenu: [
-                Clock("System format", MenuBarClock.System),
-                Clock("12-hour time", MenuBarClock.TwelveHour),
-                Clock("24-hour time", MenuBarClock.TwentyFourHour),
+            new(Text("ClockFormat"), Submenu: [
+                Clock(Text("ClockSystemFormat"), MenuBarClock.System),
+                Clock(Text("ClockTwelveHour"), MenuBarClock.TwelveHour),
+                Clock(Text("ClockTwentyFourHour"), MenuBarClock.TwentyFourHour),
                 MenuEntry.Separator,
-                new("Show seconds", MenuKind.Check, Checked: menuBar.ClockSeconds,
+                new(Text("ClockSeconds"), MenuKind.Check, Checked: menuBar.ClockSeconds,
                     Invoke: () => SaveMenuBar(menuBar with { ClockSeconds = !menuBar.ClockSeconds })),
-                new("Show day and date", MenuKind.Check, Checked: menuBar.ClockDay,
+                new(Text("ClockDay"), MenuKind.Check, Checked: menuBar.ClockDay,
                     Invoke: () => SaveMenuBar(menuBar with { ClockDay = !menuBar.ClockDay }))
             ])
         ]);
@@ -494,11 +552,11 @@ internal sealed class IslandTopBar : IDisposable
         {
             var fraction = power.BatteryLifePercent;
             var charging = charge.HasFlag(Forms.BatteryChargeStatus.Charging);
-            var description = "Battery " + fraction.ToString("P0");
+            var description = string.Format(Text("TopBarBatteryCharge"), fraction.ToString("P0"));
             if (charging)
-                description += ", charging";
+                description = string.Format(Text("TopBarCharging"), description);
             else if (power.PowerLineStatus == Forms.PowerLineStatus.Online)
-                description += ", plugged in";
+                description = string.Format(Text("TopBarPluggedIn"), description);
             SetStatus(batteryButton, BatteryGlyph(fraction, charging), description);
         }
 
@@ -508,18 +566,18 @@ internal sealed class IslandTopBar : IDisposable
             var level = profile?.GetNetworkConnectivityLevel() ?? NetworkConnectivityLevel.None;
             var description = level switch
             {
-                NetworkConnectivityLevel.InternetAccess => "Internet access",
-                NetworkConnectivityLevel.ConstrainedInternetAccess => "Limited internet access",
-                NetworkConnectivityLevel.LocalAccess => "Local network only",
-                _ => "Network disconnected"
+                NetworkConnectivityLevel.InternetAccess => Text("TopBarInternet"),
+                NetworkConnectivityLevel.ConstrainedInternetAccess => Text("TopBarLimitedInternet"),
+                NetworkConnectivityLevel.LocalAccess => Text("TopBarLocalNetwork"),
+                _ => Text("TopBarDisconnected")
             };
             var wifi = profile?.IsWlanConnectionProfile == true;
             var glyph = level == NetworkConnectivityLevel.None ? "\uE871" : wifi ? "\uE701" : "\uE839";
-            SetStatus(networkButton, glyph, wifi && level != NetworkConnectivityLevel.None ? "Wi-Fi, " + description : description);
+            SetStatus(networkButton, glyph, wifi && level != NetworkConnectivityLevel.None ? string.Format(Text("TopBarWifiStatus"), description) : description);
         }
         catch (Exception error) when (error is COMException or UnauthorizedAccessException)
         {
-            SetStatus(networkButton, "\uE871", "Network status unavailable");
+            SetStatus(networkButton, "\uE871", Text("TopBarNetworkUnavailable"));
         }
     }
 
@@ -541,12 +599,34 @@ internal sealed class IslandTopBar : IDisposable
         }
     }
 
+    private void ShowOverflow()
+    {
+        var target = WindowService.Foreground;
+        RefreshForeground(target);
+        var entries = new List<MenuEntry>();
+        if (WindowService.IsApplicationWindow(target))
+        {
+            entries.Add(new MenuEntry(application.Text, Submenu: BuildAppMenu(target, NativeRoots(target))));
+            if (standardMenus)
+            {
+                entries.Add(new MenuEntry(Text("TopBarEdit"), Submenu: AppMenuModel.StandardEdit(target)));
+                entries.Add(new MenuEntry(Text("TopBarView"), Submenu: AppMenuModel.StandardView(target)));
+            }
+            else
+                entries.AddRange(NativeRoots(target));
+            entries.Add(new MenuEntry(Text("TopBarWindow"), Submenu: WindowMenu.Build(target)));
+        }
+        entries.Add(new MenuEntry(ShellStrings.Text("TopBarOpenFiles"), Invoke: () => Open("explorer.exe")));
+        ShowBarMenu(overflowButton, entries);
+    }
+
     private void OpenAppMenu()
     {
         notificationCenter.Close();
         var target = WindowService.Foreground;
         if (!WindowService.IsApplicationWindow(target))
             return;
+        RefreshForeground(target);
         ShowBarMenu(appMenuButton, BuildAppMenu(target, NativeRoots(target)));
     }
 
@@ -565,7 +645,7 @@ internal sealed class IslandTopBar : IDisposable
     private void OpenWindowMenu() =>
         ShowBarMenu(windowMenuButton, WindowMenu.Build(WindowService.Foreground));
 
-    private void OpenHelpMenu() => ShowBarMenu(helpMenuButton, [new("Search menu commands…", Invoke: OpenHelpSearch)]);
+    private void OpenHelpMenu() => ShowBarMenu(helpMenuButton, [new(Text("TopBarSearchMenus"), Invoke: OpenHelpSearch)]);
 
     private void OpenHelpSearch()
     {
@@ -578,14 +658,14 @@ internal sealed class IslandTopBar : IDisposable
         var appRoots = standardMenus
             ? new MenuEntry[]
             {
-                new("Edit", Submenu: AppMenuModel.StandardEdit(target)),
-                new("View", Submenu: AppMenuModel.StandardView(target))
+                new(Text("TopBarEdit"), Submenu: AppMenuModel.StandardEdit(target)),
+                new(Text("TopBarView"), Submenu: AppMenuModel.StandardView(target))
             }
             : native;
         helpSearch.Toggle(helpMenuButton, target, [
             new(application.Text, Submenu: BuildAppMenu(target, native)),
             .. appRoots,
-            new("Window", Submenu: WindowMenu.Build(target))
+            new(Text("TopBarWindow"), Submenu: WindowMenu.Build(target))
         ]);
     }
 
@@ -601,7 +681,7 @@ internal sealed class IslandTopBar : IDisposable
             _ = ReadUiaMenus(foreground, ++uiaRequest);
         }
         NativeAppMenuItem[] groups = root == IntPtr.Zero ? [] : NativeAppMenu.Items(root)
-            .Where(item => item.Submenu != IntPtr.Zero && !string.IsNullOrWhiteSpace(item.Caption)).Take(12).ToArray();
+            .Where(item => item.Submenu != IntPtr.Zero && !string.IsNullOrWhiteSpace(item.Caption)).Take(40).ToArray();
         bool hasApp = foreground != IntPtr.Zero;
         windowMenuButton.IsEnabled = helpMenuButton.IsEnabled = hasApp;
         bool useStandardMenus = hasApp && root == IntPtr.Zero && uiaMenuRoots.Count == 0;
@@ -631,8 +711,8 @@ internal sealed class IslandTopBar : IDisposable
         }
         if (standardMenus)
         {
-            AddStandardTitle("Edit", AppMenuModel.StandardEdit);
-            AddStandardTitle("View", AppMenuModel.StandardView);
+            AddStandardTitle(Text("TopBarEdit"), AppMenuModel.StandardEdit);
+            AddStandardTitle(Text("TopBarView"), AppMenuModel.StandardView);
         }
         controls.Add(windowMenuButton);
         controls.Add(helpMenuButton);
@@ -640,7 +720,8 @@ internal sealed class IslandTopBar : IDisposable
         menuTitles.Add((helpMenuButton, OpenHelpMenu));
         if (groups.Length == 0 && uiaMenuRoots.Count == 0)
             controls.Add(explorerButton);
-        UIElement[] first = [systemButton, appMenuButton, windowMenuButton, helpMenuButton];
+        controls.Add(overflowButton);
+        UIElement[] first = [systemButton, overflowButton, appMenuButton, windowMenuButton, helpMenuButton];
         appSlot.SetItems(controls.ToArray(), [.. first, .. controls.Except(first)]);
 
         void AddStandardTitle(string title, Func<IntPtr, IReadOnlyList<MenuEntry>> entries)
@@ -956,6 +1037,7 @@ internal sealed class IslandTopBar : IDisposable
 
     public void Dispose()
     {
+        StopWatching();
         menuHost.Dispose();
         systemMenu.Dispose();
         appMenu.Dispose();

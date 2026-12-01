@@ -7,6 +7,7 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Threading;
+using Microsoft.Win32;
 using static Dako.ShellStrings;
 
 namespace Dako;
@@ -17,7 +18,7 @@ internal sealed class IslandBrightnessControls : Grid
     private readonly Action<AppSettings> save;
     private readonly Func<Task<IReadOnlyList<BrightnessTarget>>> read;
     private readonly Func<BrightnessTarget, int, Task> write;
-    private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(5) };
+    private IDisposable? refreshJob;
     private readonly Grid setup = new();
     private readonly Grid controls = new();
     private readonly TextBlock name;
@@ -92,26 +93,45 @@ internal sealed class IslandBrightnessControls : Grid
         Grid.SetColumn(controls, 1);
         Children.Add(controls);
         SizeChanged += (_, _) => FitSetup();
-        timer.Tick += async (_, _) => await RefreshAsync();
-        Loaded += async (_, _) => { if (IsVisible) { timer.Start(); await RefreshAsync(); } };
-        IsVisibleChanged += async (_, _) =>
-        {
-            if (!IsLoaded) return;
-            if (IsVisible) { timer.Start(); await RefreshAsync(); } else Stop();
-        };
+        Loaded += (_, _) => SyncRefresh();
+        IsVisibleChanged += (_, _) => SyncRefresh();
         Unloaded += (_, _) => Stop();
         Render();
     }
 
     private void Stop()
     {
-        timer.Stop();
+        if (refreshJob is not null)
+        {
+            SystemEvents.DisplaySettingsChanged -= DisplaySettingsChanged;
+            refreshJob.Dispose();
+            refreshJob = null;
+        }
         generation++;
         pending = null;
         if (picker.ContextMenu is { } menu) menu.IsOpen = false;
     }
 
-    internal async Task RefreshAsync()
+    internal void SyncRefresh()
+    {
+        if (!IsLoaded || !IsVisible || !settings().IslandBrightnessEnabled)
+        {
+            Stop();
+            Render();
+            return;
+        }
+        if (refreshJob is null)
+        {
+            refreshJob = UiScheduler.Current.EveryAsync(Dispatcher, TimeSpan.FromSeconds(5), RefreshAsync);
+            SystemEvents.DisplaySettingsChanged += DisplaySettingsChanged;
+        }
+        _ = RefreshAsync();
+    }
+
+    private void DisplaySettingsChanged(object? sender, EventArgs args) =>
+        Dispatcher.InvokeAsync(() => _ = RefreshAsync(), DispatcherPriority.Background);
+
+    private async Task RefreshAsync()
     {
         Render();
         if (!IsLoaded || !IsVisible || !settings().IslandBrightnessEnabled || reading || writing || level.IsMouseCaptureWithin) return;
@@ -150,10 +170,16 @@ internal sealed class IslandBrightnessControls : Grid
             while (pending is { } request && IsLoaded && IsVisible && settings().IslandBrightnessEnabled)
             {
                 pending = null;
-                await write(request.Target, request.Level);
+                try { await write(request.Target, request.Level); }
+                catch (Exception error)
+                {
+                    SettingsStore.Log(error);
+                    if (pending is null && IsLoaded && IsVisible && settings().IslandBrightnessEnabled &&
+                        selected?.Id == request.Target.Id)
+                        writeError = Text("IslandBrightnessFailed");
+                }
             }
         }
-        catch (Exception error) { SettingsStore.Log(error); writeError = Text("IslandBrightnessFailed"); ToolTip = writeError; pending = null; }
         finally { writing = false; if (IsLoaded && IsVisible) await RefreshAsync(); }
     }
 
@@ -194,7 +220,7 @@ internal sealed class IslandBrightnessControls : Grid
 
     private void OpenPicker()
     {
-        var menu = new ContextMenu { PlacementTarget = picker };
+        var menu = new SurfaceContextMenu { PlacementTarget = picker };
         foreach (var target in targets)
         {
             var item = new MenuItem { Header = target.Label, IsCheckable = true, IsChecked = target.Id == selected?.Id };

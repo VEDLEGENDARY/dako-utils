@@ -3,7 +3,6 @@ using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Media.Effects;
-using System.Windows.Threading;
 
 namespace Dako;
 
@@ -14,7 +13,7 @@ internal sealed class IslandArrival
     private static readonly TimeSpan BlurDuration = TimeSpan.FromMilliseconds(180);
     private readonly FrameworkElement content;
     private readonly ScaleTransform scale = new(1, 1);
-    private readonly DispatcherTimer blurStart;
+    private IDisposable? blurStart;
     private BlurEffect? blur;
 
     internal IslandArrival(FrameworkElement content)
@@ -22,8 +21,6 @@ internal sealed class IslandArrival
         this.content = content;
         content.RenderTransformOrigin = new Point(.5, 0);
         content.RenderTransform = scale;
-        blurStart = new DispatcherTimer(DispatcherPriority.Render, content.Dispatcher) { Interval = RevealHold };
-        blurStart.Tick += StartBlur;
         content.Unloaded += (_, _) => Stop();
     }
 
@@ -32,18 +29,13 @@ internal sealed class IslandArrival
         Stop();
         content.Visibility = expanded ? Visibility.Visible : Visibility.Hidden;
         content.Opacity = expanded ? 1 : 0;
-        if (!expanded) return;
+        if (!expanded || !Theme.Environment.MotionOn) return;
 
-        bool animated = Theme.Environment.MotionOn;
-        var duration = animated ? RevealDuration : TimeSpan.FromMilliseconds(200);
-        var hold = animated ? RevealHold : TimeSpan.FromMilliseconds(50);
-        content.BeginAnimation(UIElement.OpacityProperty, Arrival(0, hold, duration));
-        if (!animated) return;
-
-        var approach = Arrival(.96, TimeSpan.Zero, duration);
+        content.BeginAnimation(UIElement.OpacityProperty, Arrival(0, RevealHold, RevealDuration));
+        var approach = Arrival(.96, TimeSpan.Zero, RevealDuration);
         scale.BeginAnimation(ScaleTransform.ScaleXProperty, approach);
         scale.BeginAnimation(ScaleTransform.ScaleYProperty, approach);
-        blurStart.Start();
+        blurStart = UiScheduler.Current.At(content.Dispatcher, DateTimeOffset.UtcNow + RevealHold, StartBlur);
     }
 
     private static DoubleAnimationUsingKeyFrames Arrival(double from, TimeSpan hold, TimeSpan duration)
@@ -56,9 +48,9 @@ internal sealed class IslandArrival
         return animation;
     }
 
-    private void StartBlur(object? sender, EventArgs args)
+    private void StartBlur()
     {
-        blurStart.Stop();
+        blurStart = null;
         if (!content.IsVisible || !Theme.Environment.MotionOn) return;
 
         var effect = new BlurEffect { Radius = 8, RenderingBias = RenderingBias.Performance };
@@ -74,7 +66,8 @@ internal sealed class IslandArrival
 
     private void Stop()
     {
-        blurStart.Stop();
+        blurStart?.Dispose();
+        blurStart = null;
         ClearBlur();
         content.BeginAnimation(UIElement.OpacityProperty, null);
         scale.BeginAnimation(ScaleTransform.ScaleXProperty, null);

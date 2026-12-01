@@ -14,6 +14,7 @@ namespace Dako;
 internal sealed class IslandCalendarWeekStrip : Grid
 {
     private readonly Action<DateTime> select;
+    private (DateTime First, DateTime? Selected, DateTime Today, IReadOnlyList<IslandAppointment> Items)? rendered;
 
     internal IslandCalendarWeekStrip(Action<DateTime> select)
     {
@@ -23,12 +24,18 @@ internal sealed class IslandCalendarWeekStrip : Grid
 
     internal void Update(DateTime focus, DateTime? selected, DateTime now, IReadOnlyList<IslandAppointment> events)
     {
+        var first = IslandCalendar.WeekStart(focus);
+        var display = (first, selected?.Date, now.Date, events);
+        if (rendered == display)
+            return;
+        rendered = display;
+
         DateTime? focused = IsKeyboardFocusWithin && Keyboard.FocusedElement is Button { Tag: DateTime day } ? day : null;
         Button? replacement = null;
         Height = 52;
         Children.Clear();
         ColumnDefinitions.Clear();
-        var first = IslandCalendar.WeekStart(focus);
+        var agenda = CalendarIndex.For(events);
         for (int index = 0; index < 7; index++)
         {
             if (index > 0)
@@ -37,7 +44,7 @@ internal sealed class IslandCalendarWeekStrip : Grid
             var date = first.AddDays(index);
             bool today = date.Date == now.Date;
             bool chosen = selected?.Date == date.Date;
-            var dayEvents = events.Where(item => item.OccursOn(date)).OrderByDescending(item => item.AllDay).ThenBy(item => item.Start).ToArray();
+            var dayEvents = agenda.On(date);
             var colors = dayEvents.Select(item => item.CalendarColor).Distinct().Take(3).ToArray();
             var content = new StackPanel { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
             content.Children.Add(new TextBlock { Text = StringInfo.GetNextTextElement(CultureInfo.CurrentUICulture.DateTimeFormat.GetAbbreviatedDayName(date.DayOfWeek)),
@@ -60,7 +67,7 @@ internal sealed class IslandCalendarWeekStrip : Grid
                 Style = OverlayHost.ShellStyle("CalendarDayButton"), Background = Brushes.Transparent };
             AutomationProperties.SetName(button, date.ToString("D", CultureInfo.CurrentUICulture));
             AutomationProperties.SetItemStatus(button, string.Join(", ", new[] { today ? ShellStrings.Text("IslandCalendarToday") : string.Empty,
-                dayEvents.Length > 0 ? ShellStrings.Text("IslandCalendarHasEvents") : string.Empty,
+                dayEvents.Count > 0 ? ShellStrings.Text("IslandCalendarHasEvents") : string.Empty,
                 chosen ? ShellStrings.Text("IslandCalendarSelectedDay") : string.Empty }.Where(value => value.Length > 0)));
             button.ToolTip = date.ToString("D", CultureInfo.CurrentUICulture);
             button.Click += (_, _) => select(date);

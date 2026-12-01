@@ -17,7 +17,7 @@ internal sealed class IslandTimerRuler : Slider
     private double? wheelValue;
     private long lastWheel;
 
-    internal IslandTimerRuler()
+    public IslandTimerRuler()
     {
         Minimum = 1;
         Maximum = 180;

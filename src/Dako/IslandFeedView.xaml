@@ -1,0 +1,29 @@
+<UserControl x:Class="Dako.IslandFeedView" x:ClassModifier="internal"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <StackPanel>
+        <Button x:Name="PrimaryAction" Style="{DynamicResource Surface.Action}" Visibility="Collapsed"
+                HorizontalAlignment="Left" Margin="{DynamicResource Spacing.After8}" Click="InvokePrimary"/>
+        <Border x:Name="StatusCard" Style="{DynamicResource Surface.Empty}">
+            <TextBlock x:Name="StatusText" Style="{DynamicResource Type.Body}"
+                       AutomationProperties.LiveSetting="Polite"/>
+        </Border>
+        <ItemsControl x:Name="Rows" Visibility="Collapsed">
+            <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                    <Border Style="{DynamicResource Surface.Card}" Margin="{DynamicResource Spacing.After8}">
+                        <StackPanel>
+                            <TextBlock Text="{Binding Title}" Style="{DynamicResource Type.BodyStrong}"/>
+                            <TextBlock x:Name="Detail" Text="{Binding Detail}" Style="{DynamicResource Type.Caption}"/>
+                        </StackPanel>
+                    </Border>
+                    <DataTemplate.Triggers>
+                        <DataTrigger Binding="{Binding Detail}" Value="{x:Null}">
+                            <Setter TargetName="Detail" Property="Visibility" Value="Collapsed"/>
+                        </DataTrigger>
+                    </DataTemplate.Triggers>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+    </StackPanel>
+</UserControl>

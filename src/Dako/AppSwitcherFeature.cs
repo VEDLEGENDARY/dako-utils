@@ -12,6 +12,8 @@ using Dako.Controls;
 using Dako.Material;
 using Forms = System.Windows.Forms;
 
+using static Dako.ShellStrings;
+
 namespace Dako;
 
 internal sealed class AppSwitcherFeature(InputHookService input, HotkeyService hotkeys,
@@ -19,8 +21,10 @@ internal sealed class AppSwitcherFeature(InputHookService input, HotkeyService h
 {
     internal const string Id = "app-switcher";
     private readonly Dispatcher ui = Dispatcher.CurrentDispatcher;
-    private readonly DispatcherTimer refresh = new() { Interval = TimeSpan.FromMilliseconds(500) };
-    private WindowEvents? foregroundEvents;
+    private IDisposable? catalogWatch;
+    private readonly Dictionary<IntPtr, SwitcherTile> tiles = new();
+    private bool catalogUpdateQueued;
+    private IDisposable? foregroundEvents;
     private IDisposable? altTab;
     private IDisposable? fallback;
     private Window? overlay;
@@ -42,10 +46,9 @@ internal sealed class AppSwitcherFeature(InputHookService input, HotkeyService h
     public void Start()
     {
         isRunning = true;
-        refresh.Tick += RefreshWindows;
-        foregroundEvents = new(3, 3, (_, window) => UpdateCapture(window));
+        foregroundEvents = WindowCatalog.WatchForeground(UpdateCapture);
         UpdateCapture(WindowService.Foreground);
-        try { fallback = hotkeys.Register("switcher.open", "Open App Switcher", 3, 0x20, () => ShowPicker(WindowService.Foreground, 0)); }
+        try { fallback = hotkeys.Register("switcher.open", Text("SwitcherOpen"), 3, 0x20, () => ShowPicker(WindowService.Foreground, 0)); }
         catch (Win32Exception error) { SettingsStore.Log(error); }
         UpdateHook(readSettings().SwitcherTakeover);
     }
@@ -73,7 +76,6 @@ internal sealed class AppSwitcherFeature(InputHookService input, HotkeyService h
     public void Dispose()
     {
         isRunning = false;
-        refresh.Tick -= RefreshWindows;
         fallback?.Dispose();
         fallback = null;
         UpdateHook(false);
@@ -135,18 +137,18 @@ internal sealed class AppSwitcherFeature(InputHookService input, HotkeyService h
         get
         {
             var block = new StackPanel { Margin = new Thickness(0, 12, 0, 0) };
-            var title = new TextBlock { Text = "App Switcher", FontWeight = FontWeights.SemiBold };
+            var title = new TextBlock { Text = Text("FirstRunSwitcher"), FontWeight = FontWeights.SemiBold };
             title.SetResourceReference(TextBlock.ForegroundProperty, "Label.Primary");
             block.Children.Add(title);
-            var takeover = new Toggle { Content = "Take over Alt+Tab",
+            var takeover = new Toggle { Content = Text("SwitcherTakeover"),
                 IsChecked = readSettings().SwitcherTakeover };
             takeover.Click += (_, _) => save(readSettings() with { SwitcherTakeover = takeover.IsChecked == true });
-            var simple = new Toggle { Content = "Simple mode",
+            var simple = new Toggle { Content = Text("SwitcherSimple"),
                 IsChecked = readSettings().SwitcherSimple };
             simple.Click += (_, _) => save(readSettings() with { SwitcherSimple = simple.IsChecked == true });
             var launch = new Button
             {
-                Content = "Open App Switcher",
+                Content = Text("SwitcherOpen"),
                 ToolTip = hotkeys.Describe("switcher.open")
             };
             launch.Click += (_, _) => ShowPicker(WindowService.Foreground, 0);
@@ -167,14 +169,18 @@ internal sealed class AppSwitcherFeature(InputHookService input, HotkeyService h
             return;
         }
 
-        windows = WindowService.Enumerate();
+        catalogWatch = WindowCatalog.Watch(QueueRefresh);
+        windows = WindowCatalog.Snapshot();
         if (windows.Count == 0)
+        {
+            ClearPicker();
             return;
+        }
         simple = readSettings().SwitcherSimple;
         var display = WindowService.IsApplicationWindow(active) ? Forms.Screen.FromHandle(active)
             : Forms.Screen.FromPoint(Forms.Cursor.Position);
         screenArea = display.WorkingArea;
-        var popup = OverlayHost.Create("App Switcher", true, 332, 215);
+        var popup = OverlayHost.Create(Text("FirstRunSwitcher"), true, 332, 215);
         GlassHost.Apply(popup, GlassKind.Acrylic, CornerTier.Region, 24);
         overlay = popup;
         hoverAnchor = Forms.Cursor.Position;
@@ -192,22 +198,22 @@ internal sealed class AppSwitcherFeature(InputHookService input, HotkeyService h
         var filters = new DockPanel { Height = 32, Margin = new Thickness(0, 0, 0, 8) };
         displayFilter = new ComboBox { MinWidth = 100, Margin = new Thickness(6, 0, 0, 0),
             Style = OverlayHost.ShellStyle("ShellCombo") };
-        System.Windows.Automation.AutomationProperties.SetName(displayFilter, "Filter windows by display");
-        displayFilter.Items.Add("All displays");
+        System.Windows.Automation.AutomationProperties.SetName(displayFilter, Text("SwitcherFilterDisplay"));
+        displayFilter.Items.Add(Text("SwitcherAllDisplays"));
         foreach (var screen in Forms.Screen.AllScreens)
             displayFilter.Items.Add(screen.DeviceName);
         displayFilter.SelectedIndex = 0;
         DockPanel.SetDock(displayFilter, Dock.Right);
         filters.Children.Add(displayFilter);
-        var search = new SearchField("Search windows") { Height = 32 };
+        var search = new SearchField(Text("SwitcherSearch")) { Height = 32 };
         query = search.Editor;
         filters.Children.Add(search);
         DockPanel.SetDock(filters, Dock.Top);
         stack.Children.Add(filters);
 
         items = new SwitcherGallery();
-        System.Windows.Automation.AutomationProperties.SetName(items, "Matching windows");
-        emptyResults = new TextBlock { Text = "No matching windows", HorizontalAlignment = HorizontalAlignment.Center,
+        System.Windows.Automation.AutomationProperties.SetName(items, Text("SwitcherMatching"));
+        emptyResults = new TextBlock { Text = Text("SwitcherEmpty"), HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center };
         emptyResults.SetResourceReference(TextBlock.ForegroundProperty, "Label.Secondary");
         System.Windows.Automation.AutomationProperties.SetLiveSetting(emptyResults, System.Windows.Automation.AutomationLiveSetting.Polite);
@@ -293,8 +299,6 @@ internal sealed class AppSwitcherFeature(InputHookService input, HotkeyService h
         popup.Activate();
         query?.Focus();
         items?.Reveal(false);
-        if (overlay == popup)
-            refresh.Start();
     }
 
     private void SizeToGrid()
@@ -326,15 +330,19 @@ internal sealed class AppSwitcherFeature(InputHookService input, HotkeyService h
         OverlayHost.Position(overlay, screenArea, true, gap: top);
     }
 
-    private void RefreshWindows(object? sender, EventArgs args)
+    private void QueueRefresh()
     {
-        if (overlay is null)
+        if (catalogUpdateQueued || overlay is not { } popup)
             return;
-        var current = WindowService.Enumerate();
-        if (windows.SequenceEqual(current))
-            return;
-        windows = current;
-        Populate(IntPtr.Zero);
+        catalogUpdateQueued = true;
+        ui.InvokeAsync(() =>
+        {
+            catalogUpdateQueued = false;
+            if (overlay != popup)
+                return;
+            windows = WindowCatalog.Snapshot();
+            Populate(IntPtr.Zero);
+        }, DispatcherPriority.Background);
     }
 
     private void Populate(IntPtr active)
@@ -344,26 +352,46 @@ internal sealed class AppSwitcherFeature(InputHookService input, HotkeyService h
         var previous = (items.SelectedItem as SwitcherTile)?.Entry;
         var search = query?.Text.Trim() ?? string.Empty;
         var selectedDisplay = displayFilter?.SelectedIndex > 0 ? displayFilter.SelectedItem as string : null;
-        var paths = new Dictionary<uint, string?>();
-        items.Items.Clear();
+        var alive = windows.Select(window => window.Handle).ToHashSet();
+        foreach (var handle in tiles.Keys.Where(handle => !alive.Contains(handle)).ToArray())
+            tiles.Remove(handle);
+        var desired = new List<SwitcherTile>();
         foreach (var window in windows)
         {
+            if (tiles.TryGetValue(window.Handle, out var item) && item.Entry.ProcessId != window.ProcessId)
+            {
+                tiles.Remove(window.Handle);
+                item = null;
+            }
+            var executable = item?.ApplicationKey ?? WindowAppInfo.Executable(window.ProcessId);
+            var name = System.IO.Path.GetFileNameWithoutExtension(executable);
             if (selectedDisplay is not null && Forms.Screen.FromHandle(window.Handle).DeviceName != selectedDisplay)
                 continue;
-            if (!paths.TryGetValue(window.ProcessId, out var executable))
-                paths[window.ProcessId] = executable = WindowAppInfo.Executable(window.ProcessId);
-            var name = System.IO.Path.GetFileNameWithoutExtension(executable);
-            if (!window.Title.Contains(search, StringComparison.CurrentCultureIgnoreCase)
-                && !(name?.Contains(search, StringComparison.CurrentCultureIgnoreCase) ?? false))
+            if (!window.Title.Contains(search, StringComparison.CurrentCultureIgnoreCase) &&
+                !(name?.Contains(search, StringComparison.CurrentCultureIgnoreCase) ?? false))
                 continue;
-            var item = new SwitcherTile(window, executable, WindowAppInfo.Icon(executable), simple, RequestClose);
-            items.Items.Add(item);
-            if (previous is null ? window.Handle == active : window.Handle == previous.Handle && window.ProcessId == previous.ProcessId)
-                items.SelectedItem = item;
+            if (item is null)
+                tiles[window.Handle] = item = new SwitcherTile(window, executable, WindowAppInfo.Icon(executable), simple, RequestClose);
+            else
+                item.Update(window);
+            desired.Add(item);
         }
 
-        if (items.SelectedIndex < 0 && items.Items.Count > 0)
-            items.SelectedIndex = 0;
+        var visible = desired.ToHashSet();
+        for (var index = items.Items.Count - 1; index >= 0; index--)
+            if (items.Items[index] is SwitcherTile tile && !visible.Contains(tile))
+                items.Items.RemoveAt(index);
+        for (var index = 0; index < desired.Count; index++)
+        {
+            if (index < items.Items.Count && ReferenceEquals(items.Items[index], desired[index]))
+                continue;
+            var oldIndex = items.Items.IndexOf(desired[index]);
+            if (oldIndex >= 0)
+                items.Items.RemoveAt(oldIndex);
+            items.Items.Insert(index, desired[index]);
+        }
+        items.SelectedItem = desired.FirstOrDefault(tile => previous is null ? tile.Entry.Handle == active :
+            tile.Entry.Handle == previous.Handle && tile.Entry.ProcessId == previous.ProcessId) ?? desired.FirstOrDefault();
         SizeToGrid();
         items.Reveal(false);
         if (emptyResults is not null)
@@ -439,7 +467,10 @@ internal sealed class AppSwitcherFeature(InputHookService input, HotkeyService h
 
     private void ClearPicker()
     {
-        refresh.Stop();
+        catalogWatch?.Dispose();
+        catalogWatch = null;
+        tiles.Clear();
+        catalogUpdateQueued = false;
         overlay = null;
         items = null;
         query = null;

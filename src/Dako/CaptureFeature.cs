@@ -36,8 +36,7 @@ internal sealed class CaptureFeature(HotkeyService hotkeys, Func<IntPtr> lastApp
     private CaptureOptions captureOptions = new();
     private readonly CaptureThumbnails thumbnails = new();
     private IslandCaptureState? publishedState;
-    internal bool IsRecording => recordingLive;
-    internal bool CaptureBusy => operation is not null || recordingFinishing;
+    private bool CaptureBusy => operation is not null || recordingFinishing;
     internal IslandCaptureState? State => active ? new(recordingLive, CaptureBusy) : null;
     internal event Action? StateChanged;
     internal Task CaptureScreenshotAsync() => Run(CaptureAction.Area, null);

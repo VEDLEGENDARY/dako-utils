@@ -13,6 +13,7 @@ using Dako.Controls;
 using Dako.Icons;
 using Dako.Menus;
 using NAudio.CoreAudioApi;
+using static Dako.ShellStrings;
 
 namespace Dako.MenuPanel;
 
@@ -26,24 +27,30 @@ internal static class TrayPanelSections
         var body = new StackPanel();
         var durations = new SegmentedControl();
         int?[] minutes = [null, 30, 60, 120, 0];
-        durations.ItemsSource = new[] { "Off", "30m", "1h", "2h", "∞" };
-        AutomationProperties.SetName(durations, "Keep Awake duration");
+        durations.ItemsSource = new[]
+        {
+            Text("ControlCenterOff"), string.Format(Text("IslandCompactTimerMinutes"), 30),
+            string.Format(Text("KeepAwakeCompactHours"), 1), string.Format(Text("KeepAwakeCompactHours"), 2), "∞"
+        };
+        AutomationProperties.SetName(durations, Text("KeepAwakeDuration"));
         body.Children.Add(durations);
         string? error = null;
         bool synchronizing = false;
+        IDisposable? clock = null;
+        bool watching = false;
         var status = Label("");
         status.Margin = new Thickness(0, 5, 0, 3);
         body.Children.Add(status);
-        var end = new TextBox { Width = 64, ToolTip = "Local end time", Margin = new Thickness(0, 0, 5, 0),
+        var end = new TextBox { Width = 64, ToolTip = Text("KeepAwakeLocalEndTime"), Margin = new Thickness(0, 0, 5, 0),
             Text = DateTime.Now.AddHours(1).ToString("HH:mm", CultureInfo.CurrentCulture) };
-        AutomationProperties.SetName(end, "Keep Awake end time");
+        AutomationProperties.SetName(end, Text("KeepAwakeLocalEndTime"));
         var times = new StackPanel { Orientation = Orientation.Horizontal };
         times.Children.Add(end);
-        times.Children.Add(Button("Keep awake until", () =>
+        times.Children.Add(Button(Text("KeepAwakeUntil"), () =>
         {
             if (!TimeOnly.TryParse(end.Text, CultureInfo.CurrentCulture, DateTimeStyles.None, out var time))
             {
-                error = "Enter a local time, such as 18:30.";
+                error = string.Format(Text("KeepAwakeInvalidTime"), new TimeOnly(18, 30).ToString("t", CultureInfo.CurrentCulture));
                 Sync();
                 return;
             }
@@ -53,17 +60,21 @@ internal static class TrayPanelSections
             Apply((int)Math.Ceiling((until - now).TotalMinutes));
         }));
         body.Children.Add(times);
-        body.Children.Add(Button("Keep Awake options", feature.Open));
-        var clock = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        body.Children.Add(Button(Text("KeepAwakeOptions"), feature.Open));
         void Sync()
         {
             synchronizing = true;
             durations.SelectedIndex = feature.IsConditional ? -1 :
                 feature.IsActive ? Array.IndexOf(minutes, settings().KeepAwakeLastMinutes) : 0;
             synchronizing = false;
-            status.Text = error ?? (feature.IsConditional ? "Conditional Keep Awake" :
-                feature.Remaining is { } remaining ? KeepAwakeFeature.FormatRemaining((long)remaining.TotalMilliseconds) :
-                feature.IsActive ? "Keeping awake until stopped" : "Off");
+            status.Text = error ?? feature.StatusText;
+            if (watching && feature.Remaining is not null)
+                clock ??= UiScheduler.Current.Every(body.Dispatcher, TimeSpan.FromSeconds(1), Sync);
+            else
+            {
+                clock?.Dispose();
+                clock = null;
+            }
         }
         void Apply(int? duration)
         {
@@ -81,17 +92,17 @@ internal static class TrayPanelSections
             if (!synchronizing && durations.SelectedIndex >= 0)
                 Apply(minutes[durations.SelectedIndex]);
         };
-        clock.Tick += (_, _) => Sync();
-        body.IsVisibleChanged += (_, _) =>
+        void Watch(bool visible)
         {
-            if (body.IsVisible)
-            {
-                Sync();
-                clock.Start();
-            }
-            else clock.Stop();
-        };
-        body.Unloaded += (_, _) => clock.Stop();
+            if (watching == visible) return;
+            watching = visible;
+            if (watching) feature.StateChanged += Sync;
+            else feature.StateChanged -= Sync;
+            Sync();
+        }
+        body.Loaded += (_, _) => Watch(body.IsVisible);
+        body.IsVisibleChanged += (_, _) => Watch(body.IsLoaded && body.IsVisible);
+        body.Unloaded += (_, _) => Watch(false);
         Sync();
         return body;
     }
@@ -164,7 +175,7 @@ internal static class TrayPanelSections
         output.SetMenu(() => state is { } current
             ? current.Outputs.Select(device => new MenuEntry(device.Name, MenuKind.Radio,
                 Checked: AudioService.SameEndpoint(device.Id, current.DefaultOutput),
-                Invoke: () => Apply(() => audio.Switch(device.Id, DataFlow.Render), true))).ToArray()
+                Invoke: () => Apply(() => audio.Switch(device.Id, DataFlow.Render)))).ToArray()
             : [], input);
 
         void Read()
@@ -172,7 +183,8 @@ internal static class TrayPanelSections
             if (!body.IsVisible) return;
             try
             {
-                state = audio.Read();
+                state = AudioModel.Current;
+                if (state is null) return;
                 rows.Children.Clear();
                 var master = state.Outputs.FirstOrDefault(device => AudioService.SameEndpoint(device.Id, state.DefaultOutput));
                 output.IsEnabled = state.Outputs.Length > 0;
@@ -190,13 +202,12 @@ internal static class TrayPanelSections
             }
             catch (Exception error) { Report(status, error); }
         }
-        bool Apply(Action action, bool refresh = false)
+        bool Apply(Action action)
         {
             try
             {
                 action();
-                if (refresh) Read();
-                else status.Text = "";
+                status.Text = "";
                 return true;
             }
             catch (Exception error)
@@ -205,8 +216,32 @@ internal static class TrayPanelSections
                 return false;
             }
         }
-        body.Loaded += (_, _) => Read();
-        body.IsVisibleChanged += (_, _) => Read();
+        IDisposable? watch = null;
+        void Stop()
+        {
+            watch?.Dispose();
+            watch = null;
+        }
+        void Watch()
+        {
+            if (!body.IsLoaded || !body.IsVisible)
+            {
+                Stop();
+                return;
+            }
+            watch ??= AudioModel.Watch(_ =>
+            {
+                if (!body.IsMouseCaptureWithin && !body.IsKeyboardFocusWithin) Read();
+            });
+            Read();
+        }
+        body.Loaded += (_, _) => Watch();
+        body.IsVisibleChanged += (_, _) => Watch();
+        body.Unloaded += (_, _) => Stop();
+        body.LostMouseCapture += (_, _) => body.Dispatcher.InvokeAsync(() =>
+        {
+            if (watch is not null && !body.IsMouseCaptureWithin) Read();
+        });
         return body;
     }
 
@@ -215,9 +250,9 @@ internal static class TrayPanelSections
         var body = new StackPanel();
         var status = Label("");
         var icons = new UniformGrid { Columns = 3 };
-        var dark = Tile("Dark mode", Icon.Moon, null, true);
-        var desktop = Tile("Desktop icons", Icon.Desktop, null, true);
-        var hidden = Tile("Hidden files", Icon.Folder, null, true);
+        var dark = Tile(Text("ControlCenterDarkMode"), Icon.Moon, null, true);
+        var desktop = Tile(Text("TrayDesktopIcons"), Icon.Desktop, null, true);
+        var hidden = Tile(Text("TrayHiddenFiles"), Icon.Folder, null, true);
         dark.Click += (_, _) => Toggle(QuickToggles.ToggleTheme);
         desktop.Click += (_, _) => Toggle(QuickToggles.ToggleDesktopIcons);
         hidden.Click += (_, _) => Toggle(ToggleHiddenFiles);
@@ -230,19 +265,19 @@ internal static class TrayPanelSections
         {
             var desktopView = QuickToggles.FindDesktopIcons();
             desktop.IsEnabled = desktopView != IntPtr.Zero;
-            desktop.ToolTip = desktop.IsEnabled ? "Desktop icons" : "Explorer desktop view unavailable";
+            desktop.ToolTip = Text(desktop.IsEnabled ? "TrayDesktopIcons" : "TrayDesktopUnavailable");
             SetActive(dark, Theme.Environment.IsDark);
             SetActive(desktop, desktop.IsEnabled && (GetWindowLong(desktopView, -16) & 0x10000000) != 0);
             try
             {
                 bool showing = ReadHiddenFiles();
                 SetActive(hidden, showing);
-                AutomationProperties.SetItemStatus(hidden, showing ? "Shown in Explorer" : "Hidden in Explorer");
+                AutomationProperties.SetItemStatus(hidden, Text(showing ? "TrayHiddenFilesShown" : "TrayHiddenFilesHidden"));
             }
             catch (Exception error) when (error is EntryPointNotFoundException or DllNotFoundException)
             {
                 hidden.IsEnabled = false;
-                hidden.ToolTip = "Explorer hidden-file settings are unavailable";
+                hidden.ToolTip = Text("TrayHiddenFilesUnavailable");
             }
         }
         void Toggle(Action action)

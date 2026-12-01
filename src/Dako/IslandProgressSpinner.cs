@@ -12,7 +12,7 @@ internal sealed class IslandProgressSpinner : FrameworkElement
     private readonly RotateTransform rotation = new(0, 8, 8);
     private readonly DrawingGroup spokes = new();
 
-    internal IslandProgressSpinner()
+    public IslandProgressSpinner()
     {
         Width = Height = 16;
         IsHitTestVisible = false;

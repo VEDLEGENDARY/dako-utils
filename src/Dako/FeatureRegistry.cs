@@ -44,10 +44,8 @@ internal sealed class FeatureRegistry(params FeatureRegistration[] catalog) : ID
                     continue;
                 try
                 {
-                    if (!active.TryGetValue(entry.Id, out var running))
+                    if (!active.ContainsKey(entry.Id))
                         Start(entry);
-                    else if (changes is null)
-                        running.SettingsChanged();
                 }
                 catch (Exception error) when (recoverFailures && !active.ContainsKey(entry.Id))
                 {

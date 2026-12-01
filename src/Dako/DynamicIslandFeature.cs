@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
@@ -18,7 +19,6 @@ using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using Dako.NotificationCenter;
-using Windows.UI.Notifications.Management;
 using static Dako.ShellStrings;
 using Forms = System.Windows.Forms;
 
@@ -50,7 +50,6 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
     private const double DownloadArrowGap = 6;
     private const double DownloadNameTrailingInset = 4;
     private const double ExpandedWidth = 560;
-    private const double ExpandedHeight = 328;
     private const double HorizontalInset = 28;
     private const double HeaderHeight = 36;
     private const double PageGap = 12;
@@ -61,14 +60,25 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
     private double PageBudget => readSettings().IslandCompact ? 180 : 264;
     private double HeaderLeadingRoom => Math.Max(0, (OpenWidth - 2 * HorizontalInset - CollapsedWidth - 16) / 2);
 
-    private readonly DispatcherTimer input = new() { Interval = TimeSpan.FromMilliseconds(33) };
+    private readonly IslandStateMachine state = new();
+    private IDisposable? hoverJob;
+    private IDisposable? activityJob;
+    private DateTimeOffset activityDue;
+    private IIslandPage? mountedPage;
+    private IDisposable? downloadExpiry;
+    private bool hoverQueued;
+    private int resizeGeneration;
+    private bool resizeInProgress;
+    private IslandWindow? placement;
     private readonly IslandResizeMotion resizeMotion = new();
     private double resizeWidthLimit = double.PositiveInfinity;
+    private double notchReservationWidth = CollapsedWidth;
+    private IslandTransition hoverTransition;
+    private int hoverDelay;
     private readonly Dictionary<Key, Action> sectionShortcuts = new();
     private IslandTopBar? topBar;
     private double standaloneDisplayWidth;
     private bool placementQueued;
-    private readonly DispatcherTimer updates = new() { Interval = TimeSpan.FromSeconds(1) };
     private readonly IslandTimer clock = new();
     private readonly IslandMedia mediaBridge = new();
     private string downloadsFolder = IslandDownloads.Folder();
@@ -78,16 +88,17 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
     private IDisposable? shortcut;
     private IntPtr keyboardReturnWindow;
     private bool keyboardMode;
-    private WindowEvents? foregroundEvents;
     private Border? capsule;
-    private StackPanel? details;
+    private IslandExpandedView? details;
     private IslandArrival? arrival;
     private TextBlock? strip;
     private Button? downloadActivityButton;
     private MiddleEllipsisText? downloadActivityName;
     private IslandCompactTimer? compactTimer;
     private IslandCompactMusic? compactMusic;
-    private StackPanel? expandedMusic;
+    private IslandMusicPage? expandedMusic;
+    private Window? lyricsWindow;
+    private Button? lyricsButton;
     private readonly IslandTrackMotion expandedTrackMotion = new();
     private IslandCompactCalendar? compactCalendar;
     private IslandCompactAwake? compactAwake;
@@ -98,6 +109,17 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
     private Task? liveAgentRead;
     private long nextLiveAgentRead;
     private readonly IslandCalendarCountdownFeed calendarCountdownFeed = new();
+    private IDisposable? calendarWatch;
+    private IDisposable? calendarRetry;
+    private IDisposable? dateBoundary;
+    private KeepAwakeFeature? watchedAwake;
+    private string? watchedCalendar;
+    private DateTime calendarDate;
+    private readonly DownloadIndex downloadIndex = new();
+    private readonly ConcurrentDictionary<string, byte> downloadChanges = new(StringComparer.OrdinalIgnoreCase);
+    private bool rebuildDownloads = true;
+    private IDisposable? liveAgentJob;
+    private IDisposable? liveAgentWatch;
     private IslandAppointment? calendarReveal;
     private MediaSnapshot? heldCompactTrack;
     private IslandActivityPicker? activityPicker;
@@ -116,11 +138,12 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
     private IslandMusicCard? controlsMusic;
     private IslandControlToggleTile? awakeTile;
     private IslandReadingTile? timerTile;
+    private IslandCalendarShortcut? calendarTile;
     private KeepAwakeFeature? AvailableKeepAwake => readSettings().InstalledFeatures.Contains(KeepAwakeFeature.Id) ? keepAwake?.Invoke() : null;
     private string displayedControlsKey = string.Empty;
-    private double controlsBodyHeight = 164;
+    private IslandControlsPage? controlsPage;
     private string ControlsKey => readSettings().IslandControlOrder + "|" + readSettings().IslandHiddenControls + "|" +
-        readSettings().IslandCompact + "|" + readSettings().IslandBrightnessEnabled + "|" +
+        readSettings().IslandCompact + "|" + readSettings().IslandBrightnessEnabled + "|" + readSettings().IslandShowMascot + "|" +
         string.Join(',', IslandControls.Supported.Where(ControlAvailable));
     private bool ControlsToolsChanged => displayedControlTools != SectionTools || displayedControlsKey != ControlsKey;
     private (bool Mixer, bool Capture, bool Shelf, bool Monitor, bool Scratchpad) displayedControlTools;
@@ -128,11 +151,8 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
     private DateTime calendarFocus = DateTime.Today;
     private bool calendarBrowsing;
     private DateTime? calendarSelectedDay;
-    private IslandCalendarWeekStrip? calendarWeekStrip;
-    private IslandCalendarMonthGrid? calendarMonthGrid;
+    private IslandCalendarPage? calendarPage;
     private bool calendarShowingMonth;
-    private ScrollViewer? calendarAgendaScroller;
-    private double CalendarAgendaBudget => PageBudget - 62;
     private string sectionQuery = string.Empty;
     private Button? downloadsHeading;
     private bool downloadsMenuOpen;
@@ -148,20 +168,16 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
     private string? embeddedFeature;
     private string? selectedEmbeddedFeature;
     private IslandSection activeSection;
-    private bool expanded;
-    private bool pinned;
-    private bool suppressed = true;
-    private long lastHover;
-    private long nextPlacementCheck;
-    private long hoverStarted;
+    private bool expanded { get => state.Expanded; set => state.Expanded = value; }
+    private bool pinned { get => state.Pinned; set => state.Pinned = value; }
+    private bool suppressed { get => state.Suppressed; set => state.Suppressed = value; }
     private int lifecycle;
     private Task? mediaRead;
     private bool mediaCommandPending;
     private bool mediaCommandFailed;
     private bool downloadsBusy;
     private int downloadsDirty = 1;
-    private DispatcherTimer? downloadEventScan;
-    private long lastDownloadScan;
+    private IDisposable? downloadEventScan;
     private long downloadCompleted;
     private long announcedDownload;
     private FileSystemWatcher? downloadsWatcher;
@@ -182,53 +198,18 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
     private MediaSnapshot? scrubTrack;
     private TextBlock? elapsedPlayback;
     private TextBlock? totalPlayback;
-    private TextBlock? clockText;
-    private Button? clockToggle;
-    private TimerMode selectedTimerMode;
-    private Button[]? timerModeButtons;
-    private IslandTimerRuler? timerRuler;
-    private bool updatingTimerRuler;
-    private FrameworkElement? pomodoroOptions;
-    private readonly List<Action> refreshPomodoroOptions = new();
-    private FrameworkElement? timerModes;
-    private TextBlock? timerPhase;
-    private Button? timerRunToggle;
-    private Viewbox? timerClockBox;
-    private StackPanel? downloadRows;
-    private readonly Dictionary<string, DownloadCard> downloadCards = new(StringComparer.Ordinal);
-    private IslandCamera? camera;
-    private DispatcherTimer? cameraFrames;
-    private Image? cameraImage;
-    private bool notificationsBusy;
-    private int notificationRefresh;
-    private StackPanel? notificationRows;
-    private Func<bool, Task>? reloadCalendar;
-    private string? displayedCalendarFile;
-    private IReadOnlyList<IslandAppointment>? calendarAppointments;
-    private StackPanel? calendarEntries;
-    private long calendarRenderMinute;
-    private long nextCalendarCheck;
-    private string? notificationStatusKey;
-    private StackPanel? agentRows;
-    private bool agentsBusy;
-    private (bool Codex, bool Claude, bool Copilot, bool OpenCode) agentActivityEnabled;
-    private (bool Codex, bool Claude, bool Copilot, bool OpenCode) AgentActivityOptions
-    {
-        get
-        {
-            var settings = readSettings();
-            return (settings.IslandShowCodexActivity, settings.IslandShowClaudeActivity,
-                settings.IslandShowCopilotActivity, settings.IslandShowOpenCodeActivity);
-        }
-    }
-    private long lastAgentRefresh;
-
-    public void Start()
+    private IslandTimerPage? timerPage;
+    private IslandDownloadsPage? downloadsPage;
+    public void Start(FeatureContext context)
     {
         lifecycle++;
         SyncDownloadsFolder();
-        window = OverlayHost.Create("Dynamic Island", false, ExpandedWidth + 108, ExpandedHeight + 64, layered: true);
-        OverlayHost.ExcludeFromCapture(window);
+        double restingHeight = readSettings().IslandAttachedNotch ? CollapsedHeight : IdleCapsuleHeight;
+        window = OverlayHost.Create("Dynamic Island", false, CollapsedWidth, restingHeight, layered: true,
+            showInTaskbar: Program.IslandPreview);
+        placement = new IslandWindow(window);
+        if (!Program.IslandPreview)
+            OverlayHost.ExcludeFromCapture(window);
         window.SourceInitialized += (_, _) =>
         {
             if (window is null)
@@ -252,18 +233,25 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
         };
         window.Deactivated += (_, _) => EndKeyboardMode(restoreFocus: false);
         shortcut = hotkeys.Register(OpenShortcut, Text("IslandFocus"), 7, 0x49, OpenFromKeyboard);
-        try { foregroundEvents = new(3, 3, (_, _) => UpdateVisibility(IsFullscreen(WindowService.Foreground))); }
-        catch (InvalidOperationException error) { SettingsStore.Log(error); }
+        context.Own(WindowCatalog.WatchForeground(_ => QueueFullscreenCheck()));
+        context.Own(new WindowEvents(0x800B, 0x800B, (_, handle) =>
+        {
+            if (handle == WindowService.Foreground)
+                QueueFullscreenCheck();
+        }, reportError: SettingsStore.Log));
         StartDownloadsWatcher();
+        ScheduleDownloadEventScan();
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged += DisplayChanged;
-        input.Tick += CheckPointer;
-        updates.Tick += Refresh;
-        updates.Start();
         var startupRevision = lifecycle;
         window.Dispatcher.BeginInvoke(() =>
         {
-            if (startupRevision == lifecycle && window is not null)
-                Refresh(null, EventArgs.Empty);
+            if (startupRevision != lifecycle || window is null)
+                return;
+            UpdateVisibility(IsFullscreen(WindowService.Foreground));
+            RefreshCalendarCountdown();
+            RefreshLiveAgents();
+            WatchKeepAwake(AvailableKeepAwake);
+            RenderActivity();
         });
     }
 
@@ -274,19 +262,36 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
         shortcut = null;
         EndKeyboardMode(restoreFocus: true, closing: true);
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged -= DisplayChanged;
-        input.Stop();
-        updates.Stop();
+        hoverJob?.Dispose();
+        hoverJob = null;
+        activityJob?.Dispose();
+        activityJob = null;
+        mountedPage?.Deactivate();
+        mountedPage = null;
+        downloadExpiry?.Dispose();
+        downloadExpiry = null;
+        mediaBridge.StopWatching();
+        calendarWatch?.Dispose();
+        calendarWatch = null;
+        watchedCalendar = null;
+        calendarRetry?.Dispose();
+        calendarRetry = null;
+        dateBoundary?.Dispose();
+        dateBoundary = null;
+        WatchKeepAwake(null);
+        liveAgentJob?.Dispose();
+        liveAgentJob = null;
+        liveAgentWatch?.Dispose();
+        liveAgentWatch = null;
         mediaCommandPending = mediaCommandFailed = false;
-        input.Tick -= CheckPointer;
-        updates.Tick -= Refresh;
         islandSource?.RemoveHook(OnIslandMessage);
         islandSource = null;
-        foregroundEvents?.Dispose();
-        foregroundEvents = null;
-        StopCamera();
+        lyricsWindow?.Close();
+        lyricsButton = null;
+        timerPage = null;
         downloadsWatcher?.Dispose();
         downloadsWatcher = null;
-        downloadEventScan?.Stop();
+        downloadEventScan?.Dispose();
         downloadEventScan = null;
         if (downloadsHeading?.ContextMenu is { } menu)
             menu.IsOpen = false;
@@ -295,20 +300,10 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
             islandMenu.IsOpen = false;
         islandMenuOpen = false;
         recentDownloads = null;
-        downloadRows = null;
-        downloadCards.Clear();
-        notificationRows = null;
-        reloadCalendar = null;
-        calendarAppointments = null;
-        calendarEntries = null;
-        calendarWeekStrip = null;
-        calendarMonthGrid = null;
+        downloadsPage = null;
+        calendarPage = null;
+        controlsPage = null;
         calendarShowingMonth = false;
-        calendarAgendaScroller = null;
-        notificationsBusy = false;
-        agentRows = null;
-        lastAgentRefresh = 0;
-        lastDownloadScan = 0;
         Interlocked.Exchange(ref downloadCompleted, 0);
         announcedDownload = 0;
         MarkDownloadsDirty();
@@ -317,12 +312,11 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
         placementQueued = false;
         capsule = null;
         resizeMotion.Reset();
+        resizeInProgress = false;
         resizeWidthLimit = double.PositiveInfinity;
+        notchReservationWidth = CollapsedWidth;
         standaloneDisplayWidth = 0;
         sectionShortcuts.Clear();
-        refreshPomodoroOptions.Clear();
-        pomodoroOptions = null;
-        timerRuler = null;
         topBar?.Dispose();
         topBar = null;
         strip = null;
@@ -359,6 +353,7 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
         controlsMusic = null;
         awakeTile = null;
         timerTile = null;
+        calendarTile = null;
         calendarNavigation = null;
         sectionQuery = string.Empty;
         downloadsHeading = null;
@@ -367,7 +362,7 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
         leftRail = rightRail = null;
         pinned = expanded = false;
         suppressed = true;
-        hoverStarted = lastHover = 0;
+        state.PointerInside = false;
         clock.Reset();
         media = null;
     }
@@ -403,11 +398,22 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
     {
         SyncDownloadsFolder();
         RefreshCalendarCountdown();
+        if (calendarTile is { } calendarShortcut) _ = calendarShortcut.RefreshAsync();
         RefreshLiveAgents();
+        WatchKeepAwake(AvailableKeepAwake);
+        if (mountedPage is IslandAgentsPage agents)
+            agents.Refresh();
+        if (!readSettings().IslandLyricsEnabled)
+            lyricsWindow?.Close();
+        UpdateLyricsButton();
+        timerPage?.Render();
+        if (expanded && !showingSections && activeSection == IslandSection.Controls && embeddedFeature is null && ControlsToolsChanged)
+            ShowSection(IslandSection.Controls);
         if (!showingSections && activeSection == IslandSection.Downloads)
             RenderDownloads();
         Reposition();
-        UpdateStrip();
+        RenderActivity();
+        ScheduleHover();
         if (capsule is { } island && island.ActualWidth > 0 && island.ActualHeight > 0)
             island.Clip = IslandOutline(island.ActualWidth, island.ActualHeight);
         if (showingSections && (page?.Content is not IslandSectionGallery gallery ||
@@ -419,13 +425,11 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
             sectionSearch.AvailableWidth = Math.Max(1, HeaderLeadingRoom - 34);
         UpdateCalendarHeading();
         UpdateControlsBand();
+        if (brightnessBand?.Content is IslandBrightnessControls brightnessControls)
+            brightnessControls.SyncRefresh();
         if (pageScroller is not null)
             pageScroller.MaxHeight = PageViewportHeight;
-        if (calendarAgendaScroller is not null)
-            calendarAgendaScroller.Height = CalendarAgendaBudget;
         UpdateCalendarSurface();
-        if (calendarAppointments is { } calendarItems && calendarEntries is { } calendarRows)
-            RenderAppointments(calendarItems, calendarRows, DateTime.Now);
         if (leftRail is not null)
             leftRail.Margin = RailMargin(HorizontalAlignment.Left);
         if (rightRail is not null)
@@ -437,11 +441,8 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
             ShowSections();
         }
         else if (!showingSections && activeSection == IslandSection.Calendar && embeddedFeature is null &&
-            !string.Equals(displayedCalendarFile, readSettings().IslandCalendarFile, StringComparison.Ordinal))
+            !string.Equals(calendarPage?.FilePath, readSettings().IslandCalendarFile, StringComparison.Ordinal))
             ShowSection(IslandSection.Calendar);
-        else if (!showingSections && activeSection == IslandSection.Agents && expanded && embeddedFeature is null &&
-            agentActivityEnabled != AgentActivityOptions)
-            ShowSection(IslandSection.Agents);
         else if (!showingSections && activeSection == IslandSection.Controls && embeddedFeature is null &&
             ControlsToolsChanged)
             ShowSection(IslandSection.Controls);
@@ -488,12 +489,12 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
             };
             block.Children.Add(displays);
             var current = readSettings();
-            block.Children.Add(UtilityUi.Toggle("Compact island", current.IslandCompact,
+            block.Children.Add(UtilityUi.Toggle(Text("IslandCompactSetting"), current.IslandCompact,
                 value => save(readSettings() with { IslandCompact = value })));
-            block.Children.Add(UtilityUi.Toggle("Show top bar", current.IslandTopBar,
+            block.Children.Add(UtilityUi.Toggle(Text("IslandTopBarSetting"), current.IslandTopBar,
                 value => save(readSettings() with { IslandTopBar = value })));
             block.Children.Add(IslandControls.Settings(readSettings, save, ControlAvailable, SetupControl));
-            block.Children.Add(UtilityUi.Toggle("Show recent Codex session activity", current.IslandShowCodexActivity,
+            block.Children.Add(UtilityUi.Toggle(Text("IslandCodexSetting"), current.IslandShowCodexActivity,
                 value => save(readSettings() with { IslandShowCodexActivity = value })));
             block.Children.Add(UtilityUi.Toggle(Text("IslandShowLiveAgents"), current.IslandShowLiveAgents,
                 value => save(readSettings() with { IslandShowLiveAgents = value })));
@@ -505,6 +506,12 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
                 value => save(readSettings() with { IslandShowOpenCodeActivity = value })));
             block.Children.Add(UtilityUi.Toggle(Text("IslandShowKeepAwakeActivity"), current.IslandShowKeepAwakeActivity,
                 value => save(readSettings() with { IslandShowKeepAwakeActivity = value })));
+            block.Children.Add(UtilityUi.Toggle(Text("IslandSpectrumSetting"), current.IslandLiveSpectrum,
+                value => save(readSettings() with { IslandLiveSpectrum = value })));
+            block.Children.Add(UtilityUi.Toggle(Text("LyricsSetting"), current.IslandLyricsEnabled,
+                value => save(readSettings() with { IslandLyricsEnabled = value })));
+            block.Children.Add(UtilityUi.Toggle(Text("IslandMascotSetting"), current.IslandShowMascot,
+                value => save(readSettings() with { IslandShowMascot = value })));
             block.Children.Add(UtilityUi.Toggle(Text("IslandCalendarShowCountdown"), current.IslandCalendarCountdown,
                 value => save(readSettings() with { IslandCalendarCountdown = value })));
             block.Children.Add(UtilityUi.Toggle(Text("IslandCalendarShowTimeLeft"), current.IslandCalendarTimeLeft,
@@ -547,6 +554,14 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
         AddRailButton(rightRail, "♫", SectionTitle(IslandSection.Music), () => ShowSection(IslandSection.Music));
         surface.Children.Add(leftRail);
         surface.Children.Add(rightRail);
+        foreach (var target in new FrameworkElement[] { capsule!, leftRail, rightRail })
+        {
+            target.MouseEnter += (_, _) => QueuePointer();
+            target.MouseLeave += (_, _) => QueuePointer();
+            target.PreviewMouseLeftButtonUp += (_, _) => QueuePointer();
+            target.LostMouseCapture += (_, _) => QueuePointer();
+            target.LostTouchCapture += (_, _) => QueuePointer();
+        }
         return surface;
     }
 
@@ -558,7 +573,7 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
 
     private Thickness RailMargin(HorizontalAlignment side)
     {
-        var gutter = 5 + (ExpandedWidth - OpenWidth) / 2;
+        const double gutter = 5;
         return new Thickness(side == HorizontalAlignment.Left ? gutter : 5, 42,
             side == HorizontalAlignment.Right ? gutter : 5, 0);
     }
@@ -588,7 +603,6 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
         capsule.SizeChanged += (sender, size) =>
         {
             ((Border)sender).Clip = IslandOutline(size.NewSize.Width, size.NewSize.Height);
-            topBar?.SetNotchWidth(size.NewSize.Width);
         };
         var body = new StackPanel();
         strip = new TextBlock
@@ -613,7 +627,7 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
         {
             if (!expanded || suppressed)
                 return;
-            lastHover = Environment.TickCount64;
+            ScheduleHover();
             CompleteStripGesture(args.TotalManipulation.Translation);
         };
         AutomationProperties.SetLiveSetting(strip, AutomationLiveSetting.Polite);
@@ -649,118 +663,74 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
             open =>
             {
                 activityCombinationMenuOpen = open;
-                UpdateStrip();
+                RenderActivity();
             });
         body.Children.Add(activityPicker);
-        details = new StackPanel { Width = OpenWidth - 2 * HorizontalInset, HorizontalAlignment = HorizontalAlignment.Center,
-            Margin = new Thickness(0, 0, 0, BottomInset), Visibility = Visibility.Hidden };
-        arrival = new IslandArrival(details);
-        var band = new Grid { Height = HeaderHeight, Margin = new Thickness(0, 0, 0, PageGap) };
-        band.ColumnDefinitions.Add(new ColumnDefinition());
-        band.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(CollapsedWidth + 16) });
-        band.ColumnDefinitions.Add(new ColumnDefinition());
-        var navigation = new DockPanel { VerticalAlignment = VerticalAlignment.Center, ClipToBounds = true };
-        band.Children.Add(navigation);
-        sectionsButton = Chip(string.Empty, () =>
+        var chrome = details = new IslandExpandedView
+        {
+            Width = OpenWidth - 2 * HorizontalInset,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            Margin = new Thickness(0, 0, 0, BottomInset),
+            Visibility = Visibility.Hidden
+        };
+        chrome.Header.Height = HeaderHeight;
+        chrome.CenterSpace.Width = new GridLength(CollapsedWidth + 16);
+        arrival = new IslandArrival(chrome);
+        sectionsButton = chrome.Sections;
+        sectionsButton.Content = IslandNavigationIcon("sections");
+        sectionsButton.Click += (_, _) =>
         {
             if (showingSections) ReturnToSection();
             else if (!BackFromMetric()) ShowSections();
-        });
-        sectionsButton.Style = OverlayHost.ShellStyle("IslandIconButton");
-        sectionsButton.Background = Brushes.Transparent;
-        sectionsButton.Foreground = Tint(140);
-        sectionsButton.Padding = new Thickness(0);
-        sectionsButton.Content = IslandNavigationIcon("sections");
-        sectionsButton.Margin = new Thickness(0, 0, 6, 0);
-        AutomationProperties.SetHelpText(sectionsButton, Text("IslandSectionKeyboardHelp"));
-        DockPanel.SetDock(sectionsButton, Dock.Left);
-        navigation.Children.Add(sectionsButton);
-        var pin = pinButton = Chip(string.Empty, TogglePin);
-        pin.Style = OverlayHost.ShellStyle("IslandIconButton");
-        pin.Padding = new Thickness(0);
-        pin.Content = IslandNavigationIcon("pin");
-        pin.Background = new SolidColorBrush(Color.FromArgb(31, 255, 255, 255));
-        pin.Margin = new Thickness(6, 0, 0, 0);
-        pin.Visibility = pinned ? Visibility.Visible : Visibility.Collapsed;
-        SetButtonLabel(pin, Text("IslandPin"));
-        pin.HorizontalAlignment = HorizontalAlignment.Right;
-        pin.VerticalAlignment = VerticalAlignment.Center;
-        var trailing = new StackPanel { Orientation = Orientation.Horizontal,
-            HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
-        brightnessBand = new ContentControl { Visibility = Visibility.Collapsed, VerticalAlignment = VerticalAlignment.Center,
-            HorizontalContentAlignment = HorizontalAlignment.Stretch };
-        trailing.Children.Add(brightnessBand);
-        calendarNavigation = new StackPanel { Orientation = Orientation.Horizontal, Visibility = Visibility.Collapsed };
-        void CalendarAction(string symbol, string title, Action action, bool separated = false)
-        {
-            var button = Chip(string.Empty, action);
-            button.Style = OverlayHost.ShellStyle("IslandIconButton");
-            button.Background = Brushes.Transparent;
-            button.Padding = new Thickness(0);
-            button.Margin = new Thickness(separated ? 6 : 0, 0, 0, 0);
-            button.Content = IslandNavigationIcon(symbol);
-            SetButtonLabel(button, Text(title));
-            calendarNavigation.Children.Add(button);
-        }
-        CalendarAction("back", "IslandCalendarPreviousWeek", () => MoveCalendar(-1));
-        CalendarAction("today", "IslandCalendarToday", () => MoveCalendar(0));
-        CalendarAction("forward", "IslandCalendarNextWeek", () => MoveCalendar(1));
-        CalendarAction("external", "IslandCalendarOpen", () => { if (displayedCalendarFile is { } file) Open(file); }, separated: true);
-        trailing.Children.Add(calendarNavigation);
-        trailing.Children.Add(pin);
-        Grid.SetColumn(trailing, 2);
-        band.Children.Add(trailing);
-        pageTitle = Label(Text("IslandSections"), 15, true);
-        AutomationProperties.SetHeadingLevel(pageTitle, AutomationHeadingLevel.Level1);
-        pageTitle.Margin = new Thickness(7, 0, 0, 0);
-        pageTitle.VerticalAlignment = VerticalAlignment.Center;
-        var heading = new Grid();
-        heading.Children.Add(pageTitle);
+        };
+        pinButton = chrome.Pin;
+        pinButton.Content = IslandNavigationIcon("pin");
+        pinButton.Click += (_, _) => TogglePin();
+        SetButtonLabel(pinButton, Text("IslandPin"));
+
+        brightnessBand = chrome.BrightnessBand;
+        controlsBand = chrome.ControlsBand;
+        calendarNavigation = chrome.CalendarNavigation;
+        BindCalendarAction(chrome.CalendarBack, "back", "IslandCalendarPreviousWeek", () => MoveCalendar(-1));
+        BindCalendarAction(chrome.CalendarToday, "today", "IslandCalendarToday", () => MoveCalendar(0));
+        BindCalendarAction(chrome.CalendarForward, "forward", "IslandCalendarNextWeek", () => MoveCalendar(1));
+        BindCalendarAction(chrome.CalendarFile, "external", "IslandCalendarOpen",
+            () => { if (calendarPage?.FilePath is { } file) Open(file); });
+
+        pageTitle = chrome.PageTitle;
         sectionSearch = new IslandSectionSearch { AvailableWidth = Math.Max(1, HeaderLeadingRoom - 34) };
         sectionSearch.QueryChanged += query => { sectionQuery = query; if (showingSections) ShowSections(resetHighlight: true); };
         sectionSearch.FocusRequested += () => { if (!keyboardMode) OpenFromKeyboard(); };
         sectionSearch.OpenResultRequested += () => (page?.Content as IslandSectionGallery)?.HighlightedResult?.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         sectionSearch.NavigateResultsRequested += (key, modifiers) => (page?.Content as IslandSectionGallery)?.Navigate(key, sectionQuery.Length > 0, modifiers);
-        heading.Children.Add(sectionSearch);
-        calendarHeading = new Button { FontSize = 13, FontWeight = FontWeights.SemiBold,
-            Foreground = Brushes.White, Height = 28, Padding = new Thickness(7, 0, 7, 0),
-            Background = Brushes.Transparent, HorizontalAlignment = HorizontalAlignment.Left,
-            Style = OverlayHost.ShellStyle("IslandBandButton"), Visibility = Visibility.Collapsed };
+        chrome.SearchSlot.Content = sectionSearch;
+
+        calendarHeading = chrome.CalendarHeading;
         calendarHeading.SizeChanged += (_, _) => UpdateCalendarMonthLabel();
         calendarHeading.Click += (_, _) => SetCalendarMonth(!calendarShowingMonth);
         calendarHeading.ContextMenu = BuildCalendarMenu();
-        heading.Children.Add(calendarHeading);
-        controlsBand = new ContentControl { Visibility = Visibility.Collapsed, VerticalAlignment = VerticalAlignment.Center,
-            HorizontalContentAlignment = HorizontalAlignment.Stretch };
-        heading.Children.Add(controlsBand);
-        downloadsHeading = new Button
-        {
-            Height = 28, FontSize = 12, FontWeight = FontWeights.Medium,
-            Foreground = Tint(217), Padding = new Thickness(7, 0, 7, 0),
-            HorizontalAlignment = HorizontalAlignment.Left, MaxWidth = 300,
-            Style = OverlayHost.ShellStyle("IslandBandButton"), Visibility = Visibility.Collapsed
-        };
+        downloadsHeading = chrome.DownloadsHeading;
         downloadsHeading.Click += (_, _) => ShowDownloadsFolderMenu();
-        heading.Children.Add(downloadsHeading);
-        navigation.Children.Add(heading);
-        details.Children.Add(band);
         strip.PreviewMouseWheel += (_, args) =>
         {
             StepSection(args.Delta < 0 ? 1 : -1);
             args.Handled = true;
         };
-        page = new ContentControl
-        {
-            HorizontalContentAlignment = HorizontalAlignment.Stretch
-        };
-        pageScroller = new ScrollViewer { Content = page, MaxHeight = PageBudget, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-            Style = OverlayHost.ShellStyle("IslandScrollViewer") };
-        details.Children.Add(pageScroller);
+        page = chrome.Page;
+        pageScroller = chrome.PageScroller;
+        pageScroller.MaxHeight = PageBudget;
         body.Children.Add(details);
         capsule.Child = body;
         capsule.ContextMenu = BuildIslandMenu();
         ShowSections();
         return capsule;
+    }
+
+    private static void BindCalendarAction(Button button, string symbol, string title, Action action)
+    {
+        button.Content = IslandNavigationIcon(symbol);
+        button.Click += (_, _) => action();
+        SetButtonLabel(button, Text(title));
     }
 
     private Button BuildDownloadActivity()
@@ -813,7 +783,7 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
         if (systemMonitor is not null && readSettings().InstalledFeatures.Contains(SystemMonitorFeature.Id))
             widgets.Add(new(Text("System"), () =>
             {
-                lastHover = Environment.TickCount64;
+                ScheduleHover();
                 ShowEmbedded(SystemMonitorFeature.Id, Text("System"), systemMonitor);
                 SetExpanded(true);
             }, Preview: notificationMonitor));
@@ -825,7 +795,7 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
 
     private void OpenCompactActivity(IslandSection section)
     {
-        lastHover = Environment.TickCount64;
+        ScheduleHover();
         ShowSection(section);
         SetExpanded(true);
     }
@@ -848,28 +818,108 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
         SendMedia(forward ? "next" : "previous");
     }
 
+    private void WatchKeepAwake(KeepAwakeFeature? feature)
+    {
+        if (watchedAwake == feature)
+            return;
+        if (watchedAwake is not null)
+            watchedAwake.StateChanged -= KeepAwakeChanged;
+        watchedAwake = feature;
+        if (watchedAwake is not null)
+            watchedAwake.StateChanged += KeepAwakeChanged;
+    }
+
+    private void KeepAwakeChanged()
+    {
+        RefreshControlsState();
+        RenderActivity();
+    }
+
     private void RefreshCalendarCountdown()
     {
         var settings = readSettings();
-        calendarCountdownFeed.Refresh(settings.IslandCalendarCountdown || settings.IslandCalendarTimeLeft ||
-            settings.IslandCalendarCountdownChoices.Count > 0 ? settings.IslandCalendarFile : null, RefreshCountdownChoices);
+        var stripFile = settings.IslandCalendarCountdown || settings.IslandCalendarTimeLeft ||
+            settings.IslandCalendarCountdownChoices.Count > 0 ? settings.IslandCalendarFile : null;
+        var visibleFile = expanded && !showingSections && activeSection == IslandSection.Calendar && embeddedFeature is null
+            ? settings.IslandCalendarFile : null;
+        var requested = stripFile ?? visibleFile;
+        if (!string.Equals(watchedCalendar, requested, StringComparison.Ordinal))
+        {
+            calendarWatch?.Dispose();
+            calendarWatch = null;
+            calendarRetry?.Dispose();
+            calendarRetry = null;
+            watchedCalendar = requested;
+        }
+        if (requested is not null && calendarWatch is null && calendarRetry is null && window is { } calendarHost)
+        {
+            calendarWatch = CalendarStore.Watch(requested, calendarHost.Dispatcher, CalendarChanged);
+            if (calendarWatch is null)
+                calendarRetry = UiScheduler.Current.At(calendarHost.Dispatcher, DateTimeOffset.UtcNow.AddSeconds(30), () =>
+                {
+                    calendarRetry = null;
+                    CalendarChanged();
+                });
+        }
+        if (requested is null)
+        {
+            dateBoundary?.Dispose();
+            dateBoundary = null;
+        }
+        else if (dateBoundary is null && window is { } host)
+            dateBoundary = UiScheduler.Current.At(host.Dispatcher, DateTime.Today.AddDays(1), () =>
+            {
+                dateBoundary = null;
+                CalendarChanged();
+            });
+        calendarDate = DateTime.Today;
+        calendarCountdownFeed.Refresh(stripFile, RefreshCountdownChoices);
+    }
+
+    private void CalendarChanged()
+    {
+        RefreshCalendarCountdown();
+        if (expanded && !showingSections && calendarPage is { } calendar)
+        {
+            if (!calendarBrowsing && calendarFocus != DateTime.Today)
+            {
+                calendarFocus = DateTime.Today;
+                UpdateCalendarSurface();
+                UpdateCalendarHeading();
+            }
+            _ = calendar.RefreshAsync();
+        }
     }
 
     private static (bool Codex, bool Copilot, bool Claude, bool OpenCode) LiveAgentProviders(AppSettings settings) => settings.IslandShowLiveAgents
         ? (settings.IslandShowCodexActivity, settings.IslandShowCopilotActivity, settings.IslandShowClaudeActivity, settings.IslandShowOpenCodeActivity) : default;
 
-    private void RefreshLiveAgents()
+    private void RefreshLiveAgents() => RefreshLiveAgents(force: false);
+
+    private void RefreshLiveAgents(bool force)
     {
         var providers = LiveAgentProviders(readSettings());
         if (providers != liveAgentProviders)
         {
             liveAgentProviders = providers;
+            liveAgentJob?.Dispose();
+            liveAgentJob = null;
+            liveAgentWatch?.Dispose();
+            liveAgentWatch = null;
+            if (providers != default && window is { } host)
+            {
+                var (codex, copilot, claude, openCode) = providers;
+                liveAgentWatch = new AgentActivityWatch(IslandAgents.WatchPaths(codex, copilot, claude, openCode)
+                    .Distinct(StringComparer.OrdinalIgnoreCase), host.Dispatcher, () => RefreshLiveAgents(force: true));
+                liveAgentJob = UiScheduler.Current.Every(host.Dispatcher, TimeSpan.FromSeconds(30), RefreshLiveAgents);
+            }
             liveAgentRevision++;
             liveAgentRead = null;
             liveAgentTurns = [];
             nextLiveAgentRead = 0;
         }
-        if (providers == default || liveAgentRead is { IsCompleted: false } || Environment.TickCount64 < nextLiveAgentRead)
+        if (providers == default || liveAgentRead is { IsCompleted: false } ||
+            !force && Environment.TickCount64 < nextLiveAgentRead)
             return;
         nextLiveAgentRead = Environment.TickCount64 + 5000;
         liveAgentRead = ReadLiveAgents(liveAgentRevision, providers);
@@ -884,7 +934,7 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
         if (revision != liveAgentRevision)
             return;
         liveAgentTurns = turns;
-        UpdateStrip();
+        RenderActivity();
     }
 
     private void RefreshCountdownChoices()
@@ -893,14 +943,14 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
         var choices = IslandCalendarCountdown.Reconcile(settings.IslandCalendarCountdownChoices, calendarCountdownFeed.Events, DateTime.Now);
         if (choices is not null)
             save(settings with { IslandCalendarCountdownChoices = choices });
-        UpdateStrip();
+        RenderActivity();
     }
 
     private void ChooseCalendarCountdown(IslandAppointment appointment, bool chosen)
     {
         var settings = readSettings();
         if (settings.IslandCalendarCountdown || appointment.AllDay || appointment.Start <= DateTime.Now ||
-            appointment.CountdownKey.Length == 0 || !string.Equals(settings.IslandCalendarFile, displayedCalendarFile, StringComparison.Ordinal))
+            appointment.CountdownKey.Length == 0 || !string.Equals(settings.IslandCalendarFile, calendarPage?.FilePath, StringComparison.Ordinal))
             return;
         var choices = new Dictionary<string, DateTime>(settings.IslandCalendarCountdownChoices, StringComparer.Ordinal);
         if (chosen)
@@ -1012,7 +1062,7 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
     private void TogglePin()
     {
         pinned = !pinned;
-        UpdateStrip();
+        RenderActivity();
     }
 
     private (bool Mixer, bool Capture, bool Shelf, bool Monitor, bool Scratchpad) SectionTools
@@ -1031,14 +1081,7 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
     {
         if (page is null || pageTitle is null || sectionsButton is null)
             return;
-        StopCamera();
-        reloadCalendar = null;
-        calendarAppointments = null;
-        calendarEntries = null;
-        calendarWeekStrip = null;
-        calendarMonthGrid = null;
         calendarShowingMonth = false;
-        calendarAgendaScroller = null;
         bool opening = !showingSections;
         var previous = resetHighlight || opening ? null : page.Content as IslandSectionGallery;
         var preferred = previous?.HighlightedResult is { } highlighted ? AutomationProperties.GetAcceleratorKey(highlighted) : null;
@@ -1047,6 +1090,7 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
             sectionSearch.Query = string.Empty;
         showingSections = true;
         embeddedFeature = null;
+        UpdatePageSchedule();
         displayedSectionTools = SectionTools;
         pageTitle.Text = Text("IslandSections");
         pageTitle.Visibility = Visibility.Collapsed;
@@ -1271,10 +1315,12 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
         ? HeaderChrome + GalleryHeight
         : embeddedFeature is not null ? HeaderChrome + EmbeddedBudget : activeSection switch
         {
-            IslandSection.Timer => selectedTimerMode == TimerMode.Pomodoro &&
-                !(clock.Active && clock.Mode == TimerMode.Pomodoro) ? HeaderChrome + 166 : HeaderChrome + 130,
-            IslandSection.Music => HeaderChrome + 144,
-            IslandSection.Controls => HeaderChrome + controlsBodyHeight,
+            IslandSection.Timer => HeaderChrome + Math.Min(PageBudget,
+                timerPage is { DesiredSize.Height: > 0 } timer ? timer.DesiredSize.Height : timerPage?.FallbackHeight ?? 130),
+            IslandSection.Music => HeaderChrome + Math.Min(PageBudget,
+                expandedMusic is { DesiredSize.Height: > 0 } player ? player.DesiredSize.Height : 144),
+            IslandSection.Controls => HeaderChrome + Math.Min(PageBudget,
+                controlsPage is { IsMeasureValid: true } controls ? controls.DesiredSize.Height : 164),
             _ => HeaderChrome + PageBudget
         };
 
@@ -1288,7 +1334,6 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
     {
         if (window is null)
             return;
-        nextPlacementCheck = Environment.TickCount64 + 5000;
         var settings = readSettings();
         var preferred = settings.IslandDisplay;
         var selected = Forms.Screen.AllScreens.FirstOrDefault(screen =>
@@ -1304,14 +1349,13 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
         }
         else if (!suppressed)
         {
-            topBar ??= new IslandTopBar(showSettings, Reposition, UpdateStrip, commandBar);
+            topBar ??= new IslandTopBar(showSettings, Reposition, RenderActivity, commandBar);
             topBar.Configure(settings, save, keepAwake, capture, NotificationWidgets);
-            topBar.SetNotchWidth(capsule?.ActualWidth is > 0 and var drawnWidth ? drawnWidth : CollapsedWidth);
-            topBar.Refresh(WindowService.Foreground);
+            topBar.SetNotchWidth(notchReservationWidth);
             placement = topBar.ShowAt(selected.Bounds, placement);
             topBar.SetMenuInput(settings.WindowsKeySystemMenu ? menuInput : null);
         }
-        OverlayHost.Position(window, placement, true, gap: 0, reassertTopmost: true, allowHorizontalOverflow: true);
+        this.placement?.PlaceAt(placement);
         standaloneDisplayWidth = selected.Bounds.Width / VisualTreeHelper.GetDpi(window).DpiScaleX;
     }
 
@@ -1349,7 +1393,7 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
             var screen = new Point(unchecked((short)point), unchecked((short)(point >> 16)));
             int delta = unchecked((short)(wParam.ToInt64() >> 16));
             long now = Environment.TickCount64;
-            if (expanded && timerRuler is { IsVisible: true } ruler && window is { } host &&
+            if (expanded && timerPage?.Ruler is { IsVisible: true } ruler && window is { } host &&
                 host.InputHitTest(host.PointFromScreen(screen)) is DependencyObject hit &&
                 (hit == ruler || ruler.IsAncestorOf(hit)))
                 handled = ruler.Scroll(delta, now);
@@ -1390,50 +1434,77 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     private static extern int RegisterWindowMessage(string name);
 
-    private void CheckPointer(object? sender, EventArgs args)
+    private void QueuePointer()
     {
-        if (window?.IsVisible != true || capsule is null || suppressed)
+        if (hoverQueued || window is not { } host)
             return;
-
-        var mouse = Forms.Cursor.Position;
-        var origin = capsule.PointToScreen(new System.Windows.Point());
-        var dpi = VisualTreeHelper.GetDpi(capsule);
-        var width = capsule.ActualWidth * dpi.DpiScaleX;
-        var height = capsule.ActualHeight * dpi.DpiScaleY;
-        var hover = mouse.X >= origin.X - 3 && mouse.X <= origin.X + width + 3
-            && mouse.Y >= origin.Y - 3 && mouse.Y <= origin.Y + height + 3;
-        if (expanded && !hover)
-            hover = HitsRail(leftRail, mouse) || HitsRail(rightRail, mouse);
-        var now = Environment.TickCount64;
-        if (hover)
+        hoverQueued = true;
+        host.Dispatcher.InvokeAsync(() =>
         {
-            lastHover = now;
-            if (hoverStarted == 0)
-                hoverStarted = now;
-        }
-        else
-            hoverStarted = 0;
-        bool releasedMusic = !hover && heldCompactTrack is not null;
-        if (releasedMusic)
-            heldCompactTrack = null;
-        if (activityPickerHovered != (!expanded && hover))
-        {
-            activityPickerHovered = !expanded && hover;
-            UpdateStrip();
-        }
-        else if (releasedMusic)
-            UpdateStrip();
-        var settings = readSettings();
-        if (!expanded && hover && activityPicker?.Visibility != Visibility.Visible &&
-            compactMusic?.Visibility != Visibility.Visible && compactCalendar?.Visibility != Visibility.Visible &&
-            compactAwake?.Visibility != Visibility.Visible && compactAgent?.Visibility != Visibility.Visible && !islandMenuOpen &&
-            Mouse.LeftButton != MouseButtonState.Pressed &&
-            now - hoverStarted >= settings.IslandHoverMilliseconds)
-            SetExpanded(true);
-        else if (expanded && !pinned && !keyboardMode && !downloadsMenuOpen && !islandMenuOpen && strip?.AreAnyTouchesCaptured != true &&
-            now - lastHover >= settings.IslandCloseMilliseconds)
-            SetExpanded(false);
+            hoverQueued = false;
+            if (window != host || !host.IsVisible || suppressed || resizeInProgress)
+                return;
+            RefreshPointer();
+            ScheduleHover();
+        }, DispatcherPriority.Input);
     }
+
+    private bool RefreshPointer()
+    {
+        var cursor = Forms.Cursor.Position;
+        var point = new Point(cursor.X, cursor.Y);
+        bool inside = Contains(capsule) || expanded && (Contains(leftRail) || Contains(rightRail));
+        if (inside == state.PointerInside) return false;
+        state.PointerInside = inside;
+        if (!inside) heldCompactTrack = null;
+        activityPickerHovered = !expanded && inside;
+        RenderActivity();
+        return true;
+
+        bool Contains(FrameworkElement? element)
+        {
+            if (element is not { IsVisible: true } || PresentationSource.FromVisual(element) is null)
+                return false;
+            var local = element.PointFromScreen(point);
+            return new Rect(element.RenderSize).Contains(local) && (element.Clip?.FillContains(local) ?? true);
+        }
+    }
+
+    private void ScheduleHover()
+    {
+        var next = window?.IsVisible == true && !suppressed && !resizeInProgress ? HoverTransition() : IslandTransition.None;
+        var settings = readSettings();
+        int delay = next == IslandTransition.Expand ? settings.IslandHoverMilliseconds : settings.IslandCloseMilliseconds;
+        if (hoverJob is not null && next == hoverTransition && delay == hoverDelay) return;
+        hoverJob?.Dispose();
+        hoverJob = null;
+        if (next == IslandTransition.None || window is null) return;
+        hoverTransition = next;
+        hoverDelay = delay;
+        hoverJob = UiScheduler.Current.At(window.Dispatcher, DateTimeOffset.UtcNow.AddMilliseconds(delay), () =>
+        {
+            hoverJob = null;
+            if (window?.IsVisible != true || suppressed || resizeInProgress) return;
+            if (RefreshPointer())
+            {
+                ScheduleHover();
+                return;
+            }
+            if (HoverTransition() != next) return;
+            switch (next)
+            {
+                case IslandTransition.Expand: SetExpanded(true); break;
+                case IslandTransition.Collapse: SetExpanded(false); break;
+            }
+        });
+    }
+
+    private IslandTransition HoverTransition() => state.HoverTransition(
+        activityPicker?.Visibility == Visibility.Visible || compactMusic?.Visibility == Visibility.Visible ||
+        compactCalendar?.Visibility == Visibility.Visible || compactAwake?.Visibility == Visibility.Visible ||
+        compactAgent?.Visibility == Visibility.Visible || islandMenuOpen || Mouse.LeftButton == MouseButtonState.Pressed,
+        keyboardMode || downloadsMenuOpen || islandMenuOpen || capsule?.AreAnyTouchesCapturedWithin == true ||
+        capsule?.IsMouseCaptureWithin == true || leftRail?.IsMouseCaptureWithin == true || rightRail?.IsMouseCaptureWithin == true);
 
     private void OpenFromKeyboard()
     {
@@ -1476,28 +1547,20 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
         }
     }
 
-    private static bool HitsRail(FrameworkElement? rail, System.Drawing.Point mouse)
-    {
-        if (rail?.IsVisible != true || rail.ActualWidth <= 0 || rail.ActualHeight <= 0)
-            return false;
-        var start = rail.PointToScreen(new System.Windows.Point());
-        var end = rail.PointToScreen(new System.Windows.Point(rail.ActualWidth, rail.ActualHeight));
-        return mouse.X >= start.X - 10 && mouse.X < end.X + 10 && mouse.Y >= start.Y && mouse.Y < end.Y;
-    }
-
     private void SetExpanded(bool value)
     {
         if (window is null || capsule is null || details is null || expanded == value)
             return;
+        if (!value) state.WaitForPointerReentry();
         expanded = value;
         if (value)
         {
             activityPickerHovered = false;
             heldCompactTrack = null;
             activityPicker?.CloseMenu();
+            timerPage?.Render();
         }
-        UpdateStrip();
-        UpdateIslandClickThrough(window);
+        RenderActivity();
         if (leftRail is not null)
             leftRail.Visibility = value ? Visibility.Visible : Visibility.Collapsed;
         if (rightRail is not null)
@@ -1505,102 +1568,173 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
         arrival?.SetExpanded(value);
         if (value && showingSections && displayedSectionTools != SectionTools)
             ShowSections();
-        else if (!showingSections && activeSection == IslandSection.Camera && value)
-            ShowSection(IslandSection.Camera);
-        else if (!showingSections && activeSection == IslandSection.Agents && value &&
-            agentActivityEnabled != AgentActivityOptions)
-            ShowSection(IslandSection.Agents);
-        else if (!value)
-            StopCamera();
         if (value)
             AnimateSize(new Size(OpenWidth, SectionHeight));
+        UpdatePageSchedule();
+        ScheduleHover();
     }
 
     private void AnimateSize(Size target, bool animated = true, double maximumWidth = double.PositiveInfinity)
     {
         if (capsule is null)
             return;
-        if (animated && maximumWidth >= resizeWidthLimit &&
-            (double)capsule.GetAnimationBaseValue(FrameworkElement.WidthProperty) == target.Width &&
-            (double)capsule.GetAnimationBaseValue(FrameworkElement.HeightProperty) == target.Height)
-            return;
+        var dpi = VisualTreeHelper.GetDpi(capsule);
+        target = new Size(Math.Min(maximumWidth, Math.Round(target.Width * dpi.DpiScaleX) / dpi.DpiScaleX),
+            Math.Round(target.Height * dpi.DpiScaleY) / dpi.DpiScaleY);
         var drawn = capsule.RenderSize;
+        animated &= Theme.Environment.MotionOn;
+        bool sameTarget = (double)capsule.GetAnimationBaseValue(FrameworkElement.WidthProperty) == target.Width &&
+            (double)capsule.GetAnimationBaseValue(FrameworkElement.HeightProperty) == target.Height;
+        if (sameTarget && (!resizeInProgress || animated && maximumWidth >= resizeWidthLimit))
+            return;
+        int generation = ++resizeGeneration;
         resizeWidthLimit = maximumWidth;
         capsule.Width = target.Width;
         capsule.Height = target.Height;
-        if (!animated || !SystemParameters.ClientAreaAnimation || drawn.Width <= 0 || drawn.Height <= 0 || drawn == target)
+        if (!animated || drawn.Width <= 0 || drawn.Height <= 0 || drawn == target)
         {
             resizeMotion.Reset();
             capsule.ApplyAnimationClock(FrameworkElement.WidthProperty, null);
             capsule.ApplyAnimationClock(FrameworkElement.HeightProperty, null);
+            SettleResize(target);
             return;
         }
+        resizeInProgress = true;
+        hoverJob?.Dispose();
+        hoverJob = null;
+        ReserveNotch(Math.Min(maximumWidth, Math.Max(drawn.Width, target.Width) + (target.Width > drawn.Width ? 12 : 0)));
+        FitIslandWindow(new Size(Math.Max(drawn.Width, target.Width) + 12, Math.Max(drawn.Height, target.Height) + 12));
         var resize = resizeMotion.Retarget(drawn, target, maximumWidth);
+        resize.Children[0].Completed += (_, _) =>
+        {
+            if (resizeGeneration == generation)
+                SettleResize(target);
+        };
         capsule.ApplyAnimationClock(FrameworkElement.WidthProperty, (AnimationClock)resize.Children[0]);
         capsule.ApplyAnimationClock(FrameworkElement.HeightProperty, (AnimationClock)resize.Children[1]);
     }
 
-    private async void Refresh(object? sender, EventArgs args)
+    private void SettleResize(Size target)
     {
-        var revision = lifecycle;
-        if (window is null)
-            return;
-        try
-        {
-            var foreground = WindowService.Foreground;
-            var fullscreen = IsFullscreen(foreground);
-            UpdateVisibility(fullscreen);
-            if (!fullscreen)
-                topBar?.Refresh(foreground);
-            if (!fullscreen && Environment.TickCount64 >= nextPlacementCheck)
-                Reposition();
-            if (expanded && showingSections && displayedSectionTools != SectionTools)
-                ShowSections();
-            if (expanded && !showingSections && activeSection == IslandSection.Controls && embeddedFeature is null &&
-                ControlsToolsChanged)
-                ShowSection(IslandSection.Controls);
+        resizeInProgress = false;
+        ReserveNotch(target.Width);
+        FitIslandWindow(target);
+        QueuePointer();
+    }
 
+    private void ReserveNotch(double width)
+    {
+        notchReservationWidth = width;
+        topBar?.SetNotchWidth(width);
+    }
+
+    private void FitIslandWindow(Size size) => placement?.Fit(size, expanded);
+
+    private bool fullscreenCheckQueued;
+
+    private void QueueFullscreenCheck()
+    {
+        if (window is null || fullscreenCheckQueued)
+            return;
+        fullscreenCheckQueued = true;
+        window.Dispatcher.InvokeAsync(() =>
+        {
+            fullscreenCheckQueued = false;
+            UpdateVisibility(IsFullscreen(WindowService.Foreground));
+        }, DispatcherPriority.Background);
+    }
+
+    private void ScheduleActivity()
+    {
+        if (window?.IsVisible != true || suppressed)
+            return;
+        var settings = readSettings();
+        bool seconds = clock.Running || CurrentCalendarCountdown(settings, DateTime.Now) is not null ||
+            liveAgentTurns.Count > 0 ||
+            expanded && !showingSections && embeddedFeature is null && media?.Playing == true &&
+                activeSection is IslandSection.Music or IslandSection.Controls;
+        bool dates = calendarCountdownFeed.Events.Count > 0 ||
+            expanded && !showingSections && activeSection == IslandSection.Calendar;
+        bool completion = !clock.Active && Interlocked.Read(ref downloadCompleted) is > 0 and var completedAt &&
+            Environment.TickCount64 - completedAt < 6500;
+        var now = DateTimeOffset.UtcNow;
+        DateTimeOffset? due = null;
+        if (seconds || dates || completion)
+        {
+            var boundary = seconds || completion ? TimeSpan.TicksPerSecond : TimeSpan.TicksPerMinute;
+            due = new DateTimeOffset(now.Ticks - now.Ticks % boundary + boundary, TimeSpan.Zero);
+        }
+        if (compactAwake?.Visibility == Visibility.Visible && CurrentCompactAwake(settings)?.Remaining is { Ticks: > 0 } remaining)
+        {
+            var offset = (remaining.Ticks - 1) % TimeSpan.TicksPerMinute + 1;
+            var awakeDue = now.AddTicks(Math.Max(offset, 25 * TimeSpan.TicksPerMillisecond));
+            if (due is null || awakeDue < due.Value)
+                due = awakeDue;
+        }
+        if (due is null)
+        {
+            activityJob?.Dispose();
+            activityJob = null;
+            return;
+        }
+        if (activityJob is not null && activityDue <= due.Value)
+            return;
+        activityJob?.Dispose();
+        activityDue = due.Value;
+        activityJob = UiScheduler.Current.At(window.Dispatcher, activityDue, () =>
+        {
+            activityJob = null;
             var completed = clock.Finished;
             clock.Tick();
-            RefreshCalendarCountdown();
-            RefreshLiveAgents();
-            RenderTimer();
-            if (expanded && !showingSections && activeSection == IslandSection.Controls && embeddedFeature is null)
-                RefreshControlsState();
-            if (expanded && !showingSections && activeSection == IslandSection.Calendar &&
-                calendarAppointments is { } appointments && calendarEntries is { } entries &&
-                DateTime.Now.Ticks / TimeSpan.TicksPerMinute != calendarRenderMinute)
-                RenderAppointments(appointments, entries, DateTime.Now);
-            UpdateStrip();
+            if (calendarDate != DateTime.Today) CalendarChanged();
+            if (expanded) timerPage?.Render();
+            if (expanded && !showingSections && activeSection == IslandSection.Music && embeddedFeature is null)
+                RenderMusic();
+            calendarPage?.Tick(DateTime.Now);
+            RenderActivity();
             if (clock.Finished && !completed)
             {
                 System.Media.SystemSounds.Asterisk.Play();
                 AnnounceStrip();
             }
-
-            if (!downloadsBusy && downloadEventScan?.IsEnabled != true && (Interlocked.Exchange(ref downloadsDirty, 0) != 0 ||
-                Environment.TickCount64 - lastDownloadScan >= (downloadsWatcher is null ? 5000 : 30000)))
-                await RefreshDownloadsAsync(revision);
-            if (revision == lifecycle && !mediaCommandPending && mediaRead is not { IsCompleted: false } && !fullscreen && !suppressed)
-                await (mediaRead = RefreshMediaAsync(revision));
-            if (revision == lifecycle && expanded && !showingSections && activeSection == IslandSection.Notifications
-                && notificationRows is not null && !notificationsBusy && ++notificationRefresh % 5 == 0)
-                await UpdateNotifications(request: false);
-            if (revision == lifecycle && expanded && !showingSections && activeSection == IslandSection.Agents &&
-                !agentsBusy && agentRows is not null && Environment.TickCount64 - lastAgentRefresh >= 5000)
-                await ShowRunningAgents();
-            if (revision == lifecycle && expanded && !showingSections && activeSection == IslandSection.Calendar &&
-                reloadCalendar is { } reload && Environment.TickCount64 >= nextCalendarCheck)
-            {
-                nextCalendarCheck = Environment.TickCount64 + 5000;
-                await reload(false);
-            }
-        }
-        catch (Exception error)
-        {
-            SettingsStore.Log(error);
-        }
+        });
     }
+
+    private void UpdatePageSchedule()
+    {
+        RefreshCalendarCountdown();
+        if (window is null || !expanded || showingSections || embeddedFeature is not null)
+        {
+            mountedPage?.Deactivate();
+            return;
+        }
+        mountedPage?.Activate();
+        ScheduleActivity();
+    }
+
+    private void QueueMediaRead()
+    {
+        if (window is not { } host ||
+            Interlocked.Exchange(ref mediaReadQueued, 1) != 0)
+            return;
+        host.Dispatcher.InvokeAsync(async () =>
+        {
+            Interlocked.Exchange(ref mediaReadQueued, 0);
+            if (window != host || !host.IsVisible || suppressed || mediaCommandPending)
+                return;
+            try
+            {
+                var revision = lifecycle;
+                if (mediaRead is { IsCompleted: false } current)
+                    await current;
+                if (revision == lifecycle && !suppressed && !mediaCommandPending && mediaRead is not { IsCompleted: false })
+                    await (mediaRead = RefreshMediaAsync(revision));
+            }
+            catch (Exception error) { SettingsStore.Log(error); }
+        }, DispatcherPriority.Background);
+    }
+
+    private int mediaReadQueued;
 
     // The shell can stay busy after focus returns to a regular desktop window.
     private static bool IsFullscreen(IntPtr foreground) => WindowService.IsFullscreen(foreground, includeShellBusy: false);
@@ -1612,21 +1746,26 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
         suppressed = fullscreen;
         if (fullscreen)
         {
-            input.Stop();
+            hoverJob?.Dispose();
+            hoverJob = null;
+            activityJob?.Dispose();
+            activityJob = null;
+            mediaBridge.StopWatching();
             activityPickerHovered = false;
             heldCompactTrack = null;
             activityPicker?.CloseMenu();
             EndKeyboardMode(restoreFocus: false);
-            hoverStarted = lastHover = 0;
+            state.PointerInside = false;
             SetExpanded(false);
             window.Hide();
             topBar?.Hide();
             return;
         }
-        UpdateIslandClickThrough(window);
         Reposition();
         window.Show();
-        input.Start();
+        var revision = lifecycle;
+        _ = mediaBridge.WatchAsync(QueueMediaRead, () => revision == lifecycle && !suppressed);
+        ScheduleActivity();
         if (pinned)
             SetExpanded(true);
     }
@@ -1634,7 +1773,7 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
     private async Task RefreshMediaAsync(int revision)
     {
         var snapshot = await mediaBridge.ReadAsync(media?.Session, media?.Artwork, media?.Title, media?.Artist);
-        if (revision != lifecycle)
+        if (revision != lifecycle || suppressed)
             return;
         if (media?.Session != snapshot?.Session || media?.Title != snapshot?.Title || media?.Artist != snapshot?.Artist)
         {
@@ -1642,8 +1781,9 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
             heldCompactTrack = null;
         }
         media = snapshot;
+        UpdateLyricsButton();
         RenderMusic();
-        UpdateStrip();
+        RenderActivity();
     }
 
     private static string SectionTitle(IslandSection section) => Text(section switch
@@ -1663,17 +1803,22 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
         if (page is null || pageTitle is null || sectionsButton is null)
             return;
         PrepareSection(section);
-        SetPageContent(page, section switch
+        IIslandPage? lifecyclePage = section switch
+        {
+            IslandSection.Notifications => new IslandNotificationsPage(),
+            IslandSection.Agents => new IslandAgentsPage(readSettings),
+            IslandSection.Camera => new IslandCameraPage(readSettings, save),
+            IslandSection.Calendar => CalendarView(),
+            _ => null
+        };
+        var content = lifecyclePage?.View ?? section switch
         {
             IslandSection.Music => MusicView(),
             IslandSection.Timer => TimerView(),
             IslandSection.Downloads => DownloadsView(),
-            IslandSection.Calendar => CalendarView(),
-            IslandSection.Notifications => NotificationView(),
-            IslandSection.Camera => CameraView(),
-            IslandSection.Agents => AgentsView(),
             _ => ControlsView()
-        });
+        };
+        SetPageContent(page, content, lifecyclePage);
         FinishSection();
     }
 
@@ -1681,22 +1826,13 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
     {
         if (section != IslandSection.Calendar)
             calendarReveal = null;
-        if (activeSection == IslandSection.Camera)
-            StopCamera();
         if (activeSection == IslandSection.Calendar && section != IslandSection.Calendar)
-        {
-            reloadCalendar = null;
-            calendarAppointments = null;
-            calendarEntries = null;
-            calendarWeekStrip = null;
-            calendarMonthGrid = null;
             calendarShowingMonth = false;
-            calendarAgendaScroller = null;
-        }
         activeSection = section;
         controlsMusic = null;
         awakeTile = null;
         timerTile = null;
+        calendarTile = null;
         embeddedFeature = null;
         selectedEmbeddedFeature = null;
         showingSections = false;
@@ -1715,61 +1851,82 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
 
     private void FinishSection()
     {
+        UpdatePageSchedule();
         UpdateCalendarHeading();
         UpdateControlsBand();
         ResizeSection();
     }
 
-    private void SetPageContent(ContentControl target, FrameworkElement content)
+    private void SetPageContent(ContentControl target, FrameworkElement content, IIslandPage? nextPage = null)
     {
+        mountedPage?.Deactivate();
+        mountedPage = nextPage;
         // Move focus before removing the element that currently owns it.
         if (keyboardMode && target.IsKeyboardFocusWithin)
             sectionsButton?.Focus();
         if (content != expandedMusic)
             expandedMusic = null;
+        timerPage = content as IslandTimerPage;
+        downloadsPage = content as IslandDownloadsPage;
+        calendarPage = content as IslandCalendarPage;
+        controlsPage = content as IslandControlsPage;
         target.Content = content;
+        if (downloadsPage is not null)
+            RenderDownloads();
         if (pageScroller is not null)
             pageScroller.MaxHeight = PageViewportHeight;
         pageScroller?.ScrollToTop();
     }
 
-    private StackPanel MusicView()
+    private void ObservePageSize(FrameworkElement view)
+    {
+        view.SizeChanged += (_, _) =>
+        {
+            if (expanded && page?.Content == view)
+                view.Dispatcher.InvokeAsync(() =>
+                {
+                    if (page?.Content == view) ResizeSection();
+                }, DispatcherPriority.Loaded);
+        };
+    }
+
+    private IslandMusicPage MusicView()
     {
         scrubTrack = null;
-        var stack = new StackPanel { Width = 344, HorizontalAlignment = HorizontalAlignment.Center,
-            Margin = new Thickness(0, 0, 0, 8), RenderTransform = expandedTrackMotion.Translation };
-        expandedMusic = stack;
-        stack.IsVisibleChanged += (_, _) =>
+        var music = new IslandMusicPage
         {
-            if (!stack.IsVisible)
+            MaxWidth = 344,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            RenderTransform = expandedTrackMotion.Translation
+        };
+        expandedMusic = music;
+        music.IsVisibleChanged += (_, _) =>
+        {
+            if (!music.IsVisible)
                 expandedTrackMotion.Reset();
         };
-        var header = new DockPanel { Height = 56 };
-        artwork = new Image { Stretch = Stretch.UniformToFill };
-        artworkFallback = Label("♫", 23, true);
-        artworkFallback.HorizontalAlignment = HorizontalAlignment.Center;
-        artworkFallback.VerticalAlignment = VerticalAlignment.Center;
-        var coverLayers = new Grid();
-        coverLayers.Children.Add(artworkFallback);
-        coverLayers.Children.Add(artwork);
-        coverLayers.Clip = new RectangleGeometry(new Rect(0, 0, 56, 56), 10.64, 10.64);
-        var cover = new Border { Width = 56, Height = 56, Margin = new Thickness(0, 0, 14, 0),
-            Background = Tint(31), CornerRadius = new CornerRadius(10.64), Child = coverLayers };
-        DockPanel.SetDock(cover, Dock.Left);
-        header.Children.Add(cover);
-        var labels = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Height = 38 };
-        mediaTitle = Label(Text("IslandNoMedia"), 14, true);
-        artist = Label(string.Empty, 13);
-        artist.Foreground = Tint(153);
-        artist.Margin = new Thickness(0, 2, 0, 0);
-        labels.Children.Add(mediaTitle);
-        labels.Children.Add(artist);
-        header.Children.Add(labels);
-        stack.Children.Add(header);
-        playbackProgress = new StackPanel { Margin = new Thickness(0, 14, 0, 8) };
-        playbackBar = new Slider { Height = 14, Minimum = 0, SmallChange = 5, LargeChange = 15,
-            Style = OverlayHost.ShellStyle("MusicTimelineSlider"), IsMoveToPointEnabled = true,
-            Background = Tint(43), Foreground = Tint(207) };
+        ObservePageSize(music);
+        artwork = music.Artwork;
+        artworkFallback = music.ArtworkFallback;
+        mediaTitle = music.TitleText;
+        artist = music.ArtistText;
+        playbackProgress = music.Progress;
+        playbackBar = music.Timeline;
+        elapsedPlayback = music.Elapsed;
+        totalPlayback = music.Remaining;
+        musicControls = music.Transport;
+        musicHint = music.Hint;
+        lyricsButton = music.Lyrics;
+        mediaPrevious = music.Previous;
+        mediaToggle = music.PlayPause;
+        mediaNext = music.Next;
+        StyleTransport(mediaPrevious, "previous");
+        StyleTransport(mediaToggle, "play");
+        StyleTransport(mediaNext, "next");
+        mediaPrevious.Click += (_, _) => SendMedia("previous");
+        mediaToggle.Click += (_, _) => SendMedia("toggle");
+        mediaNext.Click += (_, _) => SendMedia("next");
+        lyricsButton.Click += (_, _) => OpenLyrics();
         playbackBar.PreviewMouseLeftButtonDown += (_, _) => scrubTrack = media;
         playbackBar.PreviewMouseLeftButtonUp += (_, _) =>
         {
@@ -1789,46 +1946,25 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
             if (!playbackBar.IsMouseCaptureWithin && scrubTrack is null && media is { } track)
                 SeekPlayback(track);
         };
-        AutomationProperties.SetName(playbackBar, Text("IslandPlaybackProgress"));
-        playbackBar.VerticalAlignment = VerticalAlignment.Center;
-        playbackBar.Margin = new Thickness(8, 0, 8, 0);
-        var time = new DockPanel { Height = 14 };
-        totalPlayback = Label("", 10);
-        totalPlayback.TextAlignment = TextAlignment.Right;
-        Typography.SetNumeralAlignment(totalPlayback, FontNumeralAlignment.Tabular);
-        totalPlayback.VerticalAlignment = VerticalAlignment.Center;
-        DockPanel.SetDock(totalPlayback, Dock.Right);
-        time.Children.Add(totalPlayback);
-        elapsedPlayback = Label("", 10);
-        Typography.SetNumeralAlignment(elapsedPlayback, FontNumeralAlignment.Tabular);
-        elapsedPlayback.VerticalAlignment = VerticalAlignment.Center;
-        DockPanel.SetDock(elapsedPlayback, Dock.Left);
-        time.Children.Add(elapsedPlayback);
-        time.Children.Add(playbackBar);
-        playbackProgress.Children.Add(time);
-        stack.Children.Add(playbackProgress);
-        var controls = new System.Windows.Controls.Primitives.UniformGrid { Rows = 1, Columns = 5, Height = 44 };
-        musicControls = controls;
-        controls.Children.Add(new Border());
-        mediaPrevious = Chip(Text("IslandPreviousTrack"), () => SendMedia("previous"));
-        StyleTransport(mediaPrevious, "previous");
-        controls.Children.Add(mediaPrevious);
-        mediaToggle = Chip(Text("IslandPlay"), () => SendMedia("toggle"));
-        StyleTransport(mediaToggle, "play");
-        controls.Children.Add(mediaToggle);
-        mediaNext = Chip(Text("IslandNextTrack"), () => SendMedia("next"));
-        StyleTransport(mediaNext, "next");
-        controls.Children.Add(mediaNext);
-        controls.Children.Add(new Border());
-        stack.Children.Add(controls);
-        musicHint = Label(Text("IslandMusicHint"), 12);
-        musicHint.TextAlignment = TextAlignment.Center;
-        musicHint.TextWrapping = TextWrapping.Wrap;
-        musicHint.Height = 44;
-        musicHint.Margin = new Thickness(0, 14, 0, 0);
-        stack.Children.Add(musicHint);
+        UpdateLyricsButton();
         RenderMusic();
-        return stack;
+        return music;
+    }
+
+    private void OpenLyrics()
+    {
+        if (!readSettings().IslandLyricsEnabled || media is not { } track)
+            return;
+        lyricsWindow?.Close();
+        lyricsWindow = UtilityUi.ShowDocument(Text("LyricsTitle"), 480, 540,
+            window => LyricsLookup.View(window, track.Title, track.Artist), value => lyricsWindow = value);
+    }
+
+    private void UpdateLyricsButton()
+    {
+        if (lyricsButton is null) return;
+        lyricsButton.Visibility = readSettings().IslandLyricsEnabled ? Visibility.Visible : Visibility.Collapsed;
+        lyricsButton.IsEnabled = media is not null;
     }
 
     private static void StyleTransport(Button button, string action)
@@ -1850,7 +1986,7 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
     {
         if (!showingSections && activeSection == IslandSection.Controls && embeddedFeature is null)
             controlsMusic?.Render(media, mediaCommandPending, mediaCommandFailed);
-        if (activeSection != IslandSection.Music || mediaTitle is null || artist is null || artwork is null || mediaToggle is null)
+        if (activeSection != IslandSection.Music || expandedMusic is null || mediaTitle is null || artist is null || artwork is null || mediaToggle is null)
             return;
         mediaTitle.Text = media?.Title ?? Text("IslandNoMedia");
         artist.Text = media?.Artist ?? string.Empty;
@@ -1910,7 +2046,7 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
         var typeface = new Typeface(elapsedPlayback.FontFamily, elapsedPlayback.FontStyle,
             elapsedPlayback.FontWeight, elapsedPlayback.FontStretch);
         double stableWidth = new FormattedText(PlaybackTime(progress.Duration), CultureInfo.CurrentCulture,
-            FlowDirection.LeftToRight, typeface, 10, Brushes.White, VisualTreeHelper.GetDpi(elapsedPlayback).PixelsPerDip)
+            FlowDirection.LeftToRight, typeface, elapsedPlayback.FontSize, Brushes.White, VisualTreeHelper.GetDpi(elapsedPlayback).PixelsPerDip)
             .WidthIncludingTrailingWhitespace;
         elapsedPlayback.MinWidth = Math.Ceiling(stableWidth);
         totalPlayback.MinWidth = Math.Ceiling(stableWidth + 8);
@@ -1988,251 +2124,51 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
         }
     }
 
-    private StackPanel TimerView()
+    private IslandTimerPage TimerView()
     {
-        var stack = new StackPanel { Width = 344, HorizontalAlignment = HorizontalAlignment.Center };
-        selectedTimerMode = clock.Mode;
-        var header = new DockPanel { Margin = new Thickness(0, 0, 0, 12) };
-        var modes = new StackPanel { Orientation = Orientation.Horizontal };
-        timerModes = modes;
-        timerModeButtons = Enum.GetValues<TimerMode>().Select(mode =>
+        var timer = new IslandTimerPage(clock, readSettings, save, RenderActivity)
         {
-            var title = mode switch
-            {
-                TimerMode.Timer => Text("IslandTimer"),
-                TimerMode.Stopwatch => Text("IslandStopwatch"),
-                _ => "Pomodoro"
-            };
-            var button = Chip(title, () => { selectedTimerMode = mode; RenderTimer(); });
-            button.Style = OverlayHost.ShellStyle("TimerModeButton");
-            button.ClearValue(Control.BackgroundProperty);
-            button.ClearValue(Control.BorderBrushProperty);
-            button.Padding = new Thickness(4, 0, 4, 0);
-            button.Margin = new Thickness(0, 0, 14, 0);
-            button.Height = 24;
-            button.FontSize = 12;
-            button.FontWeight = FontWeights.Medium;
-            var underline = new Border { Height = 2, Background = new SolidColorBrush(Color.FromRgb(255, 159, 10)),
-                VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(4, 0, 4, 0) };
-            var label = new Grid();
-            label.Children.Add(new TextBlock { Text = title, VerticalAlignment = VerticalAlignment.Center });
-            label.Children.Add(underline);
-            button.Tag = underline;
-            button.Content = label;
-            modes.Children.Add(button);
-            return button;
-        }).ToArray();
-        clockToggle = Chip(Text("IslandTimerStart"), () =>
-        {
-            if (!clock.Active || selectedTimerMode != clock.Mode)
-            {
-                var settings = readSettings();
-                clock.Start(selectedTimerMode, settings.IslandTimerMinutes,
-                    new PomodoroConfiguration(settings.IslandPomodoroFocusMinutes,
-                        settings.IslandPomodoroShortBreakMinutes, settings.IslandPomodoroLongBreakMinutes,
-                        settings.IslandPomodoroLongBreakInterval, settings.IslandPomodoroTotalSessions));
-            }
-            else
-                clock.Reset();
-            RenderTimer();
-            UpdateStrip();
-        });
-        clockToggle.Style = OverlayHost.ShellStyle("TimerStartButton");
-        clockToggle.Height = 28;
-        clockToggle.FontSize = 12;
-        clockToggle.Padding = new Thickness(10, 0, 10, 0);
-        clockToggle.Margin = new Thickness(0);
-        DockPanel.SetDock(clockToggle, Dock.Right);
-        header.Children.Add(clockToggle);
-        timerPhase = Label("", 13, true);
-        timerPhase.VerticalAlignment = VerticalAlignment.Center;
-        timerPhase.Foreground = new SolidColorBrush(Color.FromRgb(255, 159, 10));
-        header.Children.Add(timerPhase);
-        header.Children.Add(modes);
-        stack.Children.Add(header);
-        var reading = new DockPanel { Height = 82, Margin = new Thickness(0, 0, 0, 8) };
-        clockText = Label(clock.Display, 26);
-        Typography.SetNumeralAlignment(clockText, FontNumeralAlignment.Tabular);
-        clockText.Foreground = new SolidColorBrush(Color.FromRgb(255, 159, 10));
-        clockText.Margin = new Thickness(14, 0, 0, 0);
-        clockText.MinWidth = 84;
-        clockText.VerticalAlignment = VerticalAlignment.Center;
-        clockText.TextAlignment = TextAlignment.Right;
-        timerRunToggle = new Button { Width = 52, Height = 52, Margin = new Thickness(0, 0, 16, 0),
-            VerticalAlignment = VerticalAlignment.Center, Style = OverlayHost.ShellStyle("TimerRoundButton") };
-        timerRunToggle.Click += (_, _) => { clock.Toggle(); RenderTimer(); UpdateStrip(); };
-        DockPanel.SetDock(timerRunToggle, Dock.Left);
-        reading.Children.Add(timerRunToggle);
-        timerClockBox = new Viewbox { Child = clockText, Width = 84, Height = 82,
-            Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly };
-        DockPanel.SetDock(timerClockBox, Dock.Right);
-        reading.Children.Add(timerClockBox);
-        var scale = timerRuler = new IslandTimerRuler();
-        AutomationProperties.SetName(scale, Text("IslandTimer"));
-        AutomationProperties.SetHelpText(scale, Text("IslandTimerKeyboardHelp"));
-        scale.ValueChanged += (_, _) =>
-        {
-            if (updatingTimerRuler || !CanEditTimerPreset)
-                return;
-            ChangeMinutes((int)scale.Value - TimerPreset);
+            MaxWidth = 344,
+            HorizontalAlignment = HorizontalAlignment.Stretch
         };
-        reading.Children.Add(scale);
-        stack.Children.Add(reading);
-        refreshPomodoroOptions.Clear();
-        var options = new System.Windows.Controls.Primitives.UniformGrid { Columns = 4, Height = 28,
-            Margin = new Thickness(0, 0, 0, 8) };
-        pomodoroOptions = options;
-        AddOption("IslandPomodoroShortBreak", 60, s => s.IslandPomodoroShortBreakMinutes,
-            (s, value) => s with { IslandPomodoroShortBreakMinutes = value }, minutes: true);
-        AddOption("IslandPomodoroLongBreak", 60, s => s.IslandPomodoroLongBreakMinutes,
-            (s, value) => s with { IslandPomodoroLongBreakMinutes = value }, minutes: true);
-        AddOption("IslandPomodoroInterval", 24, s => s.IslandPomodoroLongBreakInterval,
-            (s, value) => s with { IslandPomodoroLongBreakInterval = value });
-        AddOption("IslandPomodoroSessions", 24, s => s.IslandPomodoroTotalSessions,
-            (s, value) => s with { IslandPomodoroTotalSessions = value });
-        stack.Children.Add(options);
-        RenderTimer();
-        return stack;
-
-        void AddOption(string resource, int maximum, Func<AppSettings, int> read, Func<AppSettings, int, AppSettings> update, bool minutes = false)
-        {
-            string title = Text(resource);
-            var label = Label(title, 9.5);
-            label.TextTrimming = TextTrimming.CharacterEllipsis;
-            var valueLabel = Label("", 12, true);
-            valueLabel.Foreground = new SolidColorBrush(Color.FromRgb(255, 159, 10));
-            var labels = new StackPanel();
-            labels.Children.Add(label);
-            labels.Children.Add(valueLabel);
-            var button = new Button { Content = labels, Style = OverlayHost.ShellStyle("TimerModeButton"),
-                Padding = new Thickness(4, 0, 4, 0), Height = 28, ToolTip = title };
-            void Refresh()
-            {
-                string value = read(readSettings()).ToString(CultureInfo.CurrentCulture);
-                valueLabel.Text = (minutes ? string.Format(Text("IslandTimerMinutes"), value) : value) + " ⌄";
-                AutomationProperties.SetName(button, title + " " + valueLabel.Text);
-            }
-            refreshPomodoroOptions.Add(Refresh);
-            button.Click += (_, _) =>
-            {
-                var menu = new ContextMenu { PlacementTarget = button };
-                for (int candidate = 1; candidate <= maximum; candidate++)
-                {
-                    int value = candidate;
-                    var item = new MenuItem { Header = minutes ? string.Format(Text("IslandTimerMinutes"), value) : value.ToString(CultureInfo.CurrentCulture),
-                        IsCheckable = true, IsChecked = read(readSettings()) == value };
-                    item.Click += (_, _) => { save(update(readSettings(), value)); RenderTimer(); };
-                    menu.Items.Add(item);
-                }
-                menu.IsOpen = true;
-            };
-            options.Children.Add(button);
-        }
+        ObservePageSize(timer);
+        return timer;
     }
 
-    private void ChangeMinutes(int change)
+    private IslandDownloadsPage DownloadsView()
     {
-        if (!CanEditTimerPreset)
-            return;
-        var current = readSettings();
-        var minutes = Math.Clamp(TimerPreset + change, 1, 180);
-        if (minutes == TimerPreset)
-            return;
-        save(selectedTimerMode == TimerMode.Pomodoro
-            ? current with { IslandPomodoroFocusMinutes = minutes }
-            : current with { IslandTimerMinutes = minutes });
-        RenderTimer();
+        if (downloadsWatcher is null)
+        {
+            rebuildDownloads = true;
+            MarkDownloadsDirty();
+            ScheduleDownloadEventScan();
+        }
+        return new IslandDownloadsPage(ChooseDownloadsFolder, () => SetDownloadsFolder(string.Empty),
+            () => sectionsButton?.Focus(), RunDownloadAction);
     }
 
-    private int TimerPreset => selectedTimerMode == TimerMode.Pomodoro
-        ? readSettings().IslandPomodoroFocusMinutes : readSettings().IslandTimerMinutes;
-
-    private bool CanEditTimerPreset => selectedTimerMode != TimerMode.Stopwatch && (!clock.Active || clock.Mode != selectedTimerMode);
-
-    private void RenderTimer()
+    private void RunDownloadAction(DownloadAction action, string name, int generation)
     {
-        if (showingSections || activeSection != IslandSection.Timer || clockText is null || clockToggle is null)
+        if (downloadsPage is null || generation != downloadsFolderGeneration)
             return;
-        var mode = selectedTimerMode;
-        var sameMode = clock.Active && mode == clock.Mode;
-        if (timerModes is not null)
-            timerModes.Visibility = sameMode ? Visibility.Collapsed : Visibility.Visible;
-        if (timerPhase is not null)
-        {
-            timerPhase.Visibility = sameMode ? Visibility.Visible : Visibility.Collapsed;
-            timerPhase.Text = clock.Completed ? Text("IslandPomodoroDone") : clock.Finished ? Text("IslandTimerFinished") :
-                mode == TimerMode.Pomodoro ? Text(clock.IsBreak ? "IslandPomodoroBreak" : "IslandPomodoroFocus") :
-                Text(mode == TimerMode.Stopwatch ? "IslandStopwatch" : "IslandTimer");
-            if (sameMode && mode == TimerMode.Pomodoro)
-                timerPhase.Text += "  " + clock.SessionNumber + "/" + clock.TotalSessions;
-        }
-        clockText.FontSize = sameMode ? 62 : 26;
-        clockText.FontWeight = FontWeights.Thin;
-        clockText.Margin = new Thickness(0);
-        if (timerClockBox is not null)
-            timerClockBox.Width = sameMode ? 276 : 84;
-        if (pomodoroOptions is not null)
-        {
-            pomodoroOptions.Visibility = mode == TimerMode.Pomodoro && !sameMode ? Visibility.Visible : Visibility.Collapsed;
-            foreach (var refresh in refreshPomodoroOptions)
-                refresh();
-        }
-        var preset = TimerPreset;
-        clockText.Text = sameMode ? clock.Display : mode == TimerMode.Stopwatch ? "00:00" :
-            preset >= 60 ? $"{preset / 60}:{preset % 60:00}:00" : $"{preset:00}:00";
-        clockToggle.Content = Text((sameMode, clock.Finished, mode, clock.IsBreak, clock.Running) switch
-        {
-            (false, _, _, _, _) => "IslandTimerStart",
-            (_, true, TimerMode.Pomodoro, false, _) when clock.Completed => "IslandPomodoroDone",
-            (_, true, TimerMode.Pomodoro, true, _) => "IslandTimerStartFocus",
-            (_, true, TimerMode.Pomodoro, false, _) => "IslandTimerStartBreak",
-            (_, true, _, _, _) => "IslandTimerRestart",
-            (_, _, _, _, true) => "IslandPause",
-            _ => "IslandTimerResume"
-        });
-        SetButtonLabel(clockToggle, clockToggle.Content?.ToString() ?? string.Empty);
-        if (timerRunToggle is not null)
-        {
-            timerRunToggle.Visibility = sameMode && !clock.Completed ? Visibility.Visible : Visibility.Collapsed;
-            var icon = MediaTransportIcon(clock.Running ? "pause" : "play");
-            if (icon is System.Windows.Shapes.Path path)
-                path.Fill = new SolidColorBrush(Color.FromRgb(255, 159, 10));
-            timerRunToggle.Content = icon;
-            SetButtonLabel(timerRunToggle, clockToggle.Content?.ToString() ?? string.Empty);
-        }
-        if (sameMode)
-        {
-            clockToggle.Content = "×";
-            SetButtonLabel(clockToggle, Text("IslandTimerReset"));
-        }
-        if (timerModeButtons is not null)
-            for (int index = 0; index < timerModeButtons.Length; index++)
-            {
-                var selected = index == (int)mode;
-                timerModeButtons[index].Foreground = selected ? Brushes.White : Tint(128);
-                if (timerModeButtons[index].Tag is Border underline)
-                    underline.Visibility = selected ? Visibility.Visible : Visibility.Hidden;
-                AutomationProperties.SetItemStatus(timerModeButtons[index], selected ? Text("IslandTimerModeSelected") : string.Empty);
-            }
-        if (timerRuler is not null)
-        {
-            timerRuler.Visibility = sameMode ? Visibility.Collapsed :
-                mode == TimerMode.Stopwatch ? Visibility.Hidden : Visibility.Visible;
-            timerRuler.IsEnabled = CanEditTimerPreset;
-            updatingTimerRuler = true;
-            try { timerRuler.Value = preset; }
-            finally { updatingTimerRuler = false; }
-        }
-        ResizeSection();
-    }
 
-    private StackPanel DownloadsView()
-    {
-        var stack = new StackPanel();
-        downloadRows = new StackPanel();
-        stack.Children.Add(downloadRows);
-        RenderDownloads();
-        return stack;
+        string folder = downloadsFolder;
+        string path = Path.Combine(folder, name);
+        switch (action)
+        {
+            case DownloadAction.Open:
+                Open(File.Exists(path) ? path : folder);
+                break;
+            case DownloadAction.Reveal:
+                if (!IslandDownloads.TryReveal(path))
+                    Open(folder);
+                break;
+            case DownloadAction.AddToShelf:
+                try { shelf?.Invoke()?.AddFiles([path]); }
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+                { SettingsStore.Log(error); }
+                break;
+        }
     }
 
     private void UpdateDownloadsHeading()
@@ -2272,7 +2208,7 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
 
     private ContextMenu BuildDownloadsFolderMenu()
     {
-        var menu = new ContextMenu { PlacementTarget = downloadsHeading };
+        var menu = new SurfaceContextMenu { PlacementTarget = downloadsHeading };
         var choose = new MenuItem { Header = Text("IslandDownloadChooseFolder") };
         choose.Click += (_, _) => ChooseDownloadsFolder();
         menu.Items.Add(choose);
@@ -2280,7 +2216,7 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
         clear.Click += (_, _) => SetDownloadsFolder(string.Empty);
         menu.Items.Add(clear);
         menu.Opened += (_, _) => downloadsMenuOpen = true;
-        menu.Closed += (_, _) => { downloadsMenuOpen = false; lastHover = Environment.TickCount64; };
+        menu.Closed += (_, _) => { downloadsMenuOpen = false; ScheduleHover(); };
         return menu;
     }
 
@@ -2299,8 +2235,8 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
         finally
         {
             pinned = keepOpen;
-            lastHover = Environment.TickCount64;
-            UpdateStrip();
+            ScheduleHover();
+            RenderActivity();
         }
     }
 
@@ -2319,30 +2255,24 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
             return;
         downloadsWatcher?.Dispose();
         downloadsWatcher = null;
-        downloadEventScan?.Stop();
+        downloadEventScan?.Dispose();
+        downloadEventScan = null;
+        downloadExpiry?.Dispose();
+        downloadExpiry = null;
         downloadsFolder = desired;
+        rebuildDownloads = true;
+        downloadChanges.Clear();
         downloadsFolderGeneration++;
         downloadsFolderUnavailable = false;
         recentDownloads = null;
         Interlocked.Exchange(ref downloadCompleted, 0);
         announcedDownload = 0;
         MarkDownloadsDirty();
+        StartDownloadsWatcher();
+        ScheduleDownloadEventScan();
         UpdateDownloadsHeading();
         if (!showingSections && activeSection == IslandSection.Downloads)
             RenderDownloads();
-    }
-
-    private IslandEmptyView DownloadsEmptyView(string message, bool warning = false, bool setup = false) =>
-        new(warning ? DownloadsWarningIcon() : DownloadStatusIcon(true), message, PageBudget, setup, warning);
-
-    private static Image DownloadsWarningIcon()
-    {
-        var drawing = new DrawingGroup();
-        var pen = new Pen(Brushes.White, 1.15) { LineJoin = PenLineJoin.Round, StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
-        drawing.Children.Add(new GeometryDrawing(null, pen, Geometry.Parse("M 8,1 L 15,14 L 1,14 Z M 8,5 L 8,9")));
-        drawing.Children.Add(new GeometryDrawing(Brushes.White, null, new EllipseGeometry(new Point(8, 11.5), 0.65, 0.65)));
-        drawing.Freeze();
-        return new Image { Source = new DrawingImage(drawing), IsHitTestVisible = false };
     }
 
     private void StartDownloadsWatcher()
@@ -2369,16 +2299,19 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
                         ScheduleDownloadEventScan();
                     });
                 }
-                watcher.Created += (_, _) => Schedule();
-                watcher.Deleted += (_, _) => Schedule();
-                watcher.Changed += (_, _) => Schedule();
+                watcher.Created += (_, args) => { downloadChanges[args.FullPath] = 0; Schedule(); };
+                watcher.Deleted += (_, args) => { downloadChanges[args.FullPath] = 0; Schedule(); };
+                watcher.Changed += (_, args) => { downloadChanges[args.FullPath] = 0; Schedule(); };
                 watcher.Renamed += (_, renamed) =>
                 {
+                    downloadChanges[renamed.OldFullPath] = 0;
+                    downloadChanges[renamed.FullPath] = 0;
                     if (IslandDownloads.IsCompletionRename(renamed.OldFullPath, renamed.FullPath) && File.Exists(renamed.FullPath))
                         _ = dispatcher.InvokeAsync(() =>
                         {
-                            if (downloadsWatcher == watcher)
-                                Interlocked.Exchange(ref downloadCompleted, Environment.TickCount64);
+                            if (downloadsWatcher != watcher) return;
+                            Interlocked.Exchange(ref downloadCompleted, Environment.TickCount64);
+                            RenderActivity();
                         });
                     Schedule();
                 };
@@ -2388,7 +2321,9 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
                         return;
                     downloadsWatcher = null;
                     watcher.Dispose();
+                    rebuildDownloads = true;
                     MarkDownloadsDirty();
+                    ScheduleDownloadEventScan();
                 });
                 watcher.EnableRaisingEvents = true;
             }
@@ -2404,39 +2339,36 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
 
     private void ScheduleDownloadEventScan()
     {
-        if (downloadEventScan is null)
+        if (window is not { } host || downloadEventScan is not null || downloadsBusy || Volatile.Read(ref downloadsDirty) == 0)
+            return;
+        downloadEventScan = UiScheduler.Current.At(host.Dispatcher, DateTimeOffset.UtcNow.AddMilliseconds(300), () =>
         {
-            downloadEventScan = new DispatcherTimer(DispatcherPriority.Background)
-            {
-                Interval = TimeSpan.FromMilliseconds(300)
-            };
-            downloadEventScan.Tick += OnDownloadEventScan;
-        }
-        downloadEventScan.Start();
+            downloadEventScan = null;
+            _ = ScanPendingDownloadsAsync();
+        });
     }
 
-    private async void OnDownloadEventScan(object? sender, EventArgs args)
+    private async Task ScanPendingDownloadsAsync()
     {
-        if (sender is not DispatcherTimer timer || timer != downloadEventScan)
-            return;
-        if (downloadsBusy) return;
-        timer.Stop();
-        if (window is null || Interlocked.Exchange(ref downloadsDirty, 0) == 0)
+        if (window is null || downloadsBusy || Interlocked.Exchange(ref downloadsDirty, 0) == 0)
             return;
         try { await RefreshDownloadsAsync(lifecycle); }
         catch (Exception error) { SettingsStore.Log(error); }
+        finally { ScheduleDownloadEventScan(); }
     }
 
     private async Task RefreshDownloadsAsync(int revision)
     {
         downloadsBusy = true;
-        lastDownloadScan = Environment.TickCount64;
         try
         {
             SyncDownloadsFolder();
             var folder = downloadsFolder;
             var generation = downloadsFolderGeneration;
-            var scan = await Task.Run(() => IslandDownloads.Scan(folder));
+            var rebuild = rebuildDownloads;
+            rebuildDownloads = false;
+            var changed = downloadChanges.Keys.Where(path => downloadChanges.TryRemove(path, out _)).ToArray();
+            var scan = await Task.Run(() => downloadIndex.Update(folder, rebuild, changed, DateTime.UtcNow));
             if (revision != lifecycle || generation != downloadsFolderGeneration)
                 return;
             var previous = recentDownloads;
@@ -2444,6 +2376,7 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
             var visibleRowsChanged = folderStateChanged || !IslandDownloads.SameVisibleRows(previous, scan.Items);
             downloadsFolderUnavailable = scan.FolderUnavailable;
             recentDownloads = scan.Items;
+            ScheduleDownloadExpiry(scan.Items);
             if (downloadsFolderUnavailable)
             {
                 downloadsWatcher?.Dispose();
@@ -2452,205 +2385,36 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
             if (visibleRowsChanged)
                 UpdateDownloadsHeading();
             if (visibleRowsChanged && !showingSections && activeSection == IslandSection.Downloads)
-                RenderDownloads(reuseCards: !folderStateChanged);
+                RenderDownloads();
             if (downloadsWatcher is null)
                 StartDownloadsWatcher();
-            UpdateStrip();
+            RenderActivity();
         }
         finally { downloadsBusy = false; }
     }
 
-    private sealed record DownloadCard(Border Surface, DockPanel Actions, DownloadProgressRow? Progress, string DisplayName);
-    private sealed record DownloadProgressRow(IslandProgressSpinner Spinner, TextBlock Size, TextBlock Activity)
+    private void ScheduleDownloadExpiry(IReadOnlyList<IslandDownload> downloads)
     {
-        internal void Update(IslandDownload file)
-        {
-            Spinner.Visibility = file.Active ? Visibility.Visible : Visibility.Collapsed;
-            Size.Text = file.ReceivedBytes is > 0
-                ? IslandDownloads.FormatBytes(file.ReceivedBytes.Value) : Text("IslandDownloadTotalUnknown");
-            Activity.Text = file.Active ? Text("IslandDownloading") : string.Empty;
-        }
-    }
-
-    private void RenderDownloads(bool reuseCards = false)
-    {
-        if (downloadRows is null)
+        downloadExpiry?.Dispose();
+        downloadExpiry = null;
+        if (window is null)
             return;
-        var focusedFile = downloadRows.IsKeyboardFocusWithin && Keyboard.FocusedElement is Button focused
-            ? focused.Tag as string : null;
-        if (!reuseCards || downloadCards.Count == 0 || downloadsFolder.Length == 0 ||
-            downloadsFolderUnavailable || recentDownloads is null or { Count: 0 })
-        {
-            downloadRows.Children.Clear();
-            downloadCards.Clear();
-        }
-        if (downloadsFolder.Length == 0 || downloadsFolderUnavailable)
-        {
-            var setup = DownloadsEmptyView(Text(downloadsFolderUnavailable ? "IslandDownloadFolderUnavailable" : "IslandDownloadChooseHint"), downloadsFolderUnavailable, setup: true);
-            var choose = Chip(Text("IslandDownloadChooseFolder"), ChooseDownloadsFolder);
-            choose.Style = OverlayHost.ShellStyle("IslandPillButton");
-            choose.FontSize = 12;
-            choose.FontWeight = FontWeights.SemiBold;
-            choose.Height = 28;
-            choose.Padding = new Thickness(14, 0, 14, 0);
-            choose.Margin = new Thickness(0);
-            choose.HorizontalAlignment = HorizontalAlignment.Center;
-            var actions = new StackPanel { Orientation = Orientation.Horizontal,
-                HorizontalAlignment = HorizontalAlignment.Center };
-            actions.Children.Add(choose);
-            if (downloadsFolderUnavailable)
+        var now = DateTimeOffset.UtcNow;
+        var due = downloads.Select(item => new DateTimeOffset(item.Updated, TimeSpan.Zero) +
+            (item.Active ? TimeSpan.FromMinutes(2) : item.InProgress ? TimeSpan.FromHours(1) : TimeSpan.FromDays(1)))
+            .Where(time => time > now).DefaultIfEmpty().Min();
+        if (due != default)
+            downloadExpiry = UiScheduler.Current.At(window.Dispatcher, due, () =>
             {
-                var clear = Chip(Text("IslandDownloadClearFolder"), () => SetDownloadsFolder(string.Empty));
-                clear.Style = OverlayHost.ShellStyle("IslandPillButton");
-                clear.Background = Brushes.Transparent;
-                clear.Foreground = Tint(179);
-                clear.FontSize = 12;
-                clear.FontWeight = FontWeights.Medium;
-                clear.Height = 28;
-                clear.Padding = new Thickness(10, 0, 10, 0);
-                clear.Margin = new Thickness(8, 0, 0, 0);
-                actions.Children.Add(clear);
-            }
-            setup.Actions = actions;
-            downloadRows.Children.Add(setup);
-            if (focusedFile is not null)
-                choose.Focus();
-            return;
-        }
-        if (recentDownloads is null or { Count: 0 })
-        {
-            downloadRows.Children.Add(DownloadsEmptyView(Text(recentDownloads is null ? "IslandDownloadChecking" : "IslandDownloadEmpty")));
-            if (focusedFile is not null)
-                sectionsButton?.Focus();
-            return;
-        }
-        var desired = recentDownloads.ToDictionary(file => file.Name, StringComparer.Ordinal);
-        foreach (var (name, card) in downloadCards.ToArray())
-        {
-            if (desired.TryGetValue(name, out var file) && file.InProgress == (card.Progress is not null) &&
-                file.DisplayName == card.DisplayName)
-                continue;
-            downloadRows.Children.Remove(card.Surface);
-            downloadCards.Remove(name);
-        }
-        Button? replacement = null;
-        for (int index = 0; index < recentDownloads.Count; index++)
-        {
-            var file = recentDownloads[index];
-            if (!downloadCards.TryGetValue(file.Name, out var card))
-                downloadCards[file.Name] = card = BuildDownloadCard(file);
-            card.Progress?.Update(file);
-            card.Surface.Margin = new Thickness(0, 0, 0, index + 1 < recentDownloads.Count ? 8 : 0);
-            if (downloadRows.Children.IndexOf(card.Surface) != index)
-            {
-                downloadRows.Children.Remove(card.Surface);
-                downloadRows.Children.Insert(index, card.Surface);
-            }
-            if (focusedFile is not null && replacement is null)
-                replacement = card.Actions.Children.OfType<Button>().FirstOrDefault(button =>
-                    string.Equals(focusedFile, button.Tag as string, StringComparison.Ordinal));
-        }
-        if (focusedFile is not null && replacement?.IsKeyboardFocused != true)
-            (replacement ?? sectionsButton)?.Focus();
-    }
-
-    private DownloadCard BuildDownloadCard(IslandDownload file)
-    {
-        string folder = downloadsFolder;
-        int generation = downloadsFolderGeneration;
-        string path = Path.Combine(folder, file.Name);
-        DownloadProgressRow? progress = null;
-        var row = new DockPanel { MinHeight = 28 };
-        var icon = DownloadStatusIcon(file.InProgress);
-        if (!file.InProgress)
-        {
-            if (shelf?.Invoke() is not null)
-            {
-                var add = DownloadRowAction(DownloadShelfIcon(), () =>
-                {
-                    try { if (downloadsFolderGeneration == generation) shelf?.Invoke()?.AddFiles([path]); }
-                    catch (Exception error) when (error is IOException or UnauthorizedAccessException)
-                    { SettingsStore.Log(error); }
-                });
-                add.Tag = "shelf:" + file.Name;
-                SetButtonLabel(add, string.Format(Text("IslandDownloadAddToShelf"), file.DisplayName));
-                DockPanel.SetDock(add, Dock.Right);
-                row.Children.Add(add);
-            }
-            var reveal = DownloadRowAction("\uE838", () =>
-            {
-                if (downloadsFolderGeneration == generation && !IslandDownloads.TryReveal(path))
-                    Open(folder);
+                downloadExpiry = null;
+                MarkDownloadsDirty();
+                ScheduleDownloadEventScan();
             });
-            reveal.FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets");
-            reveal.Tag = "reveal:" + file.Name;
-            SetButtonLabel(reveal, Text("IslandDownloadReveal"));
-            AutomationProperties.SetName(reveal, string.Format(Text("IslandDownloadRevealName"), file.Name));
-            DockPanel.SetDock(reveal, Dock.Right);
-            row.Children.Add(reveal);
-        }
-        var filename = new MiddleEllipsisText(file.DisplayName) { FontSize = 12, FontWeight = FontWeights.Medium,
-            Foreground = Brushes.White, VerticalAlignment = VerticalAlignment.Center };
-        var fileLabel = new DockPanel();
-        DockPanel.SetDock(icon, Dock.Left);
-        fileLabel.Children.Add(icon);
-        fileLabel.Children.Add(filename);
-        if (file.InProgress)
-            row.Children.Add(fileLabel);
-        else
-        {
-            var open = new Button { Content = fileLabel, MinHeight = 28, Padding = new Thickness(0),
-                HorizontalContentAlignment = HorizontalAlignment.Stretch, Style = OverlayHost.ShellStyle("IslandDownloadFileButton"),
-                Tag = "open:" + file.Name, ToolTip = file.Name };
-            AutomationProperties.SetName(open, string.Format(Text("IslandDownloadOpenName"), file.Name));
-            open.Click += (_, _) =>
-            {
-                if (downloadsFolderGeneration != generation) return;
-                if (File.Exists(path))
-                    Open(path);
-                else
-                    Open(folder);
-            };
-            row.Children.Add(open);
-        }
-        var card = new StackPanel();
-        card.Children.Add(row);
-        if (file.InProgress)
-        {
-            var spinner = new IslandProgressSpinner { HorizontalAlignment = HorizontalAlignment.Left,
-                Margin = new Thickness(0, 6, 0, 0) };
-            card.Children.Add(spinner);
-            var status = new DockPanel { Margin = new Thickness(0, 6, 0, 0) };
-            var size = Label(string.Empty, 10);
-            size.Foreground = Tint(153);
-            DockPanel.SetDock(size, Dock.Right);
-            status.Children.Add(size);
-            var activity = Label(string.Empty, 10);
-            activity.Foreground = Tint(153);
-            status.Children.Add(activity);
-            card.Children.Add(status);
-            progress = new DownloadProgressRow(spinner, size, activity);
-        }
-        else
-        {
-            var status = Label(Text("IslandDownloadSaved"), 11);
-            status.Margin = new Thickness(0, 6, 0, 0);
-            status.Foreground = Tint(153);
-            card.Children.Add(status);
-        }
-        return new DownloadCard(new Border { Child = card, ToolTip = file.Name,
-            Background = new SolidColorBrush(Color.FromArgb(18, 255, 255, 255)),
-            CornerRadius = new CornerRadius(14), Padding = new Thickness(12) },
-            row, progress, file.DisplayName);
     }
 
-    private static Button DownloadRowAction(object icon, Action action)
-    {
-        var button = new Button { Content = icon, Style = OverlayHost.ShellStyle("IslandIconButton"),
-            Margin = new Thickness(8, 0, 0, 0) };
-        button.Click += (_, _) => action();
-        return button;
-    }
+    private void RenderDownloads() =>
+        downloadsPage?.Render(downloadsFolder, downloadsFolderGeneration, downloadsFolderUnavailable, recentDownloads,
+            shelf?.Invoke() is not null);
 
     private static Image DownloadStatusIcon(bool active, bool filled = false)
     {
@@ -2667,105 +2431,24 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
             VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0), IsHitTestVisible = false };
     }
 
-    private static Image DownloadShelfIcon()
+    private IslandCalendarPage CalendarView()
     {
-        var drawing = new GeometryDrawing(null, new Pen(Brushes.White, 1.2)
-            { LineJoin = PenLineJoin.Round, StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round },
-            Geometry.Parse("M 2,10 L 5,10 6,12 10,12 11,10 14,10 14,14 2,14 Z M 8,1 L 8,8 M 5,5 L 8,8 11,5"));
-        drawing.Freeze();
-        return new Image { Source = new DrawingImage(drawing), Width = 12, Height = 12, Opacity = .55, IsHitTestVisible = false };
-    }
-
-    private StackPanel CalendarView()
-    {
-        reloadCalendar = null;
-        calendarAppointments = null;
-        calendarEntries = null;
-        calendarWeekStrip = null;
-        calendarMonthGrid = null;
         calendarShowingMonth = false;
-        calendarAgendaScroller = null;
-        displayedCalendarFile = readSettings().IslandCalendarFile;
         if (!calendarBrowsing)
             calendarFocus = DateTime.Today;
-        nextCalendarCheck = Environment.TickCount64 + 5000;
-        var stack = new StackPanel();
-        if (displayedCalendarFile is { } path)
-        {
-            var entries = new StackPanel();
-            calendarEntries = entries;
-            calendarWeekStrip = new IslandCalendarWeekStrip(SelectCalendarDay);
-            calendarWeekStrip.Update(calendarFocus, calendarSelectedDay, DateTime.Now, []);
-            stack.Children.Add(calendarWeekStrip);
-            calendarAgendaScroller = new ScrollViewer { Content = entries, Height = CalendarAgendaBudget,
-                VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Margin = new Thickness(0, 10, 0, 0),
-                Style = OverlayHost.ShellStyle("IslandScrollViewer") };
-            stack.Children.Add(calendarAgendaScroller);
-            calendarMonthGrid = new IslandCalendarMonthGrid(SelectCalendarMonthDay) { Visibility = Visibility.Collapsed };
-            calendarMonthGrid.Update(calendarFocus, calendarSelectedDay, DateTime.Now, [], PageBudget);
-            stack.Children.Add(calendarMonthGrid);
-            ((DateTime Day, DateTime LastWrite, long Length) Stamp, DateTime Focus, DateTime? Selected)? lastRead = null;
-            bool reading = false;
-            bool pending = false;
-            reloadCalendar = Reload;
-            _ = Reload(true);
-
-            async Task Reload(bool manual)
-            {
-                if (reading)
-                {
-                    pending |= manual;
-                    return;
-                }
-                reading = true;
-                try
-                {
-                    do
-                    {
-                        pending = false;
-                        if (!calendarBrowsing)
-                            calendarFocus = DateTime.Today;
-                        var focus = calendarFocus.Date;
-                        var selection = calendarSelectedDay;
-                        var stamp = await Task.Run(() => IslandCalendar.Stamp(path));
-                        if (reloadCalendar != Reload || (!manual && lastRead == (stamp, focus, selection)))
-                            return;
-                        UpdateCalendarHeading();
-                        if (manual)
-                        {
-                            entries.Children.Clear();
-                            var spinner = new IslandProgressSpinner { HorizontalAlignment = HorizontalAlignment.Center,
-                                VerticalAlignment = VerticalAlignment.Center };
-                            AutomationProperties.SetName(spinner, Text("IslandCalendarLoading"));
-                            entries.Children.Add(new Border { Height = 72, Child = spinner });
-                        }
-                        bool Current() => reloadCalendar == Reload && calendarFocus.Date == focus && calendarSelectedDay == selection;
-                        lastRead = await ShowAppointments(path, entries, focus, Current) ? (stamp, focus, selection) : null;
-                        pending |= calendarFocus.Date != focus || calendarSelectedDay != selection;
-                        manual = true;
-                    } while (pending && reloadCalendar == Reload);
-                }
-                finally { reading = false; }
-            }
-        }
-        else
-        {
-            var empty = new IslandEmptyView(CalendarIcon(), Text("IslandCalendarHint"), PageBudget, setup: true);
-            var choose = Chip(Text("IslandCalendarChoose"), ChooseCalendar);
-            choose.Style = OverlayHost.ShellStyle("IslandPillButton");
-            choose.FontSize = 12;
-            choose.Height = 28;
-            choose.Padding = new Thickness(14, 0, 14, 0);
-            choose.Margin = new Thickness(0);
-            empty.Actions = choose;
-            stack.Children.Add(empty);
-        }
-        return stack;
+        var file = readSettings().IslandCalendarFile;
+        var calendar = new IslandCalendarPage(file, readSettings, ChooseCalendar,
+            () => { if (file is not null && file == calendarPage?.FilePath) Open(file); },
+            SelectCalendarDay, SelectCalendarMonthDay, () => sectionsButton?.Focus(),
+            ChooseCalendarCountdown, TrackControlsMenu);
+        calendar.UpdatePosition(calendarFocus, calendarSelectedDay, calendarShowingMonth, PageBudget, calendarReveal);
+        calendarReveal = null;
+        return calendar;
     }
 
     private void UpdateCalendarHeading()
     {
-        bool visible = !showingSections && activeSection == IslandSection.Calendar && displayedCalendarFile is not null;
+        bool visible = !showingSections && activeSection == IslandSection.Calendar && calendarPage?.FilePath is not null;
         if (calendarNavigation is not null)
             calendarNavigation.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
         if (calendarHeading is not null)
@@ -2773,7 +2456,8 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
             calendarHeading.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
             calendarHeading.MaxWidth = Math.Max(1, HeaderLeadingRoom - 34);
             UpdateCalendarMonthLabel();
-            calendarHeading.Background = calendarShowingMonth ? new SolidColorBrush(Color.FromArgb(31, 255, 255, 255)) : Brushes.Transparent;
+            if (calendarShowingMonth) calendarHeading.SetResourceReference(Control.BackgroundProperty, "Island.StateHover");
+            else calendarHeading.Background = Brushes.Transparent;
             AutomationProperties.SetItemStatus(calendarHeading, calendarShowingMonth ? Text("IslandCalendarSelectedDay") : string.Empty);
         }
         if (activeSection == IslandSection.Calendar && pageTitle is not null)
@@ -2795,7 +2479,7 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
         double width = calendarHeading.MaxWidth;
         var measure = new FormattedText(full, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
             new Typeface(calendarHeading.FontFamily, calendarHeading.FontStyle, calendarHeading.FontWeight, calendarHeading.FontStretch),
-            13, Brushes.White, VisualTreeHelper.GetDpi(calendarHeading).PixelsPerDip);
+            calendarHeading.FontSize, Brushes.White, VisualTreeHelper.GetDpi(calendarHeading).PixelsPerDip);
         calendarHeading.Content = measure.Width + 14 <= width ? full : calendarFocus.ToString("MMM yyyy", CultureInfo.CurrentUICulture);
         SetButtonLabel(calendarHeading, Text("IslandCalendarMonth") + ": " + full);
     }
@@ -2809,13 +2493,11 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
             if (weeks == 0)
                 calendarShowingMonth = false;
             calendarSelectedDay = calendarFocus.Date;
-            calendarAppointments = null;
             calendarBrowsing = true;
-            calendarWeekStrip?.Update(calendarFocus, calendarSelectedDay, DateTime.Now, []);
             UpdateCalendarSurface();
             UpdateCalendarHeading();
-            if (reloadCalendar is { } reload)
-                await reload(true);
+            if (calendarPage is { } calendar)
+                await calendar.RefreshAsync();
         }
         catch (ArgumentOutOfRangeException) { }
         catch (Exception error) { SettingsStore.Log(error); }
@@ -2836,16 +2518,14 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
             calendarBrowsing = true;
         }
         UpdateCalendarHeading();
-        calendarWeekStrip?.Update(calendarFocus, calendarSelectedDay, DateTime.Now, calendarAppointments ?? []);
-        if (calendarAppointments is { } items && calendarEntries is { } entries)
-            RenderAppointments(items, entries, DateTime.Now);
-        if (reloadCalendar is { } reload)
-            await reload(true);
+        UpdateCalendarSurface();
+        if (calendarPage is { } calendar)
+            await calendar.RefreshAsync();
     }
 
     private ContextMenu BuildCalendarMenu()
     {
-        var menu = new ContextMenu { PlacementTarget = calendarHeading };
+        var menu = new SurfaceContextMenu { PlacementTarget = calendarHeading };
         var choose = new MenuItem { Header = Text("IslandCalendarChoose") };
         choose.Click += (_, _) => ChooseCalendar();
         menu.Items.Add(choose);
@@ -2853,16 +2533,16 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
         remove.Click += (_, _) => save(readSettings() with { IslandCalendarFile = null });
         menu.Items.Add(remove);
         var refresh = new MenuItem { Header = Text("IslandCalendarRefresh") };
-        refresh.Click += async (_, _) => { if (reloadCalendar is { } reload) await reload(true); };
+        refresh.Click += async (_, _) => { if (calendarPage is { } calendar) await calendar.RefreshAsync(force: true); };
         menu.Items.Add(refresh);
         menu.Opened += (_, _) => islandMenuOpen = true;
-        menu.Closed += (_, _) => { islandMenuOpen = false; lastHover = Environment.TickCount64; };
+        menu.Closed += (_, _) => { islandMenuOpen = false; ScheduleHover(); };
         return menu;
     }
 
     private void SetCalendarMonth(bool showing)
     {
-        if (calendarMonthGrid is null)
+        if (calendarPage?.FilePath is null)
             return;
         if (showing && !keyboardMode)
             OpenFromKeyboard();
@@ -2888,33 +2568,11 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
         SelectCalendarDay(day);
         UpdateCalendarSurface();
         if (keyboardMode)
-            calendarWeekStrip?.Children.OfType<Button>().FirstOrDefault(button => button.Tag is DateTime date && date.Date == day.Date)?.Focus();
+            calendarPage?.FocusWeekDay(day);
     }
 
-    private void UpdateCalendarSurface()
-    {
-        if (calendarWeekStrip is not null)
-            calendarWeekStrip.Visibility = calendarShowingMonth ? Visibility.Collapsed : Visibility.Visible;
-        if (calendarAgendaScroller is not null)
-            calendarAgendaScroller.Visibility = calendarShowingMonth ? Visibility.Collapsed : Visibility.Visible;
-        if (calendarMonthGrid is not null)
-        {
-            calendarMonthGrid.Visibility = calendarShowingMonth ? Visibility.Visible : Visibility.Collapsed;
-            calendarMonthGrid.Update(calendarFocus, calendarSelectedDay, DateTime.Now, calendarAppointments ?? [], PageBudget);
-        }
-    }
-
-    private static Image CalendarIcon()
-    {
-        var drawing = new DrawingGroup();
-        var pen = new Pen(Brushes.White, 1.2) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
-        drawing.Children.Add(new GeometryDrawing(null, pen, new RectangleGeometry(new Rect(1, 3, 14, 12), 2, 2)));
-        drawing.Children.Add(new GeometryDrawing(null, pen, Geometry.Parse("M 1,6 L 15,6 M 5,1 L 5,4 M 11,1 L 11,4")));
-        foreach (var point in new[] { new Point(5, 9), new Point(8, 9), new Point(11, 9), new Point(5, 12), new Point(8, 12) })
-            drawing.Children.Add(new GeometryDrawing(Brushes.White, null, new EllipseGeometry(point, .65, .65)));
-        drawing.Freeze();
-        return new Image { Source = new DrawingImage(drawing), IsHitTestVisible = false };
-    }
+    private void UpdateCalendarSurface() =>
+        calendarPage?.UpdatePosition(calendarFocus, calendarSelectedDay, calendarShowingMonth, PageBudget);
 
     private void ChooseCalendar()
     {
@@ -2929,422 +2587,13 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
         finally
         {
             pinned = keepOpen;
-            lastHover = Environment.TickCount64;
-            UpdateStrip();
+            ScheduleHover();
+            RenderActivity();
         }
     }
 
-    private async Task<bool> ShowAppointments(string file, StackPanel entries, DateTime focus, Func<bool> current)
+    private IslandControlsPage ControlsView()
     {
-        try
-        {
-            var first = IslandCalendar.WeekStart(new DateTime(focus.Year, focus.Month, 1));
-            var last = first.AddDays(42);
-            if (focus.Year == DateTime.Today.Year && focus.Month == DateTime.Today.Month && DateTime.Today.AddDays(7) > last)
-                last = DateTime.Today.AddDays(7);
-            var items = await Task.Run(() => IslandCalendar.ReadRange(file, first, (last - first).Days));
-            if (!current())
-                return false;
-            calendarAppointments = items;
-            RenderAppointments(items, entries, DateTime.Now);
-            return true;
-        }
-        catch (Exception error)
-        {
-            if (!current())
-                return false;
-            calendarAppointments = null;
-            const int sharingViolation = unchecked((int)0x80070020);
-            const int lockViolation = unchecked((int)0x80070021);
-            var retry = error is IOException && error.HResult is sharingViolation or lockViolation;
-            if (!retry)
-                SettingsStore.Log(error);
-            entries.Children.Clear();
-            var message = Label(Text(error switch
-            {
-                FileNotFoundException or DirectoryNotFoundException => "IslandCalendarMissing",
-                UnauthorizedAccessException => "IslandCalendarDenied",
-                IslandCalendarTooLargeException => "IslandCalendarTooLarge",
-                _ when retry => "IslandCalendarBusy",
-                _ => "IslandCalendarError"
-            }), 12);
-            message.TextWrapping = TextWrapping.Wrap;
-            entries.Children.Add(message);
-            return !retry;
-        }
-    }
-
-    private void RenderAppointments(IReadOnlyList<IslandAppointment> items, StackPanel entries, DateTime now)
-    {
-        var focused = entries.IsKeyboardFocusWithin && Keyboard.FocusedElement is IslandCalendarCard cardWithFocus
-            ? cardWithFocus.Tag as IslandAppointment : null;
-        IslandCalendarCard? replacement = null;
-        if (focused is not null)
-            sectionsButton?.Focus();
-        entries.Children.Clear();
-        calendarRenderMinute = now.Ticks / TimeSpan.TicksPerMinute;
-        calendarWeekStrip?.Update(calendarFocus, calendarSelectedDay, now, items);
-        calendarMonthGrid?.Update(calendarFocus, calendarSelectedDay, now, items, PageBudget);
-        var next = items.FirstOrDefault(item => !item.AllDay && (item.End ?? item.Start) > now);
-        var settings = readSettings();
-        var days = calendarSelectedDay is { } selection ? new[] { selection.Date } :
-            Enumerable.Range(0, 7).Select(offset => now.Date.AddDays(offset)).ToArray();
-        var groups = days.Select(day => new { Day = day, Events = items.Where(item => item.OccursOn(day) &&
-            (calendarSelectedDay is not null || (item.End ?? item.Start) > now))
-            .OrderByDescending(item => item.AllDay).ThenBy(item => item.Start).ToArray() })
-            .Where(group => group.Events.Length > 0).ToArray();
-        for (int index = 0; index < groups.Length; index++)
-        {
-            var group = groups[index];
-            var day = new StackPanel { Margin = new Thickness(0, 0, 0, index < groups.Length - 1 ? 14 : 2) };
-            var heading = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 7) };
-            var weekday = Label(group.Day.Date == now.Date ? Text("IslandCalendarToday") : group.Day.ToString("ddd", CultureInfo.CurrentUICulture), 11);
-            weekday.FontWeight = FontWeights.Medium;
-            weekday.Foreground = group.Day.Date == now.Date ? Brushes.White : new SolidColorBrush(Color.FromArgb(128, 255, 255, 255));
-            heading.Children.Add(weekday);
-            var date = Label(group.Day.ToString(CultureInfo.CurrentUICulture.DateTimeFormat.MonthDayPattern.Replace("MMMM", "MMM"), CultureInfo.CurrentUICulture), 11);
-            date.FontWeight = FontWeights.Medium;
-            date.Foreground = new SolidColorBrush(Color.FromArgb(128, 255, 255, 255));
-            date.Margin = new Thickness(5, 0, 0, 0);
-            heading.Children.Add(date);
-            if (calendarSelectedDay is null)
-                day.Children.Add(heading);
-            int count = 0;
-            foreach (var original in group.Events)
-            {
-                var item = original with { DisplayDay = group.Day };
-                bool? countdown = !settings.IslandCalendarCountdown && !item.AllDay && item.Start > now && item.CountdownKey.Length > 0
-                    ? settings.IslandCalendarCountdownChoices.ContainsKey(item.CountdownKey) : null;
-                var card = new IslandCalendarCard(item, now, ReferenceEquals(original, next), () =>
-                {
-                    if (displayedCalendarFile is { } file)
-                        Open(file);
-                }, countdown, chosen => ChooseCalendarCountdown(item, chosen), open =>
-                {
-                    islandMenuOpen = open;
-                    if (!open) lastHover = Environment.TickCount64;
-                }) { Margin = new Thickness(0, count++ > 0 ? 7 : 0, 0, 0), Tag = item };
-                if (item == focused)
-                    replacement = card;
-                if (calendarReveal is { } reveal && (reveal.CountdownKey.Length > 0 ? original.CountdownKey == reveal.CountdownKey :
-                    original.Start == reveal.Start && original.End == reveal.End && original.Title == reveal.Title && original.CalendarName == reveal.CalendarName))
-                {
-                    calendarReveal = null;
-                    card.Dispatcher.BeginInvoke(() => { if (calendarEntries == entries && card.IsVisible) card.BringIntoView(); },
-                        DispatcherPriority.Loaded);
-                }
-                day.Children.Add(card);
-            }
-            entries.Children.Add(day);
-        }
-        if (groups.Length == 0)
-            entries.Children.Add(new IslandEmptyView(CalendarIcon(), Text("IslandCalendarEmpty"), CalendarAgendaBudget));
-        replacement?.Focus();
-    }
-
-    private StackPanel NotificationView()
-    {
-        var stack = new StackPanel();
-        if (!IslandNotifications.SupportsAccess())
-        {
-            stack.Children.Add(Label(Text("IslandNotificationPackageRequired"), 12));
-            return stack;
-        }
-
-        notificationRows = new StackPanel();
-        notificationStatusKey = null;
-        notificationRefresh = 0;
-        var rows = notificationRows;
-        var allow = Chip(Text("IslandNotificationAllow"), () => _ = UpdateNotifications(request: true));
-        stack.Children.Add(allow);
-        stack.Children.Add(rows);
-        _ = UpdateNotifications(request: false);
-        return stack;
-    }
-
-    private async Task UpdateNotifications(bool request)
-    {
-        if (notificationsBusy)
-            return;
-        var revision = lifecycle;
-        notificationsBusy = true;
-        try
-        {
-            var (access, items) = await IslandNotifications.ReadAsync(request);
-            if (revision != lifecycle)
-                return;
-            if (activeSection != IslandSection.Notifications || showingSections || notificationRows is not { } rows)
-                return;
-            if (items.Length == 0)
-            {
-                var message = access switch
-                {
-                    UserNotificationListenerAccessStatus.Allowed => "IslandNotificationEmpty",
-                    UserNotificationListenerAccessStatus.Denied => "IslandNotificationDenied",
-                    _ => "IslandNotificationPrompt"
-                };
-                ShowNotificationStatus(rows, message, access == UserNotificationListenerAccessStatus.Denied);
-                return;
-            }
-            notificationStatusKey = null;
-            rows.Children.Clear();
-            foreach (var item in items)
-            {
-                var text = string.IsNullOrWhiteSpace(item.Title) ? item.App : item.App + " · " + item.Title;
-                rows.Children.Add(Label(text, 12));
-            }
-        }
-        catch (Exception error)
-        {
-            SettingsStore.Log(error);
-            if (revision == lifecycle && activeSection == IslandSection.Notifications && !showingSections && notificationRows is { } current)
-                ShowNotificationStatus(current, "IslandNotificationUnavailable");
-        }
-        finally
-        {
-            if (revision == lifecycle)
-                notificationsBusy = false;
-        }
-    }
-
-    private void ShowNotificationStatus(StackPanel rows, string key, bool linkToPrivacySettings = false)
-    {
-        if (notificationStatusKey == key)
-            return;
-        notificationStatusKey = key;
-        rows.Children.Clear();
-        rows.Children.Add(Label(Text(key), 12));
-        if (linkToPrivacySettings)
-            rows.Children.Add(Chip(Text("OpenSettings"), () => Open("ms-settings:privacy-notifications")));
-    }
-
-    private StackPanel CameraView()
-    {
-        var stack = new StackPanel();
-        var preview = new Image { Width = 214, Height = 120, Stretch = Stretch.Uniform,
-            RenderTransformOrigin = new System.Windows.Point(.5, .5), RenderTransform = new ScaleTransform(-1, 1) };
-        var status = Label(Text("IslandCameraOff"), 12);
-        status.TextWrapping = TextWrapping.Wrap;
-        System.Windows.Automation.AutomationProperties.SetLiveSetting(status, System.Windows.Automation.AutomationLiveSetting.Polite);
-        var devices = new ComboBox { DisplayMemberPath = nameof(IslandCameraDevice.Name), MinWidth = 140, MaxWidth = 210 };
-        AutomationProperties.SetName(devices, Text("IslandCameraDevice"));
-        devices.Items.Add(new IslandCameraDevice(Text("IslandCameraDefault"), null));
-        devices.SelectedIndex = 0;
-        var privacy = Chip(Text("IslandCameraPrivacy"), () => Open("ms-settings:privacy-webcam"));
-        privacy.Visibility = Visibility.Collapsed;
-        var controls = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 4) };
-        var toggle = Chip(Text("IslandCameraStart"));
-        var refresh = Chip(Text("IslandCalendarRefresh"));
-        bool scanning = false;
-        toggle.IsEnabled = false;
-        refresh.Click += async (_, _) => await PopulateDevices();
-        devices.SelectionChanged += (_, _) =>
-        {
-            if (!scanning && devices.SelectedItem is IslandCameraDevice selected)
-            {
-                save(readSettings() with { IslandCameraDevice = selected.Id });
-                status.Text = Text("IslandCameraOff");
-            }
-        };
-        toggle.Click += async (_, _) =>
-        {
-            if (camera is not null)
-            {
-                ClosePreview(Text("IslandCameraOff"));
-                return;
-            }
-
-            var next = new IslandCamera();
-            camera = next;
-            cameraImage = preview;
-            devices.IsEnabled = false;
-            refresh.IsEnabled = false;
-            privacy.Visibility = Visibility.Collapsed;
-            toggle.Content = Text("IslandCameraStop");
-            status.Text = Text("IslandCameraOpening");
-            next.Failed += code => _ = stack.Dispatcher.InvokeAsync(() =>
-            {
-                if (camera != next)
-                    return;
-                ReportFailure(new COMException("Windows reported a camera capture failure.", code));
-            });
-            try
-            {
-                await next.StartAsync((devices.SelectedItem as IslandCameraDevice)?.Id);
-                if (camera != next)
-                    return;
-                var lastFrame = Environment.TickCount64;
-                cameraFrames = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
-                cameraFrames.Tick += (_, _) =>
-                {
-                    try
-                    {
-                        if (next.LatestFrame() is { } frame)
-                        {
-                            preview.Source = frame;
-                            status.Text = string.Empty;
-                            lastFrame = Environment.TickCount64;
-                        }
-                        else if (Environment.TickCount64 - lastFrame >= 8000)
-                            ClosePreview(Text("IslandCameraNoFrames"));
-                    }
-                    catch (Exception error)
-                    {
-                        ReportFailure(error);
-                    }
-                };
-                cameraFrames.Start();
-            }
-            catch (Exception error)
-            {
-                if (camera != next)
-                    return;
-                ReportFailure(error);
-            }
-        };
-        controls.Children.Add(devices);
-        controls.Children.Add(toggle);
-        controls.Children.Add(refresh);
-        stack.Children.Add(controls);
-        stack.Children.Add(status);
-        stack.Children.Add(privacy);
-        stack.Children.Add(preview);
-        _ = PopulateDevices();
-        return stack;
-
-        void ReportFailure(Exception error)
-        {
-            const int AccessDenied = unchecked((int)0x80070005);
-            SettingsStore.Log(error);
-            var denied = error is UnauthorizedAccessException || error.HResult == AccessDenied;
-            ClosePreview(Text(denied ? "IslandCameraDenied" : "IslandCameraUnavailable"));
-            privacy.Visibility = denied ? Visibility.Visible : Visibility.Collapsed;
-        }
-
-        void ClosePreview(string message)
-        {
-            StopCamera();
-            preview.Source = null;
-            devices.IsEnabled = true;
-            refresh.IsEnabled = true;
-            toggle.Content = Text("IslandCameraStart");
-            status.Text = message;
-        }
-
-        async Task PopulateDevices()
-        {
-            if (scanning || camera is not null)
-                return;
-            scanning = true;
-            refresh.IsEnabled = false;
-            devices.IsEnabled = false;
-            toggle.IsEnabled = false;
-            bool canStart = false;
-            try
-            {
-                var available = await IslandCamera.DevicesAsync();
-                while (devices.Items.Count > 1)
-                    devices.Items.RemoveAt(devices.Items.Count - 1);
-                devices.SelectedIndex = 0;
-                if (available.Length == 0)
-                {
-                    status.Text = Text("IslandCameraNoDevices");
-                    return;
-                }
-                canStart = true;
-                status.Text = Text("IslandCameraOff");
-                foreach (var device in available)
-                    devices.Items.Add(device);
-                if (readSettings().IslandCameraDevice is { Length: > 0 } saved)
-                {
-                    var preferred = available.FirstOrDefault(device => string.Equals(device.Id, saved, StringComparison.OrdinalIgnoreCase));
-                    if (preferred is not null)
-                        devices.SelectedItem = preferred;
-                    else
-                        status.Text = Text("IslandCameraPreferredMissing");
-                }
-            }
-            catch (Exception error)
-            {
-                SettingsStore.Log(error);
-                status.Text = Text("IslandCameraUnavailable");
-                canStart = true;
-            }
-            finally
-            {
-                scanning = false;
-                refresh.IsEnabled = true;
-                devices.IsEnabled = canStart;
-                toggle.IsEnabled = canStart;
-            }
-        }
-    }
-
-    private void StopCamera()
-    {
-        cameraFrames?.Stop();
-        cameraFrames = null;
-        if (cameraImage is not null)
-            cameraImage.Source = null;
-        cameraImage = null;
-        var stop = camera;
-        camera = null;
-        try { stop?.Dispose(); }
-        catch (Exception error) { SettingsStore.Log(error); }
-    }
-
-    private StackPanel AgentsView()
-    {
-        var stack = new StackPanel();
-        agentRows = new StackPanel();
-        agentActivityEnabled = AgentActivityOptions;
-        agentRows.Children.Add(Label(Text("IslandAgentsChecking"), 12));
-        stack.Children.Add(Chip(Text("IslandCalendarRefresh"), () => _ = ShowRunningAgents()));
-        stack.Children.Add(agentRows);
-        if (!agentsBusy)
-            _ = ShowRunningAgents();
-        else
-            lastAgentRefresh = 0;
-        return stack;
-    }
-
-    private async Task ShowRunningAgents()
-    {
-        if (agentsBusy || agentRows is not { } list)
-            return;
-        agentsBusy = true;
-        lastAgentRefresh = Environment.TickCount64;
-        var includeActivity = agentActivityEnabled;
-        try
-        {
-            var current = await IslandAgents.ReadAsync(includeActivity.Codex, includeActivity.Claude, includeActivity.Copilot, includeActivity.OpenCode);
-            if (agentRows != list || includeActivity != AgentActivityOptions)
-                return;
-            list.Children.Clear();
-            foreach (var agent in current)
-            {
-                list.Children.Add(Label(agent.Running ? string.Format(Text("IslandAgentRunning"), agent.Name) : agent.Name, 12, true));
-                if (agent.LastSessionUpdate is { } last)
-                    list.Children.Add(Label(string.Format(Text("IslandAgentUpdated"), last.ToLocalTime()), 11));
-            }
-            if (current.Count == 0)
-                list.Children.Add(Label(Text(includeActivity is (false, false, false, false) ? "IslandAgentsEmpty" : "IslandAgentsNoActivity"), 12));
-        }
-        catch (Exception error)
-        {
-            SettingsStore.Log(error);
-            list.Children.Clear();
-            list.Children.Add(Label(Text("IslandAgentsError"), 12));
-        }
-        finally
-        {
-            agentsBusy = false;
-        }
-    }
-
-    private StackPanel ControlsView()
-    {
-        var stack = new StackPanel();
         displayedControlTools = SectionTools;
         displayedControlsKey = ControlsKey;
         var visible = IslandControls.Visible(readSettings(), ControlAvailable);
@@ -3355,7 +2604,6 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
         {
             controlsMusic = new IslandMusicCard(() => ShowSection(IslandSection.Music), action => SendMedia(action));
             controlsMusic.Render(media, mediaCommandPending, mediaCommandFailed);
-            stack.Children.Add(controlsMusic);
         }
         var tiles = new List<FrameworkElement>();
         foreach (var id in visible)
@@ -3378,12 +2626,11 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
                     });
                     awakeTile.Refresh(AvailableKeepAwake?.IsActive == true); break;
                 case "timer": tile = timerTile = new IslandReadingTile("timer", Text("IslandTimer"), () => ShowSection(IslandSection.Timer)); break;
-                case "calendar": tile = new IslandCalendarShortcut(() => readSettings().IslandCalendarFile, () => ShowSection(IslandSection.Calendar)); break;
-                case "microphone": tile = new IslandMicrophoneShortcut(() => sound?.Invoke()?.MicrophonesMuted,
+                case "calendar": tile = calendarTile = new IslandCalendarShortcut(() => readSettings().IslandCalendarFile, () => ShowSection(IslandSection.Calendar)); break;
+                case "microphone": tile = new IslandMicrophoneShortcut(() => sound?.Invoke()?.PanelAudio is not null,
                     () => sound?.Invoke()?.ToggleMicrophones()); break;
                 case "screenshot": tile = new IslandScreenshotShortcut(() => RunIslandCapture(feature => feature.CaptureScreenshotAsync())); break;
-                case "recording": tile = new IslandRecordingShortcut(() => capture?.Invoke() is { } feature
-                    ? new IslandCaptureState(feature.IsRecording, feature.CaptureBusy) : null,
+                case "recording": tile = new IslandRecordingShortcut(() => capture?.Invoke(),
                     () => RunIslandCapture(feature => feature.ToggleRecordingAsync())); break;
                 case "speedTest": tile = IslandControlTile.Create("speedTest", IslandControls.Title(id),
                     () => { if (networkMonitor is not null) ShowEmbedded("network", Text("IslandNetwork"), networkMonitor); }); break;
@@ -3394,38 +2641,30 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
             if (tile is not null) { tile.Tag = id; tiles.Add(tile); }
         }
         RefreshControlsState();
-        controlsBodyHeight = music ? 80 : 0;
-        if (tiles.Count > 0)
-        {
-            var rail = new IslandShortcutRail(tiles, OpenWidth - 2 * HorizontalInset, PageBudget - (music ? 90 : 0))
-            { Margin = new Thickness(0, music ? 10 : 0, 0, 0) };
-            stack.Children.Add(rail);
-            controlsBodyHeight += rail.Height + (music ? 10 : 0);
-        }
-        if (controlsBodyHeight == 0)
-        {
-            controlsBodyHeight = visible.Any(id => id is "volume" or "brightness") ? 0 : PageBudget;
-            if (controlsBodyHeight > 0)
-                stack.Children.Add(new IslandEmptyView(IslandControlTile.Icon("mixer", Brushes.White), Text("IslandControlsEmpty"), PageBudget));
-        }
-        // Windows-only launchers remain available without displacing the source control tiles.
-        stack.ContextMenu = new ContextMenu();
-        stack.ContextMenu.Opened += (_, _) => TrackControlsMenu(true);
-        stack.ContextMenu.Closed += (_, _) => TrackControlsMenu(false);
-        void Add(string title, Action action)
-        {
-            var item = new MenuItem { Header = title };
-            item.Click += (_, _) => action();
-            stack.ContextMenu.Items.Add(item);
-        }
-        Add("Open File Explorer", () => Open("explorer.exe"));
-        Add("Display settings", () => Open("ms-settings:display"));
-        Add("Sound settings", () => Open("ms-settings:sound"));
+        var rail = tiles.Count == 0 ? null : new IslandShortcutRail(tiles, OpenWidth - 2 * HorizontalInset,
+            Math.Max(0, PageBudget - (music ? 90 : 0)));
+        var display = new IslandControlsPage(controlsMusic, rail, readSettings().IslandShowMascot ? new IslandMascot() : null,
+            !music && rail is null && !visible.Any(id => id is "volume" or "brightness"));
+        ObservePageSize(display);
+        var contextMenu = new SurfaceContextMenu();
+        display.ContextMenu = contextMenu;
+        contextMenu.Opened += (_, _) => TrackControlsMenu(true);
+        contextMenu.Closed += (_, _) => TrackControlsMenu(false);
+        Add("TopBarOpenFiles", () => Open("explorer.exe"));
+        Add("ControlCenterDisplaySettings", () => Open("ms-settings:display"));
+        Add("ControlCenterSoundSettings", () => Open("ms-settings:sound"));
         if (scratchpad?.Invoke() is not null)
-            Add("Open Scratchpad", () => scratchpad()?.Open());
+            Add("IslandOpenScratchpad", () => scratchpad()?.Open());
         if (shelf?.Invoke() is not null)
-            Add("Open Shelf", () => shelf()?.Open());
-        return stack;
+            Add("IslandOpenShelf", () => shelf()?.Open());
+        return display;
+
+        void Add(string key, Action action)
+        {
+            var item = new MenuItem { Header = Text(key) };
+            item.Click += (_, _) => action();
+            contextMenu.Items.Add(item);
+        }
     }
 
     private bool ControlAvailable(string id) => id switch
@@ -3467,7 +2706,7 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
     private void TrackControlsMenu(bool open)
     {
         islandMenuOpen = open;
-        if (!open) lastHover = Environment.TickCount64;
+        if (!open) ScheduleHover();
     }
 
     private void RefreshControlsState()
@@ -3515,14 +2754,6 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
         }
     }
 
-    private void UpdateIslandClickThrough(Window overlay) => OverlayHost.SetClickThrough(overlay,
-        !expanded && !CompactActivityVisible);
-
-    private bool CompactActivityVisible => downloadActivityButton?.Visibility == Visibility.Visible ||
-        compactTimer?.Visibility == Visibility.Visible || compactMusic?.Visibility == Visibility.Visible ||
-        compactCalendar?.Visibility == Visibility.Visible || compactAwake?.Visibility == Visibility.Visible ||
-        compactAgent?.Visibility == Visibility.Visible || activityPicker?.Visibility == Visibility.Visible;
-
     private IslandDownload? ActiveDownload => recentDownloads?.FirstOrDefault(file => file.InProgress && file.Active);
 
     private MediaSnapshot? CurrentCompactMusic => media is { Playing: true } || heldCompactTrack is not null ? media : null;
@@ -3563,15 +2794,15 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
         var now = DateTime.Now;
         var available = AvailableCompactActivities(ActiveDownload, CurrentCompactMusic, CurrentCalendarCountdown(settings, now),
             CurrentCompactAwake(settings), CurrentCompactAgent(settings, now));
-        var combinations = IslandActivityPicker.Companions(activity, available, clock.Running);
+        var combinations = ActivityArbiter.Companions(activity, available, clock.Running);
         if ((available & activity) == 0 || (companion != IslandCompactActivity.None && (combinations & companion) == 0))
             return;
         preferredCompactActivity = activity;
         preferredCompactCompanion = companion;
-        UpdateStrip();
+        RenderActivity();
     }
 
-    private void UpdateStrip()
+    private void RenderActivity()
     {
         if (strip is null)
             return;
@@ -3584,16 +2815,15 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
         var awake = CurrentCompactAwake(settings);
         var agent = CurrentCompactAgent(settings, now);
         var available = AvailableCompactActivities(activeDownload, currentMusic, calendar, awake, agent);
-        var timerCombinations = IslandActivityPicker.Companions(IslandCompactActivity.Timer, available, clock.Running);
+        var timerCombinations = ActivityArbiter.Companions(IslandCompactActivity.Timer, available, clock.Running);
         var showCompletion = !clock.Active && completion > 0 && Environment.TickCount64 - completion < 6500;
         double sideRoom = topBar?.CompactSideRoom(CollapsedWidth)
             ?? Math.Max(0, Math.Floor((standaloneDisplayWidth - 24 - CollapsedWidth) / 2));
         if (available == IslandCompactActivity.None)
             preferredCompactActivity = preferredCompactCompanion = IslandCompactActivity.None;
-        var selected = (available & preferredCompactActivity) != 0 ? preferredCompactActivity : IslandActivityPicker.First(available);
-        var companion = selected == preferredCompactActivity
-            ? IslandActivityPicker.Companions(selected, available, clock.Running) & preferredCompactCompanion : IslandCompactActivity.None;
-        bool showPicker = !expanded && !showCompletion && IslandActivityPicker.Count(available) > 1 &&
+        var (selected, companion) = ActivityArbiter.Resolve(available, preferredCompactActivity,
+            preferredCompactCompanion, clock.Running);
+        bool showPicker = !expanded && !showCompletion && ActivityArbiter.Count(available) > 1 &&
             (activityPickerHovered || activityCombinationMenuOpen) && activityPicker is not null;
         if (showPicker)
             sideRoom = Math.Min(sideRoom, Math.Max(0, Math.Floor((standaloneDisplayWidth - 24 - CollapsedWidth) / 2) - IslandActivityPicker.SideInset));
@@ -3606,7 +2836,6 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
             sideRoom >= IslandCompactTimer.MinimumRoom && compactAwake is not null;
         bool showAgent = !expanded && selected == IslandCompactActivity.Agents && !showCompletion &&
             sideRoom >= IslandCompactAgent.MinimumRoom && compactAgent is not null;
-        bool wasInteractive = CompactActivityVisible;
         var title = clock.Active ? (clock.Finished ? Text("IslandTimerFinished") : clock.Display)
             : showCompletion ? "✓  " + Text("IslandDownloadComplete")
             : expanded || !settings.IslandTopBar ? "Dynamic Island" : string.Empty;
@@ -3648,8 +2877,8 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
             {
                 int lead = settings.IslandCalendarLeadMinutes;
                 preferredCalendarWing = calendarStrip.PreferredWing(calendar, lead, sideRoom, IslandCompactActivity.None);
-                var combinations = IslandActivityPicker.Companions(IslandCompactActivity.Calendar, available, clock.Running);
-                foreach (var partner in IslandActivityPicker.Choices(combinations))
+                var combinations = ActivityArbiter.Companions(IslandCompactActivity.Calendar, available, clock.Running);
+                foreach (var partner in ActivityArbiter.Choices(combinations))
                     preferredCalendarWing = Math.Max(preferredCalendarWing,
                         calendarStrip.PreferredWing(calendar, lead, sideRoom, partner));
             }
@@ -3660,7 +2889,7 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
             if (showMusic && currentMusic is not null)
             {
                 wing = IslandCompactMusic.WingWidth(sideRoom);
-                musicStrip.Update(currentMusic, wing);
+                musicStrip.Update(currentMusic, wing, settings.IslandLiveSpectrum);
             }
             musicStrip.Visibility = showMusic ? Visibility.Visible : Visibility.Collapsed;
         }
@@ -3682,7 +2911,7 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
                 if (showPicker)
                 {
                     double widest = timerStrip.PreferredWing(IslandCompactActivity.None);
-                    foreach (var partner in IslandActivityPicker.Choices(timerCombinations))
+                    foreach (var partner in ActivityArbiter.Choices(timerCombinations))
                         widest = Math.Max(widest, timerStrip.PreferredWing(partner));
                     preferredTimerWing = Math.Min(sideRoom, widest);
                 }
@@ -3720,8 +2949,6 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
             else
                 picker.CloseMenu();
         }
-        if (!expanded && wasInteractive != CompactActivityVisible && window is { IsVisible: true } overlay)
-            UpdateIslandClickThrough(overlay);
         if (!expanded && capsule is { } surface)
         {
             double stripWidth = CollapsedWidth + 2 * wing;
@@ -3765,11 +2992,12 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
             SetButtonLabel(pinButton, Text(pinned ? "IslandUnpin" : "IslandPin"));
         }
         UpdateControlsBand();
+        ScheduleActivity();
     }
 
     private ContextMenu BuildIslandMenu()
     {
-        var menu = new ContextMenu();
+        var menu = new SurfaceContextMenu();
         var sections = new MenuItem { Header = Text(showingSections ? "IslandBackToSection" : "IslandShowSections") };
         sections.Click += (_, _) => { if (showingSections) ReturnToSection(); else ShowSections(); };
         menu.Items.Add(sections);
@@ -3783,7 +3011,7 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
             menu.Items.Add(settings);
         }
         var collapse = new MenuItem { Header = Text("IslandCollapse") };
-        collapse.Click += (_, _) => { pinned = false; UpdateStrip(); EndKeyboardMode(restoreFocus: true); SetExpanded(false); };
+        collapse.Click += (_, _) => { pinned = false; RenderActivity(); EndKeyboardMode(restoreFocus: true); SetExpanded(false); };
         menu.Items.Add(collapse);
         menu.Opened += (_, _) =>
         {
@@ -3792,7 +3020,7 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
             pin.Header = Text(pinned ? "IslandUnpin" : "IslandPin");
             pin.IsChecked = pinned;
         };
-        menu.Closed += (_, _) => { islandMenuOpen = false; lastHover = Environment.TickCount64; };
+        menu.Closed += (_, _) => { islandMenuOpen = false; ScheduleHover(); };
         return menu;
     }
 

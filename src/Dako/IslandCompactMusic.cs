@@ -110,8 +110,9 @@ internal sealed class IslandCompactMusic : Grid
 
     internal static double WingWidth(double room) => room >= 44 ? Math.Min(room, 56) : 0;
 
-    internal void Update(MediaSnapshot snapshot, double wing)
+    internal void Update(MediaSnapshot snapshot, double wing, bool liveSpectrum = false)
     {
+        bars.Live = liveSpectrum;
         artwork.Show(snapshot.Artwork);
         title.Text = snapshot.Title;
         artist.Text = snapshot.Artist;
@@ -206,8 +207,23 @@ internal sealed class IslandCompactMusic : Grid
         internal const double BarWidth = 1.8;
         internal const double BarsHeight = 16;
         internal const double BarsWidth = BarWidth * (Count + (Count - 1) * .85);
-        private static readonly long Origin = Environment.TickCount64;
-        private readonly DispatcherTimer timer = new(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(33) };
+        private LoopbackSpectrum? spectrum;
+        private float[]? levels;
+        private int redrawQueued;
+        private int generation;
+        private bool live;
+        private bool failed;
+
+        internal bool Live
+        {
+            set
+            {
+                if (live == value) return;
+                live = value;
+                failed = false;
+                UpdateMotion();
+            }
+        }
         private Brush ink = Brushes.White;
         private bool playing;
 
@@ -225,46 +241,67 @@ internal sealed class IslandCompactMusic : Grid
         internal Equalizer()
         {
             IsHitTestVisible = false;
-            timer.Tick += (_, _) => InvalidateVisual();
             IsVisibleChanged += (_, _) => UpdateMotion();
             Loaded += (_, _) =>
             {
-                SystemParameters.StaticPropertyChanged += MotionChanged;
+                Theme.Environment.Changed += UpdateMotion;
                 UpdateMotion();
             };
             Unloaded += (_, _) =>
             {
-                SystemParameters.StaticPropertyChanged -= MotionChanged;
-                timer.Stop();
+                Theme.Environment.Changed -= UpdateMotion;
+                Stop();
             };
-        }
-
-        private void MotionChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
-        {
-            if (args.PropertyName == nameof(SystemParameters.ClientAreaAnimation))
-                UpdateMotion();
         }
 
         private void UpdateMotion()
         {
-            timer.IsEnabled = playing && IsVisible && IsLoaded && SystemParameters.ClientAreaAnimation;
+            if (!live || !playing || !IsVisible || !IsLoaded || !Theme.Environment.MotionOn)
+            {
+                Stop();
+                failed = false;
+                return;
+            }
+            if (spectrum is not null || failed)
+                return;
+            try
+            {
+                int revision = ++generation;
+                spectrum = new LoopbackSpectrum(next =>
+                {
+                    if (revision != System.Threading.Volatile.Read(ref generation)) return;
+                    System.Threading.Volatile.Write(ref levels, next);
+                    if (System.Threading.Interlocked.Exchange(ref redrawQueued, 1) != 0) return;
+                    Dispatcher.InvokeAsync(() =>
+                    {
+                        System.Threading.Interlocked.Exchange(ref redrawQueued, 0);
+                        if (revision == generation) InvalidateVisual();
+                    }, DispatcherPriority.Render);
+                });
+            }
+            catch (Exception error)
+            {
+                failed = true;
+                SettingsStore.Log(error);
+            }
+        }
+
+        private void Stop()
+        {
+            if (spectrum is null) return;
+            System.Threading.Interlocked.Increment(ref generation);
+            spectrum.Dispose();
+            spectrum = null;
+            levels = null;
             InvalidateVisual();
         }
 
         protected override void OnRender(DrawingContext drawing)
         {
-            double seconds = (Environment.TickCount64 - Origin) / 1000d;
+            var snapshot = System.Threading.Volatile.Read(ref levels);
             for (int index = 0; index < Count; index++)
             {
-                double height = BarWidth;
-                if (timer.IsEnabled)
-                {
-                    double envelope = Math.Pow(1 - Math.Abs(index - 3) / 3d, 1.5);
-                    double low = Math.Max(BarWidth, BarsHeight * (.12 + envelope * .25));
-                    double high = Math.Max(BarWidth, BarsHeight * (.12 + envelope * .88));
-                    double wave = (1 - Math.Cos((seconds + index * .17) * (5.2 + index * .61))) / 2;
-                    height = low + (high - low) * wave;
-                }
+                double height = BarWidth + (BarsHeight - BarWidth) * (snapshot?[index] ?? 0);
                 drawing.DrawRoundedRectangle(ink, null, new Rect(index * BarWidth * 1.85, (BarsHeight - height) / 2,
                     BarWidth, height), BarWidth / 2, BarWidth / 2);
             }

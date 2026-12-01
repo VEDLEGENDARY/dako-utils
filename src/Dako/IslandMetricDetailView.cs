@@ -70,9 +70,8 @@ internal sealed class IslandMetricDetailView : StackPanel
         (string Label, string Value)[] next = kind switch
         {
             IslandMetricKind.Cpu => [(Text("SystemUsage"), current?.Value ?? unavailable),
-                (Text("SystemTemperature"), unavailable),
                 (Text("SystemUptime"), TimeSpan.FromMilliseconds(Environment.TickCount64).ToString(@"d\.hh\:mm\:ss"))],
-            IslandMetricKind.Gpu => [(Text("SystemUsage"), current?.Value ?? unavailable), (Text("SystemTemperature"), unavailable)],
+            IslandMetricKind.Gpu => [(Text("SystemUsage"), current?.Value ?? unavailable)],
             IslandMetricKind.Memory => [(Text("SystemUsed"), reading.TotalMemory > 0 ? detail.Text : unavailable)],
             IslandMetricKind.Disk => [(Text("SystemDiskAvailable"), current?.Value ?? unavailable),
                 (Text("SystemUsed"), reading.DiskCapacity > 0 ? value.Text : unavailable),

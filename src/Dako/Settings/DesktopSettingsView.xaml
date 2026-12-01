@@ -1,0 +1,47 @@
+<UserControl x:Class="Dako.DesktopSettingsView" x:ClassModifier="internal"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:Dako.Controls">
+    <StackPanel>
+        <Border Style="{DynamicResource Surface.Card}" Margin="{DynamicResource Spacing.After12}">
+            <StackPanel>
+                <TextBlock Text="{controls:Localized SettingsIsland}" Style="{DynamicResource Type.Title}"
+                           Margin="{DynamicResource Spacing.After8}"/>
+                <controls:Toggle Content="{controls:Localized ShowDynamicIsland}" IsChecked="{Binding IslandEnabled, Mode=TwoWay}"/>
+                <TextBlock Text="{controls:Localized DynamicIslandHint}" Style="{DynamicResource Type.Caption}"
+                           Margin="{DynamicResource Spacing.After8}"/>
+                <controls:Toggle Content="{controls:Localized IslandCompactSetting}" IsChecked="{Binding IslandCompact, Mode=TwoWay}"/>
+                <controls:Toggle Content="{controls:Localized IslandTopBarSetting}" IsChecked="{Binding IslandTopBar, Mode=TwoWay}"/>
+                <controls:Toggle Content="{controls:Localized IslandCodexSetting}" IsChecked="{Binding IslandShowCodexActivity, Mode=TwoWay}"/>
+                <controls:Toggle Content="{controls:Localized IslandAttachedNotch}" ToolTip="{controls:Localized IslandCapsuleDefault}"
+                                 IsChecked="{Binding IslandAttachedNotch, Mode=TwoWay}"/>
+                <Button Content="{controls:Localized IslandAdvancedOptions}" IsEnabled="{Binding CanOpenIsland}"
+                        Style="{DynamicResource Surface.Action}" Click="OpenIsland" HorizontalAlignment="Left"/>
+            </StackPanel>
+        </Border>
+        <Border Style="{DynamicResource Surface.Card}" Margin="{DynamicResource Spacing.After12}">
+            <StackPanel>
+                <TextBlock Text="{controls:Localized SettingsMenuBar}" Style="{DynamicResource Type.Title}"
+                           Margin="{DynamicResource Spacing.After8}"/>
+                <controls:Toggle Content="{controls:Localized WindowsKeySystemMenu}" IsChecked="{Binding WindowsKeySystemMenu, Mode=TwoWay}"/>
+                <controls:Toggle Content="{controls:Localized SolidMenuBar}" IsChecked="{Binding SolidMenuBar, Mode=TwoWay}"/>
+                <controls:Toggle Content="{controls:Localized CompactMenuBar}" IsChecked="{Binding CompactMenuBar, Mode=TwoWay}"/>
+                <controls:Toggle x:Name="ClockSecondsToggle" Content="{controls:Localized ClockSeconds}" IsChecked="{Binding ClockSeconds, Mode=TwoWay}"/>
+                <controls:Toggle Content="{controls:Localized ClockDay}" IsChecked="{Binding ClockDay, Mode=TwoWay}"/>
+                <controls:PopUpButton x:Name="ClockPicker" Label="{Binding ClockLabel}"
+                                      AutomationProperties.Name="{Binding ClockLabel}"/>
+            </StackPanel>
+        </Border>
+        <Border Style="{DynamicResource Surface.Card}">
+            <StackPanel>
+                <TextBlock Text="{controls:Localized SettingsAppearance}" Style="{DynamicResource Type.Title}"
+                           Margin="{DynamicResource Spacing.After8}"/>
+                <controls:Toggle Content="{controls:Localized Compact}" IsChecked="{Binding Compact, Mode=TwoWay}"/>
+                <controls:Toggle Content="{controls:Localized Startup}" IsChecked="{Binding RunAtStartup, Mode=TwoWay}"/>
+                <controls:Toggle Content="{controls:Localized RoundedGlass}" IsChecked="{Binding RoundedGlass, Mode=TwoWay}"/>
+                <controls:PopUpButton x:Name="AccentPicker" Label="{Binding AccentLabel}"
+                                      AutomationProperties.Name="{Binding AccentLabel}"/>
+            </StackPanel>
+        </Border>
+    </StackPanel>
+</UserControl>

@@ -118,7 +118,7 @@ internal sealed class IslandControlsEditor : Expander
         Refresh();
         if (reorder)
         {
-            var menu = new ContextMenu();
+            var menu = new SurfaceContextMenu();
             foreach (var direction in new[] { -1, 1 })
             {
                 var item = new MenuItem { Header = Text(direction < 0 ? "IslandControlMoveUp" : "IslandControlMoveDown") };

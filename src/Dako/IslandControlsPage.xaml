@@ -1,0 +1,18 @@
+<UserControl x:Class="Dako.IslandControlsPage" x:ClassModifier="internal"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:Dako.Controls">
+    <StackPanel>
+        <ContentPresenter x:Name="MusicSlot" Visibility="Collapsed"/>
+        <ContentPresenter x:Name="ShortcutSlot" Visibility="Collapsed"/>
+        <Border x:Name="EmptyState" Style="{DynamicResource Surface.Empty}" Visibility="Collapsed"
+                BorderBrush="{DynamicResource Island.TileStroke}" VerticalAlignment="Center">
+            <StackPanel>
+                <ContentPresenter x:Name="EmptyIcon" HorizontalAlignment="Center" Margin="{DynamicResource Spacing.After12}"/>
+                <TextBlock Text="{controls:Localized IslandControlsEmpty}" Style="{DynamicResource Type.Body}"
+                           Foreground="{DynamicResource Island.LabelSecondary}" TextAlignment="Center"/>
+            </StackPanel>
+        </Border>
+        <ContentPresenter x:Name="MascotSlot" Visibility="Collapsed"/>
+    </StackPanel>
+</UserControl>

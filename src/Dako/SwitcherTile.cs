@@ -23,7 +23,8 @@ internal sealed class SwitcherTile : ListBoxItem
     private readonly bool minimized;
     private bool highContrast;
 
-    internal DesktopWindow Entry { get; }
+    internal DesktopWindow Entry { get; private set; }
+    private readonly Button close;
     internal string? ApplicationKey { get; }
 
     internal SwitcherTile(DesktopWindow window, string? executable, ImageSource? icon, bool simple,
@@ -85,7 +86,7 @@ internal sealed class SwitcherTile : ListBoxItem
             parts.Children.Add(media);
         }
 
-        var close = new Button
+        close = new Button
         {
             Content = "×",
             Width = 18,
@@ -102,8 +103,8 @@ internal sealed class SwitcherTile : ListBoxItem
             Opacity = 0,
             Style = OverlayHost.ShellStyle("ShellButton")
         };
-        AutomationProperties.SetName(close, $"Close {window.Title}");
-        close.Click += (_, _) => requestClose(window);
+        AutomationProperties.SetName(close, string.Format(ShellStrings.Text("SwitcherCloseWindow"), window.Title));
+        close.Click += (_, _) => requestClose(Entry);
         layout.Children.Add(close);
         MouseEnter += (_, _) => ShowClose(true);
         MouseLeave += (_, _) => ShowClose(false);
@@ -155,6 +156,17 @@ internal sealed class SwitcherTile : ListBoxItem
         for (DependencyObject? ancestor = source; ancestor is Visual && ancestor != tile; ancestor = VisualTreeHelper.GetParent(ancestor))
             if (ancestor is ButtonBase) return true;
         return source is ButtonBase;
+    }
+
+    internal void Update(DesktopWindow window)
+    {
+        if (Entry == window)
+            return;
+        Entry = window;
+        title.Text = window.Title;
+        ToolTip = window.Title;
+        AutomationProperties.SetName(this, window.Title);
+        AutomationProperties.SetName(close, string.Format(ShellStrings.Text("SwitcherCloseWindow"), window.Title));
     }
 
     private static TextBlock Label(string text, double size)

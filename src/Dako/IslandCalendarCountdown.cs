@@ -13,7 +13,7 @@ internal sealed record IslandCalendarCountdown(IslandAppointment Event, DateTime
     internal int RemainingSeconds(DateTime now) =>
         (int)Math.Max(0, Math.Ceiling((Target.ToUniversalTime() - now.ToUniversalTime()).TotalSeconds));
 
-    internal static IslandCalendarCountdown? Find(IEnumerable<IslandAppointment> events, DateTime now,
+    internal static IslandCalendarCountdown? Find(IReadOnlyList<IslandAppointment> events, DateTime now,
         bool starts, bool ends, int leadMinutes, IReadOnlyDictionary<string, DateTime>? choices = null)
     {
         if (!starts && !ends && choices is not { Count: > 0 })
@@ -22,21 +22,21 @@ internal sealed record IslandCalendarCountdown(IslandAppointment Event, DateTime
         var lead = TimeSpan.FromMinutes(Math.Clamp(leadMinutes, MinLeadMinutes, MaxLeadMinutes));
         IslandCalendarCountdown? next = null;
         DateTime nearest = DateTime.MaxValue;
-        foreach (var item in events)
-        {
-            if (item.AllDay)
-                continue;
-            var start = item.Start.ToUniversalTime();
-            if ((starts || (item.CountdownKey.Length > 0 && choices?.ContainsKey(item.CountdownKey) == true)) &&
-                start > instant && start - instant <= lead)
-                Consider(item, item.Start, start, ongoing: false);
-            if (ends && start <= instant && item.End is { } localEnd)
-            {
-                var end = localEnd.ToUniversalTime();
-                if (end > instant && end - instant <= TimeSpan.FromHours(1))
-                    Consider(item, localEnd, end, ongoing: true);
-            }
-        }
+        var index = CalendarIndex.For(events);
+        if (starts || choices is { Count: > 0 })
+            foreach (var item in index.Starting(instant, instant + lead))
+                if (starts || item.CountdownKey.Length > 0 && choices?.ContainsKey(item.CountdownKey) == true)
+                {
+                    Consider(item, item.Start, item.Start.ToUniversalTime(), ongoing: false);
+                    break;
+                }
+        if (ends)
+            foreach (var item in index.Ending(instant, instant.AddHours(1)))
+                if (item.Start.ToUniversalTime() <= instant && item.End is { } end)
+                {
+                    Consider(item, end, end.ToUniversalTime(), ongoing: true);
+                    break;
+                }
         return next;
 
         void Consider(IslandAppointment item, DateTime localTarget, DateTime target, bool ongoing)
@@ -73,9 +73,9 @@ internal sealed record IslandCalendarCountdown(IslandAppointment Event, DateTime
 internal sealed class IslandCalendarCountdownFeed
 {
     private string? path;
-    private (DateTime Day, DateTime LastWrite, long Length)? stamp;
+    private CalendarStamp? stamp;
     private int generation;
-    private long nextCheck;
+    private bool queued;
     private Task? pending;
     private bool errorLogged;
     internal IReadOnlyList<IslandAppointment> Events { get; private set; } = [];
@@ -86,27 +86,40 @@ internal sealed class IslandCalendarCountdownFeed
     {
         if (!string.Equals(requestedPath, path, StringComparison.Ordinal))
             ChangePath(requestedPath);
-        if (string.IsNullOrWhiteSpace(path) || pending is { IsCompleted: false } || Environment.TickCount64 < nextCheck)
+        if (string.IsNullOrWhiteSpace(path))
             return;
-        nextCheck = Environment.TickCount64 + 5000;
-        pending = ReadAsync(path, stamp, generation, changed);
+        if (pending is { IsCompleted: false })
+        {
+            queued = true;
+            return;
+        }
+        pending = DrainAsync(path, generation, changed);
+    }
+
+    private async Task DrainAsync(string file, int revision, Action changed)
+    {
+        do
+        {
+            queued = false;
+            await ReadAsync(file, stamp, revision, changed);
+        } while (queued && revision == generation);
     }
 
     private void ChangePath(string? value)
     {
         path = value;
         generation++;
-        nextCheck = 0;
+        queued = false;
         stamp = null;
         pending = null;
         errorLogged = false;
         Events = [];
     }
 
-    private async Task ReadAsync(string file, (DateTime Day, DateTime LastWrite, long Length)? previous,
+    private async Task ReadAsync(string file, CalendarStamp? previous,
         int revision, Action changed)
     {
-        (DateTime Day, DateTime LastWrite, long Length) current;
+        CalendarStamp current;
         IReadOnlyList<IslandAppointment>? items;
         try
         {

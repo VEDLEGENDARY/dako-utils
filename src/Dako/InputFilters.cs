@@ -90,6 +90,8 @@ internal sealed class InputFilters(Action<IntPtr, int, bool> smoothTail)
             return false;
         var previous = (int)(short)(input.Code >> 16);
         var horizontal = input.Message == 0x20E;
+        if (!horizontal && settings.ZoomWhileAlt && InputInjection.Held(0xA4) && !InputInjection.Held(0xA5))
+            return InputInjection.AltWheelToControl(previous);
         var next = TransformWheel(previous, horizontal, settings, InputInjection.Held(0x10), InputInjection.Held(0x12));
         if (next.Delta == 0 || (!settings.SmoothScroll && next == (previous, horizontal)))
             return false;

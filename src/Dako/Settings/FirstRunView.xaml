@@ -1,0 +1,39 @@
+<UserControl x:Class="Dako.FirstRunView" x:ClassModifier="internal"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:Dako.Controls">
+    <DockPanel Margin="{DynamicResource Spacing.24}">
+        <DockPanel DockPanel.Dock="Bottom" LastChildFill="False">
+            <Button x:Name="ContinueButton" DockPanel.Dock="Right" IsDefault="True"
+                    TabIndex="101" Style="{DynamicResource Surface.Action}" Click="Continue"/>
+            <Button x:Name="BackButton" DockPanel.Dock="Left"
+                    TabIndex="100" Style="{DynamicResource Surface.Action}" Click="Back"/>
+        </DockPanel>
+        <StackPanel DockPanel.Dock="Top" Margin="{DynamicResource Spacing.After16}">
+            <TextBlock x:Name="Heading" Style="{DynamicResource Type.Display}" Focusable="True"
+                       KeyboardNavigation.IsTabStop="False" AutomationProperties.HeadingLevel="Level1"/>
+            <TextBlock x:Name="Intro" Style="{DynamicResource Type.Body}"/>
+        </StackPanel>
+        <ScrollViewer x:Name="SetupScroll" VerticalScrollBarVisibility="Auto" Style="{DynamicResource Surface.ScrollViewer}"
+                      Margin="{DynamicResource Spacing.After16}">
+            <Grid>
+                <ItemsControl x:Name="ChoiceList">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border Style="{DynamicResource Surface.Card}" Padding="{DynamicResource Spacing.12}"
+                                    Margin="{DynamicResource Spacing.After8}">
+                                <StackPanel>
+                                    <controls:Toggle Content="{Binding Title}" IsChecked="{Binding Selected, Mode=TwoWay}"
+                                                     TabIndex="0" AutomationProperties.Name="{Binding Title}"
+                                                     AutomationProperties.HelpText="{Binding Detail}"/>
+                                    <TextBlock Text="{Binding Detail}" Style="{DynamicResource Type.Caption}"/>
+                                </StackPanel>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <StackPanel x:Name="Review" Visibility="Collapsed"/>
+            </Grid>
+        </ScrollViewer>
+    </DockPanel>
+</UserControl>

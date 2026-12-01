@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Threading.Tasks;
-using System.Windows.Threading;
 using static Dako.ShellStrings;
 
 namespace Dako;
@@ -12,10 +11,13 @@ internal sealed class IslandCalendarShortcut : IslandReadingTile
 {
     private readonly Func<string?> path;
     private readonly Func<string, DateTime, Task<IReadOnlyList<IslandAppointment>>> read;
-    private readonly DispatcherTimer refresh = new() { Interval = TimeSpan.FromSeconds(5) };
+    private IDisposable? watch;
+    private IDisposable? boundary;
     private IReadOnlyList<IslandAppointment> events = [];
     private string? requestedFile;
-    private (DateTime Day, DateTime LastWrite, long Length)? requestedStamp;
+    private CalendarStamp? requestedStamp;
+    private bool refreshing;
+    private bool queued;
     private int generation;
     private bool errorLogged;
 
@@ -25,52 +27,117 @@ internal sealed class IslandCalendarShortcut : IslandReadingTile
     {
         this.path = path;
         this.read = read ?? ((file, today) => Task.Run<IReadOnlyList<IslandAppointment>>(() => IslandCalendar.ReadRange(file, today, 7)));
-        refresh.Tick += async (_, _) => await RefreshAsync();
-        Loaded += async (_, _) => { if (IsVisible) { refresh.Start(); await RefreshAsync(); } };
-        IsVisibleChanged += async (_, _) =>
-        {
-            if (!IsLoaded) return;
-            if (IsVisible) { refresh.Start(); await RefreshAsync(); }
-            else Stop();
-        };
+        Loaded += (_, _) => SyncVisibility();
+        IsVisibleChanged += (_, _) => SyncVisibility();
         Unloaded += (_, _) => Stop();
     }
 
-    private void Stop() { refresh.Stop(); generation++; requestedStamp = null; events = []; }
+    private void SyncVisibility()
+    {
+        if (IsLoaded && IsVisible)
+            _ = RefreshAsync();
+        else
+            Stop();
+    }
+
+    private void Stop()
+    {
+        watch?.Dispose();
+        boundary?.Dispose();
+        watch = boundary = null;
+        generation++;
+        queued = false;
+        requestedFile = null;
+        requestedStamp = null;
+        events = [];
+        errorLogged = false;
+    }
 
     internal async Task RefreshAsync()
     {
         if (!IsLoaded || !IsVisible) return;
-        var file = path();
-        var stamp = string.IsNullOrWhiteSpace(file) ? (DateTime.Today, default(DateTime), -1L) : IslandCalendar.Stamp(file);
-        if (file == requestedFile && requestedStamp == stamp)
-        {
-            RenderEvent(DateTime.Now);
-            return;
-        }
-        var revision = ++generation;
-        if (file != requestedFile) errorLogged = false;
-        requestedFile = file;
-        requestedStamp = stamp;
-        events = [];
-        RenderEvent(DateTime.Now);
-        if (string.IsNullOrWhiteSpace(file) || stamp.Item3 < 0) return;
+        queued = true;
+        if (refreshing) return;
+
+        refreshing = true;
         try
         {
-            var items = await read(file, stamp.Item1);
-            if (revision != generation || !IsLoaded || !IsVisible) return;
-            events = items;
+            while (queued && IsLoaded && IsVisible)
+            {
+                queued = false;
+                await RefreshOnceAsync();
+            }
+        }
+        finally { refreshing = false; }
+    }
+
+    private async Task RefreshOnceAsync()
+    {
+        var file = path();
+        if (file != requestedFile)
+        {
+            watch?.Dispose();
+            watch = null;
+            requestedFile = file;
+            requestedStamp = null;
+            events = [];
             errorLogged = false;
+        }
+        var revision = generation;
+        if (string.IsNullOrWhiteSpace(file))
+        {
             RenderEvent(DateTime.Now);
+            ScheduleBoundary(DateTime.Now);
+            return;
+        }
+
+        watch ??= CalendarStore.Watch(file, Dispatcher, () => _ = RefreshAsync());
+        try
+        {
+            var stamp = await Task.Run(() => IslandCalendar.Stamp(file));
+            if (!Current(revision, file)) return;
+            if (requestedStamp != stamp)
+            {
+                var next = stamp.Length >= 0 ? await read(file, stamp.Day) : [];
+                if (!Current(revision, file)) return;
+                events = next;
+                requestedStamp = stamp;
+                errorLogged = false;
+            }
         }
         catch (Exception error)
         {
-            if (revision != generation || !IsLoaded || !IsVisible) return;
-            // Retry transient locks without writing the same failure every five seconds.
+            if (!Current(revision, file)) return;
+            events = [];
             requestedStamp = null;
             if (!errorLogged) SettingsStore.Log(error);
             errorLogged = true;
         }
+
+        var now = DateTime.Now;
+        RenderEvent(now);
+        ScheduleBoundary(now);
+    }
+
+    private bool Current(int revision, string file) => revision == generation && IsLoaded && IsVisible && path() == file;
+
+    private void ScheduleBoundary(DateTime now)
+    {
+        boundary?.Dispose();
+        boundary = null;
+        if (string.IsNullOrWhiteSpace(requestedFile))
+            return;
+
+        var due = now.Date.AddDays(1);
+        if (Next(events, now) is { } item && item.Start < due)
+            due = item.Start;
+        if ((watch is null || errorLogged) && now.AddSeconds(30) < due)
+            due = now.AddSeconds(30);
+        boundary = UiScheduler.Current.At(Dispatcher, new DateTimeOffset(due), () =>
+        {
+            boundary = null;
+            _ = RefreshAsync();
+        });
     }
 
     private void RenderEvent(DateTime now)

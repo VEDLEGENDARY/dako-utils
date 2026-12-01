@@ -31,31 +31,8 @@ internal static class IslandDownloads
         finally { Marshal.FreeCoTaskMem(result); }
     }
 
-    internal static IslandDownloadScan Scan(string folder)
-    {
-        if (folder.Length == 0)
-            return new([], false);
-        try
-        {
-            var now = DateTime.UtcNow;
-            var recentCutoff = now.AddDays(-1);
-            var activeCutoff = now.AddHours(-1);
-            var files = new DirectoryInfo(folder).EnumerateFiles()
-                .Select(file => new IslandDownload(file.Name, IsInProgress(file.Name),
-                    file.LastWriteTimeUtc) { ReceivedBytes = file.Length,
-                        Active = IsInProgress(file.Name) && now - file.LastWriteTimeUtc < TimeSpan.FromSeconds(120) })
-                .Where(file => file.Updated >= (file.InProgress ? activeCutoff : recentCutoff))
-                .OrderByDescending(file => file.InProgress)
-                .ThenByDescending(file => file.Updated)
-                .ThenBy(file => file.Name, StringComparer.Ordinal)
-                .Take(6).ToArray();
-            return new(files, false);
-        }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
-        {
-            return new([], true);
-        }
-    }
+    internal static IslandDownloadScan Scan(string folder) =>
+        new DownloadIndex().Update(folder, true, [], DateTime.UtcNow);
 
     internal static bool SameVisibleRows(IReadOnlyList<IslandDownload>? previous, IReadOnlyList<IslandDownload> current)
     {

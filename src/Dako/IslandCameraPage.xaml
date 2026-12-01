@@ -1,0 +1,36 @@
+<UserControl x:Class="Dako.IslandCameraPage" x:ClassModifier="internal"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:Dako.Controls">
+    <StackPanel>
+        <Grid Margin="{DynamicResource Spacing.After8}">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <ComboBox x:Name="Devices" Style="{DynamicResource ShellCombo}"
+                      AutomationProperties.Name="{controls:Localized IslandCameraDevice}"
+                      DisplayMemberPath="Name" SelectionChanged="ChooseDevice"/>
+            <Button x:Name="CaptureToggle" Grid.Column="1" Style="{DynamicResource Surface.Action}"
+                    Content="{controls:Localized IslandCameraStart}" Margin="{DynamicResource Spacing.4}"
+                    Click="ToggleCapture"/>
+            <Button x:Name="RefreshButton" Grid.Column="2" Style="{DynamicResource Surface.Action}"
+                    Content="{controls:Localized IslandCalendarRefresh}" Margin="{DynamicResource Spacing.4}"
+                    Click="RefreshDevices"/>
+        </Grid>
+        <Border x:Name="StatusCard" Style="{DynamicResource Surface.Empty}" Margin="{DynamicResource Spacing.After8}">
+            <TextBlock x:Name="StatusText" Style="{DynamicResource Type.Body}"
+                       AutomationProperties.LiveSetting="Polite"/>
+        </Border>
+        <Button x:Name="PrivacyButton" Style="{DynamicResource Surface.Action}"
+                Content="{controls:Localized IslandCameraPrivacy}" Visibility="Collapsed"
+                HorizontalAlignment="Left" Click="OpenPrivacy"/>
+        <Image x:Name="Preview" Visibility="Collapsed" Height="120" Stretch="Uniform" RenderTransformOrigin="0.5,0.5"
+               AutomationProperties.Name="{controls:Localized IslandCameraMirror}">
+            <Image.RenderTransform>
+                <ScaleTransform ScaleX="-1"/>
+            </Image.RenderTransform>
+        </Image>
+    </StackPanel>
+</UserControl>

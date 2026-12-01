@@ -23,11 +23,10 @@ internal sealed class InputFeature : IFeature
     private readonly Dispatcher ui = Dispatcher.CurrentDispatcher;
     private readonly PointerModes pointerModes = new();
     private readonly InputFilters filters;
-    private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(1) };
     private Target state = new(new(), IntPtr.Zero);
     private IDisposable? subscription;
     private IDisposable? pauseShortcut;
-    private WindowEvents? foreground;
+    private IDisposable? foreground;
     private bool paused;
     private long generation;
     private InputPreferences? applied;
@@ -69,18 +68,22 @@ internal sealed class InputFeature : IFeature
         }
 
         UpdateTarget(WindowService.Foreground);
-        if (subscription is not null)
+        if (subscription is not null && applied?.UsesKeyboardHook == settings.UsesKeyboardHook &&
+            applied?.UsesMouseHook == settings.UsesMouseHook)
         {
             applied = settings;
             return;
         }
 
-        foreground = new WindowEvents(3, 3, (_, window) => UpdateTarget(window));
+        foreground ??= WindowCatalog.WatchForeground(UpdateTarget);
         try
         {
-            subscription = hooks.Subscribe(FilterKeyboard, FilterMouse);
-            timer.Tick += PollTarget;
-            timer.Start();
+            var previous = subscription;
+            if (previous is not null)
+                hooks.OnHookThread(filters.Reset);
+            subscription = hooks.Subscribe(settings.UsesKeyboardHook ? FilterKeyboard : null,
+                settings.UsesMouseHook ? FilterMouse : null, mouseMoves: false);
+            previous?.Dispose();
             applied = settings;
         }
         catch
@@ -89,8 +92,6 @@ internal sealed class InputFeature : IFeature
             throw;
         }
     }
-
-    private void PollTarget(object? sender, EventArgs args) => UpdateTarget(WindowService.Foreground);
 
     private void UpdateTarget(IntPtr window)
     {
@@ -136,8 +137,6 @@ internal sealed class InputFeature : IFeature
     {
         Interlocked.Increment(ref generation);
         Volatile.Write(ref state, new(new(), IntPtr.Zero));
-        timer.Stop();
-        timer.Tick -= PollTarget;
         foreground?.Dispose();
         foreground = null;
         if (subscription is not null)
@@ -182,12 +181,17 @@ internal sealed class InputFeature : IFeature
             panel.Children.Add(Label("Mouse and Keyboard", true));
             var pause = new Button { Content = paused ? "Resume Input Enhancements" : "Pause Input Enhancements" };
             pause.ToolTip = hotkeys.Describe("input.pause");
-            pause.Click += (_, _) => TogglePause();
-            panel.Children.Add(pause);
-            AddToggle(panel, "Smooth scrolling", settings.SmoothScroll, (value, state) => state with { SmoothScroll = value });
-            if (settings.SmoothScroll)
+            pause.Click += (_, _) =>
             {
-                panel.Children.Add(Label("Smooth scroll delay"));
+                TogglePause();
+                pause.Content = paused ? "Resume Input Enhancements" : "Pause Input Enhancements";
+            };
+            panel.Children.Add(pause);
+            var smooth = AddToggle(panel, "Smooth scrolling", settings.SmoothScroll,
+                (value, state) => state with { SmoothScroll = value });
+            {
+                var options = UtilityUi.ToggleDetails(panel, smooth);
+                options.Children.Add(Label("Smooth scroll delay"));
                 var values = new[] { 8, 12, 18, 25, 40, 60, 80 }.Append(settings.SmoothScrollDelayMilliseconds).Distinct().Order().ToArray();
                 var delay = new ComboBox { ItemsSource = values.Select(value => $"{value} ms").ToArray(),
                     SelectedIndex = Array.IndexOf(values, settings.SmoothScrollDelayMilliseconds) };
@@ -197,16 +201,21 @@ internal sealed class InputFeature : IFeature
                     if (delay.SelectedIndex >= 0)
                         Change(state => state with { SmoothScrollDelayMilliseconds = values[delay.SelectedIndex] });
                 };
-                panel.Children.Add(delay);
+                options.Children.Add(delay);
             }
             AddToggle(panel, "Linear scrolling", settings.LinearScroll, (value, state) => state with { LinearScroll = value });
             AddToggle(panel, "Invert vertical scrolling", settings.InvertVertical, (value, state) => state with { InvertVertical = value });
             AddToggle(panel, "Invert horizontal scrolling", settings.InvertHorizontal, (value, state) => state with { InvertHorizontal = value });
             AddToggle(panel, "Scroll sideways while holding Shift", settings.HorizontalWhileShift, (value, state) => state with { HorizontalWhileShift = value });
-            AddToggle(panel, "Scroll faster while holding Alt", settings.FastScrollWhileAlt, (value, state) => state with { FastScrollWhileAlt = value });
-            if (settings.FastScrollWhileAlt)
+            var zoom = AddToggle(panel, ShellStrings.Text("InputZoomWhileAlt"), settings.ZoomWhileAlt, (value, state) =>
+                state with { ZoomWhileAlt = value, FastScrollWhileAlt = value ? false : state.FastScrollWhileAlt });
+            var fast = AddToggle(panel, "Scroll faster while holding Alt", settings.FastScrollWhileAlt, (value, state) =>
+                state with { FastScrollWhileAlt = value, ZoomWhileAlt = value ? false : state.ZoomWhileAlt });
+            zoom.Click += (_, _) => fast.IsChecked = read().Input.FastScrollWhileAlt;
+            fast.Click += (_, _) => zoom.IsChecked = read().Input.ZoomWhileAlt;
             {
-                panel.Children.Add(Label("Alt scroll speed"));
+                var options = UtilityUi.ToggleDetails(panel, fast);
+                options.Children.Add(Label("Alt scroll speed"));
                 var values = Enumerable.Range(2, 14).ToArray();
                 var speed = new ComboBox { ItemsSource = values.Select(value => $"{value}×"), SelectedIndex = Array.IndexOf(values, settings.FastScrollMultiplier) };
                 System.Windows.Automation.AutomationProperties.SetName(speed, "Alt scroll speed");
@@ -215,32 +224,33 @@ internal sealed class InputFeature : IFeature
                     if (speed.SelectedIndex >= 0)
                         Change(state => state with { FastScrollMultiplier = values[speed.SelectedIndex] });
                 };
-                panel.Children.Add(speed);
+                options.Children.Add(speed);
             }
-            AddToggle(panel, "Remap mouse side buttons", settings.SideButtons, (value, state) => state with { SideButtons = value });
-            if (settings.SideButtons)
-            {
-                AddSidePicker(panel, "First side button", settings.FirstSideButton, (value, state) => state with { FirstSideButton = value });
-                AddSidePicker(panel, "Second side button", settings.SecondSideButton, (value, state) => state with { SecondSideButton = value });
-            }
+            panel.Children.Add(UtilityUi.Button(ShellStrings.Text("InputTouchpadMiddleClick"),
+                () => UtilityUi.ShellOpen("ms-settings:devices-touchpad")));
+            var sides = AddToggle(panel, "Remap mouse side buttons", settings.SideButtons, (value, state) => state with { SideButtons = value });
+            var sideOptions = UtilityUi.ToggleDetails(panel, sides);
+            AddSidePicker(sideOptions, "First side button", settings.FirstSideButton, (value, state) => state with { FirstSideButton = value });
+            AddSidePicker(sideOptions, "Second side button", settings.SecondSideButton, (value, state) => state with { SecondSideButton = value });
             AddToggle(panel, "Disable pointer acceleration (system-wide)", settings.DisableAcceleration, (value, state) => state with { DisableAcceleration = value });
-            AddToggle(panel, "Focus follows mouse (system-wide)", settings.FocusFollowsMouse, (value, state) => state with { FocusFollowsMouse = value });
-            if (settings.FocusFollowsMouse)
+            var focus = AddToggle(panel, "Focus follows mouse (system-wide)", settings.FocusFollowsMouse,
+                (value, state) => state with { FocusFollowsMouse = value });
             {
+                var options = UtilityUi.ToggleDetails(panel, focus);
                 var delays = new int?[] { null, 0, 100, 250, 500, 750, 1000, 2000 }.Append(settings.FocusMouseDelayMilliseconds).Distinct().Order().ToArray();
-                AddChoice(panel, "Focus delay", delays.Select(ms => ms is null ? "Use Windows setting" : $"{ms} ms").ToArray(),
+                AddChoice(options, "Focus delay", delays.Select(ms => ms is null ? "Use Windows setting" : $"{ms} ms").ToArray(),
                     Array.IndexOf(delays, settings.FocusMouseDelayMilliseconds),
                     index => Change(state => state with { FocusMouseDelayMilliseconds = delays[index] }));
-                AddChoice(panel, "Raise window on focus", ["Use Windows setting", "Raise window", "Keep window order"],
+                AddChoice(options, "Raise window on focus", ["Use Windows setting", "Raise window", "Keep window order"],
                     settings.FocusMouseRaisesWindow is { } raise ? raise ? 1 : 2 : 0,
                     index => Change(state => state with { FocusMouseRaisesWindow = index == 0 ? null : index == 1 }));
             }
-            AddToggle(panel, "Caps Lock as Super Key", settings.CapsLockSuper, (value, state) => state with { CapsLockSuper = value });
-            if (settings.CapsLockSuper)
-                panel.Children.Add(Label("Tap for Caps Lock. Hold with another key for Ctrl+Alt+Shift+Win."));
+            var caps = AddToggle(panel, "Caps Lock as Super Key", settings.CapsLockSuper,
+                (value, state) => state with { CapsLockSuper = value });
+            UtilityUi.ToggleDetails(panel, caps).Children.Add(Label("Tap for Caps Lock. Hold with another key for Ctrl+Alt+Shift+Win."));
             AddDebounce(panel, "Extra click filter", settings.ClickDebounceMilliseconds, (value, state) => state with { ClickDebounceMilliseconds = value });
             AddDebounce(panel, "Key debounce", settings.KeyDebounceMilliseconds, (value, state) => state with { KeyDebounceMilliseconds = value });
-            AddExclusions(panel, settings);
+            AddExclusions(panel);
             return panel;
         }
     }
@@ -262,11 +272,11 @@ internal sealed class InputFeature : IFeature
         panel.Children.Add(picker);
     }
 
-    private void AddToggle(StackPanel panel, string label, bool enabled, Func<bool, InputPreferences, InputPreferences> update)
+    private CheckBox AddToggle(StackPanel panel, string label, bool enabled, Func<bool, InputPreferences, InputPreferences> update)
     {
-        var box = new CheckBox { Content = label, IsChecked = enabled, Foreground = Brushes.White, Margin = new Thickness(0, 4, 0, 4) };
-        box.Click += (_, _) => Change(settings => update(box.IsChecked == true, settings));
+        var box = UtilityUi.Toggle(label, enabled, value => Change(settings => update(value, settings)));
         panel.Children.Add(box);
+        return box;
     }
 
     private void AddDebounce(StackPanel panel, string label, int value, Func<int, InputPreferences, InputPreferences> update)
@@ -284,18 +294,30 @@ internal sealed class InputFeature : IFeature
         panel.Children.Add(picker);
     }
 
-    private void AddExclusions(StackPanel panel, InputPreferences settings)
+    private void AddExclusions(StackPanel panel)
     {
         panel.Children.Add(Label("Apps to leave alone", true));
-        foreach (var executable in settings.ExcludedApps.Order(StringComparer.OrdinalIgnoreCase))
+        var exclusions = new StackPanel();
+        panel.Children.Add(exclusions);
+        RefreshExclusions();
+
+        void RefreshExclusions()
         {
-            var remove = new Button { Content = $"Remove {Path.GetFileNameWithoutExtension(executable)}", ToolTip = executable };
-            remove.Click += (_, _) => Change(state => state with
+            exclusions.Children.Clear();
+            foreach (var executable in read().Input.ExcludedApps.Order(StringComparer.OrdinalIgnoreCase))
             {
-                ExcludedApps = new HashSet<string>(state.ExcludedApps.Where(path => !string.Equals(path, executable, StringComparison.OrdinalIgnoreCase)),
-                    StringComparer.OrdinalIgnoreCase)
-            });
-            panel.Children.Add(remove);
+                var remove = UtilityUi.Button($"Remove {Path.GetFileNameWithoutExtension(executable)}", () =>
+                {
+                    Change(state => state with
+                    {
+                        ExcludedApps = new HashSet<string>(state.ExcludedApps.Where(path =>
+                            !string.Equals(path, executable, StringComparison.OrdinalIgnoreCase)), StringComparer.OrdinalIgnoreCase)
+                    });
+                    RefreshExclusions();
+                });
+                remove.ToolTip = executable;
+                exclusions.Children.Add(remove);
+            }
         }
 
         var add = new Button { Content = "Add excluded app…" };
@@ -304,7 +326,10 @@ internal sealed class InputFeature : IFeature
         {
             var dialog = new Microsoft.Win32.OpenFileDialog { Filter = "Windows applications (*.exe)|*.exe" };
             if (dialog.ShowDialog() == true)
+            {
                 Change(state => state with { ExcludedApps = new HashSet<string>(state.ExcludedApps, StringComparer.OrdinalIgnoreCase) { dialog.FileName } });
+                RefreshExclusions();
+            }
         };
         panel.Children.Add(add);
     }
