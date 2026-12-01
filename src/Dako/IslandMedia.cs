@@ -15,6 +15,71 @@ internal sealed class IslandMedia
 {
     private GlobalSystemMediaTransportControlsSessionManager? manager;
     private bool disabled;
+    private int watchRevision;
+    private Action? changed;
+    private GlobalSystemMediaTransportControlsSession? watchedSession;
+    private bool watchingManager;
+
+    internal async Task WatchAsync(Action notify, Func<bool> visible)
+    {
+        int revision = ++watchRevision;
+        if (disabled)
+            return;
+        try
+        {
+            manager ??= await GlobalSystemMediaTransportControlsSessionManager.RequestAsync();
+            if (revision != watchRevision || !visible())
+                return;
+            changed = notify;
+            manager.CurrentSessionChanged += CurrentSessionChanged;
+            manager.SessionsChanged += SessionsChanged;
+            watchingManager = true;
+            notify();
+        }
+        catch (Exception error) when (error is COMException or UnauthorizedAccessException)
+        {
+            disabled = error is UnauthorizedAccessException;
+            SettingsStore.Log(error);
+        }
+    }
+
+    internal void StopWatching()
+    {
+        watchRevision++;
+        changed = null;
+        WatchSession(null);
+        if (watchingManager && manager is not null)
+        {
+            manager.CurrentSessionChanged -= CurrentSessionChanged;
+            manager.SessionsChanged -= SessionsChanged;
+            watchingManager = false;
+        }
+    }
+
+    private void WatchSession(GlobalSystemMediaTransportControlsSession? session)
+    {
+        if (watchedSession == session)
+            return;
+        if (watchedSession is { } previous)
+        {
+            previous.MediaPropertiesChanged -= MediaChanged;
+            previous.PlaybackInfoChanged -= PlaybackChanged;
+            previous.TimelinePropertiesChanged -= TimelineChanged;
+        }
+        watchedSession = session;
+        if (session is not null)
+        {
+            session.MediaPropertiesChanged += MediaChanged;
+            session.PlaybackInfoChanged += PlaybackChanged;
+            session.TimelinePropertiesChanged += TimelineChanged;
+        }
+    }
+
+    private void CurrentSessionChanged(GlobalSystemMediaTransportControlsSessionManager sender, CurrentSessionChangedEventArgs args) => changed?.Invoke();
+    private void SessionsChanged(GlobalSystemMediaTransportControlsSessionManager sender, SessionsChangedEventArgs args) => changed?.Invoke();
+    private void MediaChanged(GlobalSystemMediaTransportControlsSession sender, MediaPropertiesChangedEventArgs args) => changed?.Invoke();
+    private void PlaybackChanged(GlobalSystemMediaTransportControlsSession sender, PlaybackInfoChangedEventArgs args) => changed?.Invoke();
+    private void TimelineChanged(GlobalSystemMediaTransportControlsSession sender, TimelinePropertiesChangedEventArgs args) => changed?.Invoke();
     private long nextArtworkRetry;
     private BitmapImage? tintArtwork;
     private Color? artworkTint;
@@ -30,6 +95,8 @@ internal sealed class IslandMedia
             var session = manager.GetCurrentSession();
             if (session is null && previous is not null)
                 session = FindPreviousSession(manager.GetSessions(), previous.SourceAppUserModelId);
+            if (watchingManager)
+                WatchSession(session);
             if (session is null)
                 return null;
 

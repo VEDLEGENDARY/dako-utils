@@ -14,6 +14,7 @@ using Dako.Material;
 using Dako.Menus;
 using Microsoft.Win32;
 using NAudio.CoreAudioApi;
+using Windows.Networking.Connectivity;
 using static Dako.ShellStrings;
 using ThemeEnvironment = Dako.Theme.Environment;
 
@@ -21,8 +22,9 @@ namespace Dako.ControlCenter;
 
 internal sealed class ControlCenterView : IDisposable
 {
-    private readonly DispatcherTimer refresh = new() { Interval = TimeSpan.FromSeconds(1) };
-    private readonly DispatcherTimer deviceRefresh = new() { Interval = TimeSpan.FromSeconds(3) };
+    private IDisposable? audioWatch;
+    private IDisposable? deviceRefresh;
+    private KeepAwakeFeature? awakeWatch;
     private readonly IslandMedia media = new();
     private readonly Action<string> open;
     private readonly Func<KeepAwakeFeature?>? keepAwake;
@@ -46,8 +48,6 @@ internal sealed class ControlCenterView : IDisposable
     private readonly AudioService? audio;
     private AudioEndpoint? endpoint;
     private string? audioError;
-    private bool outputReadFailed;
-    private bool inputReadFailed;
     private MediaSnapshot? track;
     private bool refreshingAudio;
     private bool refreshingMedia;
@@ -137,8 +137,6 @@ internal sealed class ControlCenterView : IDisposable
         UtilityUi.ApplyTheme(Root.Resources);
         Root.Loaded += OnLoaded;
         Root.Unloaded += OnUnloaded;
-        refresh.Tick += OnRefreshTick;
-        deviceRefresh.Tick += OnDeviceTick;
     }
 
     internal GlassSurface Root { get; }
@@ -158,11 +156,8 @@ internal sealed class ControlCenterView : IDisposable
         bool isDark = adjustable && ThemeEnvironment.IsDark;
         dark.IsEnabled = adjustable;
         dark.Update(Text(!adjustable ? "ControlCenterUnavailable" : isDark ? "ControlCenterOn" : "ControlCenterOff"), isDark);
-        var feature = keepAwake?.Invoke();
-        awake.IsEnabled = feature is not null;
-        awake.Content = Text(feature?.IsActive == true ? "ControlCenterKeepAwakeOn" : "IslandKeepAwake");
-        RefreshAudio();
-        _ = RefreshPlayback();
+        awake.IsEnabled = awakeWatch is not null;
+        awake.Content = Text(awakeWatch?.IsActive == true ? "ControlCenterKeepAwakeOn" : "IslandKeepAwake");
     }
 
     private void RefreshAudio()
@@ -170,8 +165,9 @@ internal sealed class ControlCenterView : IDisposable
         refreshingAudio = true;
         try
         {
-            endpoint = ReadAudioDevice(DataFlow.Render, output, Text("ControlCenterOutput"), ref outputReadFailed);
-            ReadAudioDevice(DataFlow.Capture, input, Text("ControlCenterInput"), ref inputReadFailed);
+            var snapshot = audio is null ? null : AudioModel.Current;
+            endpoint = ReadAudioDevice(snapshot, DataFlow.Render, output, Text("ControlCenterOutput"));
+            ReadAudioDevice(snapshot, DataFlow.Capture, input, Text("ControlCenterInput"));
             volume.IsEnabled = mute.IsEnabled = endpoint is not null;
             if (endpoint is { } selected)
             {
@@ -186,30 +182,19 @@ internal sealed class ControlCenterView : IDisposable
         finally { refreshingAudio = false; }
     }
 
-    private AudioEndpoint? ReadAudioDevice(DataFlow flow, PopUpButton button, string kind, ref bool readFailed)
+    private static AudioEndpoint? ReadAudioDevice(AudioSnapshot? snapshot, DataFlow flow, PopUpButton button, string kind)
     {
-        if (audio is null)
+        if (snapshot is null)
         {
             SetDeviceLabel(button, string.Format(Text("ControlCenterAudioUnavailable"), kind));
             return null;
         }
-        try
-        {
-            string? id = audio.Default(flow);
-            var endpoints = audio.Endpoints(flow);
-            var active = endpoints.FirstOrDefault(item => AudioService.SameEndpoint(item.Id, id));
-            SetDeviceLabel(button, active?.Name ?? string.Format(Text(endpoints.Length == 0
-                ? "ControlCenterAudioNoDevices" : "ControlCenterAudioChooseDevice"), kind));
-            readFailed = false;
-            return active;
-        }
-        catch (Exception error) when (Unavailable(error))
-        {
-            if (!readFailed) SettingsStore.Log(error);
-            readFailed = true;
-            SetDeviceLabel(button, string.Format(Text("ControlCenterAudioUnavailable"), kind));
-            return null;
-        }
+        string? id = flow == DataFlow.Render ? snapshot.DefaultOutput : snapshot.DefaultInput;
+        var endpoints = flow == DataFlow.Render ? snapshot.Outputs : snapshot.Inputs;
+        var active = endpoints.FirstOrDefault(item => AudioService.SameEndpoint(item.Id, id));
+        SetDeviceLabel(button, active?.Name ?? string.Format(Text(endpoints.Length == 0
+            ? "ControlCenterAudioNoDevices" : "ControlCenterAudioChooseDevice"), kind));
+        return active;
     }
 
     private static void SetDeviceLabel(PopUpButton button, string label)
@@ -224,26 +209,18 @@ internal sealed class ControlCenterView : IDisposable
     {
         string kind = Text(flow == DataFlow.Render ? "ControlCenterOutput" : "ControlCenterInput");
         var settings = new MenuEntry(Text("ControlCenterSoundSettings"), Invoke: () => open("ms-settings:sound"));
-        if (audio is null)
+        if (audio is null || AudioModel.Current is not { } snapshot)
             return [new(string.Format(Text("ControlCenterAudioUnavailable"), kind), MenuKind.Header), settings];
-        try
-        {
-            string? active = audio.Default(flow);
-            var devices = audio.Endpoints(flow);
-            if (devices.Length == 0)
-                return [new(string.Format(Text("ControlCenterAudioNoDevices"), kind), MenuKind.Header), settings];
-            return
-            [
-                .. devices.Select(item => new MenuEntry(item.Name, MenuKind.Radio,
-                    Checked: AudioService.SameEndpoint(item.Id, active), Invoke: () => SwitchAudio(item.Id, flow, kind))),
-                MenuEntry.Separator, settings
-            ];
-        }
-        catch (Exception error) when (Unavailable(error))
-        {
-            SettingsStore.Log(error);
-            return [new(string.Format(Text("ControlCenterAudioReadFailed"), kind), MenuKind.Header), settings];
-        }
+        string? active = flow == DataFlow.Render ? snapshot.DefaultOutput : snapshot.DefaultInput;
+        var devices = flow == DataFlow.Render ? snapshot.Outputs : snapshot.Inputs;
+        if (devices.Length == 0)
+            return [new(string.Format(Text("ControlCenterAudioNoDevices"), kind), MenuKind.Header), settings];
+        return
+        [
+            .. devices.Select(item => new MenuEntry(item.Name, MenuKind.Radio,
+                Checked: AudioService.SameEndpoint(item.Id, active), Invoke: () => SwitchAudio(item.Id, flow, kind))),
+            MenuEntry.Separator, settings
+        ];
     }
 
     private void SwitchAudio(string id, DataFlow flow, string kind)
@@ -391,15 +368,33 @@ internal sealed class ControlCenterView : IDisposable
         running = true;
         connectivity.Resume();
         brightness.Resume();
+        awakeWatch = keepAwake?.Invoke();
+        if (awakeWatch is not null) awakeWatch.StateChanged += Refresh;
+        ThemeEnvironment.Changed += Refresh;
+        SystemEvents.DisplaySettingsChanged += DisplaysChanged;
+        SystemEvents.PowerModeChanged += PowerChanged;
+        NetworkInformation.NetworkStatusChanged += NetworkChanged;
         Refresh();
         RefreshDevices();
-        refresh.Start();
-        deviceRefresh.Start();
+        audioWatch = AudioModel.Watch(_ => RefreshAudio());
+        RefreshAudio();
+        _ = media.WatchAsync(() => Root.Dispatcher.InvokeAsync(() => _ = RefreshPlayback()), () => running);
+        // External hotspot and monitor brightness changes do not always produce a notification.
+        deviceRefresh = UiScheduler.Current.Every(Root.Dispatcher, TimeSpan.FromSeconds(10), RefreshDevices);
     }
 
     private void OnUnloaded(object sender, RoutedEventArgs args) => StopRefresh();
-    private void OnRefreshTick(object? sender, EventArgs args) => Refresh();
-    private void OnDeviceTick(object? sender, EventArgs args) => RefreshDevices();
+    private void DisplaysChanged(object? sender, EventArgs args) => QueueRefresh(() => _ = brightness.Refresh());
+    private void PowerChanged(object sender, PowerModeChangedEventArgs args)
+    {
+        if (args.Mode == PowerModes.Resume) QueueRefresh(RefreshDevices);
+        else if (args.Mode == PowerModes.StatusChange) QueueRefresh(power.Refresh);
+    }
+    private void NetworkChanged(object sender) => QueueRefresh(connectivity.Refresh);
+    private void QueueRefresh(Action action) => Root.Dispatcher.InvokeAsync(() =>
+    {
+        if (running) action();
+    }, DispatcherPriority.Background);
 
     private void OnVolumeChanged(object sender, RoutedPropertyChangedEventArgs<double> args)
     {
@@ -408,9 +403,19 @@ internal sealed class ControlCenterView : IDisposable
 
     private void StopRefresh()
     {
+        if (!running) return;
         running = false;
-        refresh.Stop();
-        deviceRefresh.Stop();
+        if (awakeWatch is not null) awakeWatch.StateChanged -= Refresh;
+        awakeWatch = null;
+        ThemeEnvironment.Changed -= Refresh;
+        SystemEvents.DisplaySettingsChanged -= DisplaysChanged;
+        SystemEvents.PowerModeChanged -= PowerChanged;
+        NetworkInformation.NetworkStatusChanged -= NetworkChanged;
+        audioWatch?.Dispose();
+        audioWatch = null;
+        media.StopWatching();
+        deviceRefresh?.Dispose();
+        deviceRefresh = null;
         connectivity.Pause();
         brightness.Pause();
     }
@@ -422,8 +427,6 @@ internal sealed class ControlCenterView : IDisposable
         StopRefresh();
         Root.Loaded -= OnLoaded;
         Root.Unloaded -= OnUnloaded;
-        refresh.Tick -= OnRefreshTick;
-        deviceRefresh.Tick -= OnDeviceTick;
         volume.ValueChanged -= OnVolumeChanged;
         connectivity.Dispose();
         brightness.Dispose();

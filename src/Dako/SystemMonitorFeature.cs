@@ -17,33 +17,33 @@ internal sealed class SystemMonitorFeature(Func<AppSettings> readSettings, Actio
     Action<Drawing.Icon?, string> setTray, Action<string> notify) : IFeature
 {
     internal const string Id = "system-monitor";
-    private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(2) };
+    private readonly MetricsHub metrics = new();
+    private readonly Dispatcher dispatcher = Dispatcher.CurrentDispatcher;
+    private IDisposable? nextSample;
+    private bool running;
     private readonly Queue<SystemReading> history = new();
     private readonly Dictionary<string, (int Samples, long LastNotice)> alerts = new();
     private SystemSampler? sampler;
     private Task<SystemReading>? pending;
     private readonly HashSet<MonitorView> visibleViews = [];
     private readonly NetworkSpeedTest speed = new();
-    private readonly HashSet<Action<SystemReading>> networkViews = [];
-    private readonly HashSet<Action<SystemReading>> islandProcessViews = [];
+    private readonly Dictionary<Action<SystemReading>, MetricDemand> islandViews = [];
     private Drawing.Icon? monitorIcon;
     private (TrayMetric Metric, int Level, int Percent) currentBadge;
 
     public void Start()
     {
-        sampler = new();
-        timer.Tick += Tick;
-        timer.Start();
-        Tick(null, EventArgs.Empty);
+        running = true;
+        Schedule();
     }
 
     public void Dispose()
     {
-        timer.Stop();
-        timer.Tick -= Tick;
+        running = false;
+        nextSample?.Dispose();
+        nextSample = null;
         speed.Dispose();
-        networkViews.Clear();
-        islandProcessViews.Clear();
+        islandViews.Clear();
         visibleViews.Clear();
         var last = sampler;
         sampler = null;
@@ -75,33 +75,79 @@ internal sealed class SystemMonitorFeature(Func<AppSettings> readSettings, Actio
             if (history.Count > 0) Render(view, history.Last());
         }
         if (history.Count > 0)
-            foreach (var render in networkViews.ToArray()) render(history.Last());
+            foreach (var render in islandViews.Keys.ToArray()) render(history.Last());
+        Schedule();
     }
 
-    private async void Tick(object? sender, EventArgs args)
+    private MetricDemand Demand()
     {
+        var settings = readSettings();
+        var mask = SelectedMetric(settings) switch
+        {
+            TrayMetric.Cpu => MetricDemand.Cpu, TrayMetric.Gpu => MetricDemand.Gpu,
+            TrayMetric.Memory => MetricDemand.Memory, TrayMetric.SystemDrive => MetricDemand.Drive,
+            TrayMetric.Battery => MetricDemand.Battery, _ => MetricDemand.None
+        };
+        if (settings.MonitorAlerts)
+            mask |= MetricDemand.Cpu | MetricDemand.Memory | MetricDemand.Drive | MetricDemand.Battery;
+        if (visibleViews.Count > 0)
+            mask |= MetricDemand.Overview | MetricDemand.Processes;
+        foreach (var demand in islandViews.Values)
+            mask |= demand;
+        return mask;
+    }
+
+    private void Schedule()
+    {
+        nextSample?.Dispose();
+        nextSample = null;
+        if (!running)
+            return;
+        var now = Environment.TickCount64;
+        metrics.SetDemand(Demand(), now);
+        if (pending is not null)
+            return;
+        if (metrics.Next is not { } due)
+        {
+            sampler?.Dispose();
+            sampler = null;
+            return;
+        }
+        sampler ??= new SystemSampler();
+        nextSample = UiScheduler.Current.At(dispatcher, DateTimeOffset.UtcNow.AddMilliseconds(Math.Max(0, due - now)), Tick);
+    }
+
+    private async void Tick()
+    {
+        nextSample = null;
         var source = sampler;
         if (source is null || pending is not null)
             return;
 
-        var collectApps = visibleViews.Count > 0 || islandProcessViews.Count > 0;
-        var task = Task.Run(() => source.Read(collectApps));
+        var requested = metrics.TakeDue(Environment.TickCount64);
+        if (requested == MetricDemand.None)
+        {
+            Schedule();
+            return;
+        }
+        var previous = history.Count > 0 ? history.Last() : EmptyReading;
+        var task = Task.Run(() => source.Read(requested, previous));
         pending = task;
         try
         {
             var current = await task;
-            if (sampler != source)
+            if (sampler != source || Demand() == MetricDemand.None)
                 return;
             history.Enqueue(current);
             if (history.Count > 45)
                 history.Dequeue();
             foreach (var view in visibleViews.ToArray())
                 Render(view, current);
-            foreach (var render in networkViews.ToArray()) render(current);
+            foreach (var render in islandViews.Keys.ToArray()) render(current);
             if (SelectedMetric(readSettings()) != TrayMetric.Off)
                 UpdateTray(current);
             if (readSettings().MonitorAlerts)
-                CheckAlerts(current);
+                CheckAlerts(current, requested);
         }
         catch (Exception error)
         {
@@ -113,18 +159,19 @@ internal sealed class SystemMonitorFeature(Func<AppSettings> readSettings, Actio
         {
             if (pending == task)
                 pending = null;
+            Schedule();
         }
     }
 
-    private void CheckAlerts(SystemReading reading)
+    private void CheckAlerts(SystemReading reading, MetricDemand sampled)
     {
         var settings = readSettings();
-        Alert("cpu", reading.Cpu >= settings.MonitorCpuAlertPercent, 4, $"CPU usage is at or above {settings.MonitorCpuAlertPercent}%.");
-        Alert("memory", reading.TotalMemory > 0 && MemoryPercent(reading) >= settings.MonitorMemoryAlertPercent, 4,
+        if (sampled.HasFlag(MetricDemand.Cpu)) Alert("cpu", reading.Cpu >= settings.MonitorCpuAlertPercent, 4, $"CPU usage is at or above {settings.MonitorCpuAlertPercent}%.");
+        if (sampled.HasFlag(MetricDemand.Memory)) Alert("memory", reading.TotalMemory > 0 && MemoryPercent(reading) >= settings.MonitorMemoryAlertPercent, 4,
             $"Memory usage is at or above {settings.MonitorMemoryAlertPercent}%.");
-        Alert("disk", reading.DiskCapacity > 0 && reading.DiskCapacity - reading.DiskUsed < settings.MonitorDiskAlertGiB * (1L << 30),
+        if (sampled.HasFlag(MetricDemand.Drive)) Alert("disk", reading.DiskCapacity > 0 && reading.DiskCapacity - reading.DiskUsed < settings.MonitorDiskAlertGiB * (1L << 30),
             2, $"The system drive has less than {settings.MonitorDiskAlertGiB} GiB free.");
-        Alert("battery", reading.Battery is { State: "On battery" } battery && battery.Charge <= settings.MonitorBatteryAlertPercent,
+        if (sampled.HasFlag(MetricDemand.Battery)) Alert("battery", reading.Battery is { State: "On battery" } battery && battery.Charge <= settings.MonitorBatteryAlertPercent,
             1, $"Battery is at {settings.MonitorBatteryAlertPercent}% or lower.");
     }
 
@@ -260,18 +307,19 @@ internal sealed class SystemMonitorFeature(Func<AppSettings> readSettings, Actio
                 metric.SelectedIndex = (int)SelectedMetric(readSettings());
             };
             root.Children.Add(metric);
-            root.Children.Add(Toggle("System alerts", readSettings().MonitorAlerts,
-                enabled => save(readSettings() with { MonitorAlerts = enabled })));
-            if (readSettings().MonitorAlerts)
+            var alertsToggle = UtilityUi.Toggle("System alerts", readSettings().MonitorAlerts,
+                enabled => save(readSettings() with { MonitorAlerts = enabled }));
+            root.Children.Add(alertsToggle);
             {
+                var thresholds = UtilityUi.ToggleDetails(root, alertsToggle);
                 var settings = readSettings();
-                AddThreshold(root, "CPU alert", "%", [50, 60, 70, 80, 90, 95, 100], settings.MonitorCpuAlertPercent,
+                AddThreshold(thresholds, "CPU alert", "%", [50, 60, 70, 80, 90, 95, 100], settings.MonitorCpuAlertPercent,
                     (value, current) => current with { MonitorCpuAlertPercent = value });
-                AddThreshold(root, "Memory alert", "%", [50, 60, 70, 80, 90, 95, 100], settings.MonitorMemoryAlertPercent,
+                AddThreshold(thresholds, "Memory alert", "%", [50, 60, 70, 80, 90, 95, 100], settings.MonitorMemoryAlertPercent,
                     (value, current) => current with { MonitorMemoryAlertPercent = value });
-                AddThreshold(root, "Free disk space alert", " GiB", [1, 2, 5, 10, 20, 50, 100], settings.MonitorDiskAlertGiB,
+                AddThreshold(thresholds, "Free disk space alert", " GiB", [1, 2, 5, 10, 20, 50, 100], settings.MonitorDiskAlertGiB,
                     (value, current) => current with { MonitorDiskAlertGiB = value });
-                AddThreshold(root, "Battery alert", "%", [5, 10, 15, 20, 25, 30, 40, 50], settings.MonitorBatteryAlertPercent,
+                AddThreshold(thresholds, "Battery alert", "%", [5, 10, 15, 20, 25, 30, 40, 50], settings.MonitorBatteryAlertPercent,
                     (value, current) => current with { MonitorBatteryAlertPercent = value });
             }
             root.Children.Add(new IslandSpeedTestCard(speed));
@@ -279,7 +327,7 @@ internal sealed class SystemMonitorFeature(Func<AppSettings> readSettings, Actio
                 copyIp, battery, processes, preferences);
             root.IsVisibleChanged += (_, _) =>
             {
-                if (root.IsVisible && sampler is not null)
+                if (root.IsVisible && running)
                 {
                     visibleViews.Add(next);
                     preferences.Refresh();
@@ -288,6 +336,7 @@ internal sealed class SystemMonitorFeature(Func<AppSettings> readSettings, Actio
                 }
                 else
                     visibleViews.Remove(next);
+                Schedule();
             };
             if (history.Count > 0)
                 Render(next, history.Last());
@@ -318,7 +367,7 @@ internal sealed class SystemMonitorFeature(Func<AppSettings> readSettings, Actio
         {
             var root = new IslandNetworkView(speed, readSettings);
             void RenderNetwork(SystemReading value) => root.Render(value, history);
-            TrackIslandView(root, RenderNetwork);
+            TrackIslandView(root, RenderNetwork, MetricDemand.Network);
             return root;
         }
     }
@@ -355,24 +404,30 @@ internal sealed class SystemMonitorFeature(Func<AppSettings> readSettings, Actio
         var root = new IslandMetricDetailView(kind, readSettings);
         void RenderDetail(SystemReading value) => root.Render(value, history);
         RenderDetail(history.Count > 0 ? history.Last() : EmptyReading);
-        TrackIslandView(root, RenderDetail, kind == IslandMetricKind.Cpu);
+        TrackIslandView(root, RenderDetail, kind switch
+        {
+            IslandMetricKind.Cpu => MetricDemand.Cpu | MetricDemand.Processes,
+            IslandMetricKind.Gpu => MetricDemand.Gpu,
+            IslandMetricKind.Memory => MetricDemand.Memory,
+            IslandMetricKind.Disk => MetricDemand.Drive | MetricDemand.DiskTraffic,
+            IslandMetricKind.Battery => MetricDemand.Battery,
+            _ => MetricDemand.Overview
+        });
         return root;
     }
 
     private static SystemReading EmptyReading => new(null, null, 0, 0, 0, 0, null, null, null, null, 0, 0, null, null, []);
-    private void TrackIslandView(FrameworkElement root, Action<SystemReading> render, bool collectProcesses = false)
+    private void TrackIslandView(FrameworkElement root, Action<SystemReading> render, MetricDemand demand = MetricDemand.Overview)
     {
         void Detach()
         {
-            networkViews.Remove(render);
-            if (collectProcesses) islandProcessViews.Remove(render);
+            if (islandViews.Remove(render)) Schedule();
         }
         void Refresh()
         {
-            if (root.IsLoaded && root.IsVisible && sampler is not null)
+            if (root.IsLoaded && root.IsVisible && running)
             {
-                networkViews.Add(render);
-                if (collectProcesses) islandProcessViews.Add(render);
+                if (islandViews.TryAdd(render, demand)) Schedule();
                 if (history.Count > 0) render(history.Last());
             }
             else Detach();
@@ -436,13 +491,6 @@ internal sealed class SystemMonitorFeature(Func<AppSettings> readSettings, Actio
         Text = value, Foreground = Brushes.White, FontSize = size, Margin = new Thickness(0, 2, 0, 3),
         TextWrapping = TextWrapping.Wrap
     };
-
-    private static CheckBox Toggle(string label, bool enabled, Action<bool> change)
-    {
-        var checkbox = new CheckBox { Content = label, IsChecked = enabled, Foreground = Brushes.White, Margin = new Thickness(0, 4, 0, 4) };
-        checkbox.Click += (_, _) => change(checkbox.IsChecked == true);
-        return checkbox;
-    }
 
     private sealed record MonitorView(StackPanel Root, TextBlock Status, MonitorGraph Cpu, MonitorGraph Gpu, MonitorGraph Memory,
         MonitorGraph Network, MonitorGraph DiskGraph, TextBlock Disk, TextBlock NetworkDetails, Button CopyIp,

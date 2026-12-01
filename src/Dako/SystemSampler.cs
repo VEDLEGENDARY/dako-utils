@@ -19,51 +19,84 @@ internal sealed record ProcessReading(string Name, double Cpu, long Memory);
 
 internal sealed class SystemSampler : IDisposable
 {
-    private readonly PerformanceCounters counters = new();
+    private PerformanceCounters? gpuCounters;
+    private PerformanceCounters? diskCounters;
     private readonly Stopwatch elapsed = Stopwatch.StartNew();
-    private long sampleTime;
+    private long processTime;
+    private long networkTime;
     private (ulong Idle, ulong Total)? cpuBaseline;
     private long receivedTotal;
     private long sentTotal;
     private Dictionary<string, (long Received, long Sent)> networkBefore = new();
+    private Dictionary<string, (long Received, long Sent)> networkBuffer = new();
     private Dictionary<int, TimeSpan> processesBefore = new();
-    private int powerCounter;
-    private BatteryReading? battery;
+    private Dictionary<int, TimeSpan> processBuffer = new();
+    private static readonly IComparer<ProcessReading> ProcessPriority = Comparer<ProcessReading>.Create((a, b) =>
+    {
+        int cpu = b.Cpu.CompareTo(a.Cpu);
+        return cpu != 0 ? cpu : b.Memory.CompareTo(a.Memory);
+    });
 
-    internal SystemReading Read(bool processes)
+
+    internal SystemReading Read(MetricDemand demand, SystemReading previous)
+    {
+        var result = previous;
+        if (demand.HasFlag(MetricDemand.Cpu))
+        {
+            double? cpu = null;
+            if (GetSystemTimes(out var idle, out var kernel, out var user))
+            {
+                var total = kernel + user;
+                if (cpuBaseline is { } prior)
+                    cpu = CpuPercent(prior, (idle, total));
+                cpuBaseline = (idle, total);
+            }
+            else
+                cpuBaseline = null;
+            result = result with { Cpu = cpu };
+        }
+
+        if (demand.HasFlag(MetricDemand.Memory))
+        {
+            var memory = new MemoryStatus { Length = (uint)Marshal.SizeOf<MemoryStatus>() };
+            var available = GlobalMemoryStatusEx(ref memory) && memory.AvailablePhysical <= memory.TotalPhysical;
+            result = result with { UsedMemory = available ? memory.TotalPhysical - memory.AvailablePhysical : 0,
+                TotalMemory = available ? memory.TotalPhysical : 0 };
+        }
+        if (demand.HasFlag(MetricDemand.Drive))
+        {
+            var (used, capacity) = ReadSystemDrive();
+            result = result with { DiskUsed = used, DiskCapacity = capacity };
+        }
+        if (demand.HasFlag(MetricDemand.Gpu))
+            result = result with { Gpu = (gpuCounters ??= new PerformanceCounters(gpuEnabled: true)).Read().Gpu };
+        if (demand.HasFlag(MetricDemand.DiskTraffic))
+        {
+            var (_, read, write) = (diskCounters ??= new PerformanceCounters(gpuEnabled: false)).Read();
+            result = result with { DiskRead = read, DiskWrite = write };
+        }
+        if (demand.HasFlag(MetricDemand.Network))
+        {
+            var seconds = SecondsSince(ref networkTime);
+            var (received, sent, localIp) = ReadNetwork();
+            receivedTotal += received ?? 0;
+            sentTotal += sent ?? 0;
+            result = result with { Receive = received / seconds, Send = sent / seconds,
+                Received = receivedTotal, Sent = sentTotal, LocalIp = localIp };
+        }
+        if (demand.HasFlag(MetricDemand.Battery))
+            result = result with { Battery = ReadPower() };
+        if (demand.HasFlag(MetricDemand.Processes))
+            result = result with { Processes = ReadProcesses(SecondsSince(ref processTime)) };
+        return result;
+    }
+
+    private double SecondsSince(ref long previous)
     {
         var time = elapsed.ElapsedTicks;
-        var seconds = (double)(time - sampleTime) / Stopwatch.Frequency;
-        sampleTime = time;
-        double? cpu = null;
-        if (GetSystemTimes(out var idle, out var kernel, out var user))
-        {
-            var total = kernel + user;
-            if (cpuBaseline is { } previous)
-                cpu = CpuPercent(previous, (idle, total));
-            cpuBaseline = (idle, total);
-        }
-        else
-            cpuBaseline = null;
-
-        var memory = new MemoryStatus { Length = (uint)Marshal.SizeOf<MemoryStatus>() };
-        var memoryAvailable = GlobalMemoryStatusEx(ref memory) && memory.AvailablePhysical <= memory.TotalPhysical;
-        var (used, capacity) = ReadSystemDrive();
-        var (gpu, diskRead, diskWrite) = counters.Read();
-
-        var (received, sent, localIp) = ReadNetwork();
-        receivedTotal += received ?? 0;
-        sentTotal += sent ?? 0;
-        if (powerCounter++ % 5 == 0)
-            battery = ReadPower();
-        var apps = processes ? ReadProcesses(seconds) : [];
-        if (!processes)
-            processesBefore.Clear();
-
-        return new(cpu, gpu, memoryAvailable ? memory.TotalPhysical - memory.AvailablePhysical : 0,
-            memoryAvailable ? memory.TotalPhysical : 0,
-            used, capacity, diskRead, diskWrite, received / Math.Max(seconds, 0.001), sent / Math.Max(seconds, 0.001),
-            receivedTotal, sentTotal, localIp, battery, apps);
+        var seconds = (double)(time - previous) / Stopwatch.Frequency;
+        previous = time;
+        return Math.Max(seconds, .001);
     }
 
     internal static double? CpuPercent((ulong Idle, ulong Total) previous, (ulong Idle, ulong Total) current)
@@ -93,7 +126,8 @@ internal sealed class SystemSampler : IDisposable
 
     private (long? Received, long? Sent, string? LocalIp) ReadNetwork()
     {
-        var current = new Dictionary<string, (long, long)>();
+        var current = networkBuffer;
+        current.Clear();
         string? address = null;
         string? ipv6 = null;
         bool hasGateway = false;
@@ -121,7 +155,7 @@ internal sealed class SystemSampler : IDisposable
             catch (NetworkInformationException) { }
         }
         var (received, sent) = NetworkDelta(networkBefore, current);
-        networkBefore = current;
+        (networkBefore, networkBuffer) = (current, networkBefore);
         return (received, sent, address ?? ipv6);
     }
 
@@ -144,28 +178,34 @@ internal sealed class SystemSampler : IDisposable
 
     private IReadOnlyList<ProcessReading> ReadProcesses(double seconds)
     {
-        var current = new Dictionary<int, TimeSpan>();
-        var processes = new List<ProcessReading>();
-        foreach (var process in Process.GetProcesses())
+        processBuffer.Clear();
+        var top = TopResults.Select(Enumerate(), 5, ProcessPriority);
+        (processesBefore, processBuffer) = (processBuffer, processesBefore);
+        return top;
+
+        IEnumerable<ProcessReading> Enumerate()
         {
-            using (process)
+            foreach (var process in Process.GetProcesses())
             {
-                try
+                using (process)
                 {
-                    var cpu = process.TotalProcessorTime;
-                    current[process.Id] = cpu;
-                    if (process.Id > 4 && processesBefore.TryGetValue(process.Id, out var prior) && cpu >= prior)
+                    ProcessReading? reading = null;
+                    try
                     {
-                        var load = (cpu - prior).TotalSeconds * 100 / Math.Max(0.001, seconds) / Environment.ProcessorCount;
-                        processes.Add(new(process.ProcessName, load, process.WorkingSet64));
+                        var cpu = process.TotalProcessorTime;
+                        processBuffer[process.Id] = cpu;
+                        if (process.Id > 4 && processesBefore.TryGetValue(process.Id, out var prior) && cpu >= prior)
+                        {
+                            var load = (cpu - prior).TotalSeconds * 100 / seconds / Environment.ProcessorCount;
+                            reading = new(process.ProcessName, load, process.WorkingSet64);
+                        }
                     }
+                    catch (Exception error) when (error is System.ComponentModel.Win32Exception or InvalidOperationException) { }
+                    if (reading is not null)
+                        yield return reading;
                 }
-                catch (Exception error) when (error is System.ComponentModel.Win32Exception or InvalidOperationException) { }
             }
         }
-
-        processesBefore = current;
-        return processes.OrderByDescending(item => item.Cpu).ThenByDescending(item => item.Memory).Take(5).ToArray();
     }
 
     private static BatteryReading? ReadPower()
@@ -196,7 +236,11 @@ internal sealed class SystemSampler : IDisposable
         return new(state.Percentage, health, plug, rate, state.Lifetime, remaining, full);
     }
 
-    public void Dispose() => counters.Dispose();
+    public void Dispose()
+    {
+        gpuCounters?.Dispose();
+        diskCounters?.Dispose();
+    }
 
     [StructLayout(LayoutKind.Sequential)]
     private struct MemoryStatus

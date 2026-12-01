@@ -14,12 +14,14 @@ namespace Dako;
 internal sealed class SoundFeature(HotkeyService hotkeys, Func<AppSettings> readSettings, Action<AppSettings> save) : IFeature
 {
     internal const string Id = "volume-mixer";
-    private readonly DispatcherTimer safety = new() { Interval = TimeSpan.FromMilliseconds(1000) };
+    private IDisposable? endpointWatch;
+    private string[] lastTopology = [];
     private readonly List<IDisposable> shortcuts = [];
     private AudioService? audio;
     private string? lastOutput;
     private bool lastOutputWasHeadphones;
-    private readonly HashSet<DispatcherTimer> viewTimers = [];
+    private readonly HashSet<IDisposable> viewWatches = [];
+    private event Action? PreferencesChanged;
     internal AudioService? PanelAudio => audio;
     internal bool? MicrophonesMuted
     {
@@ -37,38 +39,36 @@ internal sealed class SoundFeature(HotkeyService hotkeys, Func<AppSettings> read
         audio = new();
         Register("sound.output", "Cycle Audio Outputs", 0x4F, CycleOutput);
         Register("sound.mic", "Toggle Microphones", 0x4D, () => audio?.ToggleMicrophones());
-        safety.Tick += OnTick;
         SettingsChanged();
     }
 
     public void SettingsChanged()
     {
-        if (readSettings().LowerVolumeOnHeadphoneDisconnect)
+        var settings = readSettings();
+        if (settings.LowerVolumeOnHeadphoneDisconnect || settings.AudioDevicePriority.Count > 0)
         {
-            if (!safety.IsEnabled && audio is { } service)
-                Try(() =>
-                {
-                    lastOutput = service.Default(DataFlow.Render);
-                    lastOutputWasHeadphones = service.Endpoints(DataFlow.Render)
-                        .FirstOrDefault(device => AudioService.SameEndpoint(device.Id, lastOutput))?.Headphones == true;
-                });
-            safety.Start();
+            endpointWatch ??= AudioModel.Watch(OnAudioChange);
+            lastTopology = [];
+            OnAudioChange(AudioModel.Current);
         }
         else
         {
-            safety.Stop();
+            endpointWatch?.Dispose();
+            endpointWatch = null;
             lastOutput = null;
             lastOutputWasHeadphones = false;
+            lastTopology = [];
         }
+        PreferencesChanged?.Invoke();
     }
 
     public void Dispose()
     {
-        safety.Stop();
-        safety.Tick -= OnTick;
-        foreach (var timer in viewTimers)
-            timer.Stop();
-        viewTimers.Clear();
+        endpointWatch?.Dispose();
+        endpointWatch = null;
+        foreach (var watch in viewWatches)
+            watch.Dispose();
+        viewWatches.Clear();
         foreach (var shortcut in shortcuts)
             shortcut.Dispose();
         shortcuts.Clear();
@@ -82,17 +82,26 @@ internal sealed class SoundFeature(HotkeyService hotkeys, Func<AppSettings> read
         catch (Win32Exception error) { SettingsStore.Log(error); }
     }
 
-    private void OnTick(object? sender, EventArgs args) => Try(() =>
+    private void OnAudioChange(AudioSnapshot? snapshot) => Try(() =>
     {
-        if (audio is null)
+        if (audio is null || snapshot is null)
             return;
-        var outputs = audio.Endpoints(DataFlow.Render);
-        var output = audio.Default(DataFlow.Render);
-        var device = outputs.FirstOrDefault(device => AudioService.SameEndpoint(device.Id, output));
+        var outputs = snapshot.Outputs;
+        var output = snapshot.DefaultOutput;
+        var device = outputs.FirstOrDefault(item => AudioService.SameEndpoint(item.Id, output));
+        var settings = readSettings();
+        var topology = outputs.Select(item => item.Id).Order(StringComparer.OrdinalIgnoreCase).ToArray();
+        if (!topology.SequenceEqual(lastTopology, StringComparer.OrdinalIgnoreCase))
+        {
+            lastTopology = topology;
+            var preferred = settings.AudioDevicePriority.FirstOrDefault(id => topology.Contains(id, StringComparer.OrdinalIgnoreCase));
+            if (preferred is not null && !AudioService.SameEndpoint(preferred, output))
+                audio.Switch(preferred, DataFlow.Render);
+        }
         if (device is null)
             return;
-        var cap = readSettings().HeadphoneDisconnectVolume / 100f;
-        if (ShouldCapOutput(lastOutput, lastOutputWasHeadphones, device, outputs, cap))
+        var cap = settings.HeadphoneDisconnectVolume / 100f;
+        if (settings.LowerVolumeOnHeadphoneDisconnect && ShouldCapOutput(lastOutput, lastOutputWasHeadphones, device, outputs, cap))
             audio.SetEndpoint(device.Id, cap);
         lastOutput = output;
         lastOutputWasHeadphones = device.Headphones;
@@ -128,28 +137,22 @@ internal sealed class SoundFeature(HotkeyService hotkeys, Func<AppSettings> read
                 Foreground = Brushes.Silver, Margin = new Thickness(0, 0, 0, 7) });
             view.Children.Add(notice);
             view.Children.Add(body);
-            var protect = new CheckBox
-            {
-                Content = "Lower volume when headphones disconnect",
-                IsChecked = readSettings().LowerVolumeOnHeadphoneDisconnect, Foreground = Brushes.White,
-                Margin = new Thickness(0, 10, 0, 4)
-            };
-            protect.Click += (_, _) => save(readSettings() with { LowerVolumeOnHeadphoneDisconnect = protect.IsChecked == true });
+            var protect = UtilityUi.Toggle("Lower volume when headphones disconnect", readSettings().LowerVolumeOnHeadphoneDisconnect,
+                enabled => save(readSettings() with { LowerVolumeOnHeadphoneDisconnect = enabled }));
             view.Children.Add(protect);
-            if (readSettings().LowerVolumeOnHeadphoneDisconnect)
+            var safetyOptions = UtilityUi.ToggleDetails(view, protect);
+            var options = new[] { 0, 10, 20, 30, 40, 50, 75, 100 }.Append(readSettings().HeadphoneDisconnectVolume).Distinct().Order().ToArray();
+            var limit = new ComboBox { ItemsSource = options.Select(value => $"{value}%").ToArray(),
+                SelectedIndex = Array.IndexOf(options, readSettings().HeadphoneDisconnectVolume) };
+            var limitLabel = Text("Volume cap after headphone disconnect");
+            System.Windows.Automation.AutomationProperties.SetLabeledBy(limit, limitLabel);
+            limit.SelectionChanged += (_, _) =>
             {
-                var options = new[] { 0, 10, 20, 30, 40, 50, 75, 100 }.Append(readSettings().HeadphoneDisconnectVolume).Distinct().Order().ToArray();
-                var limit = new ComboBox { ItemsSource = options.Select(value => $"{value}%").ToArray(),
-                    SelectedIndex = Array.IndexOf(options, readSettings().HeadphoneDisconnectVolume) };
-                System.Windows.Automation.AutomationProperties.SetName(limit, "Volume cap after headphone disconnect");
-                limit.SelectionChanged += (_, _) =>
-                {
-                    if (limit.SelectedIndex >= 0)
-                        save(readSettings() with { HeadphoneDisconnectVolume = options[limit.SelectedIndex] });
-                };
-                view.Children.Add(Text("Volume cap after headphone disconnect"));
-                view.Children.Add(limit);
-            }
+                if (limit.SelectedIndex >= 0)
+                    save(readSettings() with { HeadphoneDisconnectVolume = options[limit.SelectedIndex] });
+            };
+            safetyOptions.Children.Add(limitLabel);
+            safetyOptions.Children.Add(limit);
             var system = Button("Per-app output in Windows", () => Process.Start(new ProcessStartInfo("ms-settings:apps-volume")
             { UseShellExecute = true }));
             view.Children.Add(system);
@@ -161,7 +164,8 @@ internal sealed class SoundFeature(HotkeyService hotkeys, Func<AppSettings> read
                     return;
                 try
                 {
-                    var current = audio.Read();
+                    var current = AudioModel.Current;
+                    if (current is null) return;
                     if (!force && last is not null && Same(last, current))
                         return;
                     last = current;
@@ -175,26 +179,38 @@ internal sealed class SoundFeature(HotkeyService hotkeys, Func<AppSettings> read
                 }
             }
 
-            var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(800) };
-            timer.Tick += (_, _) =>
+            IDisposable? watch = null;
+            void RefreshPreferences() => Refresh(true);
+            void Unwatch()
             {
-                if (!view.IsMouseOver && !view.IsKeyboardFocusWithin)
-                    Refresh();
-            };
+                if (watch is null) return;
+                watch.Dispose();
+                viewWatches.Remove(watch);
+                watch = null;
+                PreferencesChanged -= RefreshPreferences;
+            }
             view.IsVisibleChanged += (_, _) =>
             {
-                if (view.IsVisible && audio is not null)
+                if (view.IsVisible && audio is not null && watch is null)
                 {
+                    watch = AudioModel.Watch(_ =>
+                    {
+                        if (!view.IsMouseOver && !view.IsKeyboardFocusWithin)
+                            Refresh();
+                    });
+                    viewWatches.Add(watch);
+                    PreferencesChanged += RefreshPreferences;
                     Refresh(true);
-                    viewTimers.Add(timer);
-                    timer.Start();
                 }
-                else
-                {
-                    timer.Stop();
-                    viewTimers.Remove(timer);
-                }
+                else if (!view.IsVisible)
+                    Unwatch();
             };
+            view.MouseLeave += (_, _) => Refresh();
+            view.LostKeyboardFocus += (_, _) => view.Dispatcher.InvokeAsync(() =>
+            {
+                if (!view.IsKeyboardFocusWithin) Refresh();
+            });
+            view.Unloaded += (_, _) => Unwatch();
             return view;
         }
     }
@@ -224,6 +240,26 @@ internal sealed class SoundFeature(HotkeyService hotkeys, Func<AppSettings> read
                 value => Apply(() => service.SetEndpoint(defaultOutput.Id, mute: value))));
         devices.Children.Add(DeviceSelector("Default output", state.Outputs, state.DefaultOutput,
             id => SwitchDevice(id, DataFlow.Render), hotkeys.Describe("sound.output")));
+        if (state.Outputs.Length > 0)
+        {
+            var priorities = readSettings().AudioDevicePriority;
+            var preferred = new ComboBox { ItemsSource = state.Outputs, DisplayMemberPath = nameof(AudioEndpoint.Name),
+                SelectedItem = defaultOutput ?? state.Outputs.FirstOrDefault() };
+            System.Windows.Automation.AutomationProperties.SetName(preferred, "Audio device priority");
+            devices.Children.Add(preferred);
+            devices.Children.Add(Button("Make first choice on connect", () =>
+            {
+                if (preferred.SelectedItem is AudioEndpoint choice)
+                    save(readSettings() with { AudioDevicePriority = new[] { choice.Id }.Concat(priorities
+                        .Where(id => !AudioService.SameEndpoint(id, choice.Id))).Take(64).ToList() });
+            }));
+            if (priorities.Count > 0)
+            {
+                devices.Children.Add(Text("Priority: " + string.Join(" → ", priorities.Select(id =>
+                    state.Outputs.FirstOrDefault(output => AudioService.SameEndpoint(id, output.Id))?.Name ?? "Disconnected device"))));
+                devices.Children.Add(Button("Clear audio device priority", () => save(readSettings() with { AudioDevicePriority = [] })));
+            }
+        }
         devices.Children.Add(Text("Microphone"));
         if (state.Inputs.Length > 0)
             devices.Children.Add(Text($"{state.Inputs.Count(input => input.Muted)} of {state.Inputs.Length} muted"));
@@ -234,10 +270,10 @@ internal sealed class SoundFeature(HotkeyService hotkeys, Func<AppSettings> read
                 value => Apply(() => service.SetEndpoint(defaultInput.Id, mute: value))));
         devices.Children.Add(DeviceSelector("Default microphone", state.Inputs, state.DefaultInput,
             id => SwitchDevice(id, DataFlow.Capture), null));
-        var muteAll = Button(state.Inputs.Length > 0 && state.Inputs.All(input => input.Muted) ? "Unmute Microphones" : "Mute Microphones",
+        var muteAll = Button(state.MicrophonesMuted == true ? "Unmute Microphones" : "Mute Microphones",
             () => { if (Apply(service.ToggleMicrophones)) refresh(); });
         muteAll.ToolTip = hotkeys.Describe("sound.mic");
-        muteAll.IsEnabled = state.Inputs.Length > 0;
+        muteAll.IsEnabled = state.MicrophonesMuted is not null;
         devices.Children.Add(muteAll);
 
         var applications = new StackPanel();
@@ -262,7 +298,7 @@ internal sealed class SoundFeature(HotkeyService hotkeys, Func<AppSettings> read
             pin.ToolTip = selected ? "Unpin favorite" : "Pin favorite";
             if (selected)
             {
-                var order = new ContextMenu();
+                var order = new SurfaceContextMenu();
                 var index = favorites.FindIndex(id => string.Equals(id, app.Id, StringComparison.OrdinalIgnoreCase));
                 void AddMove(string label, int offset)
                 {

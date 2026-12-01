@@ -11,7 +11,10 @@ internal sealed record AudioEndpoint(string Id, string Name, float Volume, bool 
 internal sealed record AudioApp(string Id, string Name, float Volume, bool Muted);
 internal sealed record AppRoute(string? Endpoint, bool Mixed);
 internal sealed record AudioSnapshot(AudioEndpoint[] Outputs, AudioEndpoint[] Inputs, string? DefaultOutput,
-    string? DefaultInput, AudioApp[] Apps);
+    string? DefaultInput, AudioApp[] Apps)
+{
+    internal bool? MicrophonesMuted => Inputs.Length == 0 ? null : Inputs.All(input => input.Muted);
+}
 
 internal sealed class AudioService : IDisposable
 {
