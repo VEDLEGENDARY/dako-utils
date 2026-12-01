@@ -25,7 +25,7 @@ internal sealed class CaptureFeature(HotkeyService hotkeys, Func<IntPtr> lastApp
     private Window? recorder;
     private Window? scrolling;
     private Window? pinned;
-    private IDisposable? shortcut;
+    private Window? regionWatch;
     private DesktopRecording? recording;
     private CancellationTokenSource? export;
     private CancellationTokenSource? operation;
@@ -35,8 +35,11 @@ internal sealed class CaptureFeature(HotkeyService hotkeys, Func<IntPtr> lastApp
     private Action? stopRecording;
     private CaptureOptions captureOptions = new();
     private readonly CaptureThumbnails thumbnails = new();
+    private IslandCaptureState? publishedState;
     internal bool IsRecording => recordingLive;
     internal bool CaptureBusy => operation is not null || recordingFinishing;
+    internal IslandCaptureState? State => active ? new(recordingLive, CaptureBusy) : null;
+    internal event Action? StateChanged;
     internal Task CaptureScreenshotAsync() => Run(CaptureAction.Area, null);
     internal async Task ToggleRecordingAsync()
     {
@@ -46,10 +49,11 @@ internal sealed class CaptureFeature(HotkeyService hotkeys, Func<IntPtr> lastApp
         await Run(CaptureAction.RecordArea, null, systemAudio: true);
     }
 
-    public void Start()
+    public void Start(FeatureContext context)
     {
         active = true;
-        shortcut = hotkeys.Register("capture.open", ShellStrings.Text("CaptureOpenToolbar"), 3, 0x53, Open);
+        context.Own(hotkeys.Register("capture.open", ShellStrings.Text("CaptureOpenToolbar"), 3, 0x53, Open));
+        PublishState();
     }
 
     public void Dispose()
@@ -59,6 +63,7 @@ internal sealed class CaptureFeature(HotkeyService hotkeys, Func<IntPtr> lastApp
         operation?.Cancel();
         scrolling?.Close();
         pinned?.Close();
+        regionWatch?.Close();
         recorder?.Close();
         recording?.Dispose();
         recording = null;
@@ -68,8 +73,15 @@ internal sealed class CaptureFeature(HotkeyService hotkeys, Func<IntPtr> lastApp
         toolsMenu?.Close();
         thumbnails.Clear();
         output?.Close();
-        shortcut?.Dispose();
-        shortcut = null;
+        PublishState();
+    }
+
+    private void PublishState()
+    {
+        var state = State;
+        if (state == publishedState) return;
+        publishedState = state;
+        StateChanged?.Invoke();
     }
     public FrameworkElement SettingsView => UtilityUi.Button(ShellStrings.Text("CaptureOpenToolbar"), Open);
 
@@ -113,6 +125,7 @@ internal sealed class CaptureFeature(HotkeyService hotkeys, Func<IntPtr> lastApp
         Add("Screenshot Window", CaptureAction.Window);
         Add("Screenshot Display", CaptureAction.Display);
         Add("Scrolling Screenshot", CaptureAction.Scrolling);
+        Add(ShellStrings.Text("RegionWatchTitle"), CaptureAction.Watch);
         var languages = new ComboBox { Margin = new Thickness(3, 4, 3, 2) };
         System.Windows.Automation.AutomationProperties.SetName(languages, "Text recognition language");
         var installed = Windows.Media.Ocr.OcrEngine.AvailableRecognizerLanguages.OrderBy(item => item.DisplayName).ToArray();
@@ -160,7 +173,6 @@ internal sealed class CaptureFeature(HotkeyService hotkeys, Func<IntPtr> lastApp
             return;
         }
         using var cancellation = new CancellationTokenSource();
-        operation = cancellation;
         var display = displayOverride ?? Forms.Screen.FromPoint(Forms.Cursor.Position);
         var target = lastApp();
         bool showPointer = toolbarOptions?.ShowPointer == true;
@@ -169,6 +181,8 @@ internal sealed class CaptureFeature(HotkeyService hotkeys, Func<IntPtr> lastApp
         var destination = toolbarOptions?.Destination ?? captureOptions.Destination;
         try
         {
+            operation = cancellation;
+            PublishState();
             owner?.Close();
             if (action == CaptureAction.Window && !WindowService.Activate(target))
                 throw new InvalidOperationException(ShellStrings.Text("CaptureOpenWindow"));
@@ -178,21 +192,28 @@ internal sealed class CaptureFeature(HotkeyService hotkeys, Func<IntPtr> lastApp
 
             if (action == CaptureAction.RecordDisplay)
             {
-                StartRecording(display.Bounds, systemAudio, microphone, trackClicks);
+                await StartRecording(display.Bounds, systemAudio, microphone, trackClicks, cancellation.Token);
                 return;
             }
 
             if (action == CaptureAction.Window)
             {
-                var visible = Drawing.Rectangle.Intersect(WindowService.Bounds(target), Forms.SystemInformation.VirtualScreen);
-                if (!visible.IsEmpty)
-                    await PresentScreenshot(ScreenCapture.Grab(visible, showPointer), Forms.Screen.FromRectangle(visible), destination);
+                var frame = WindowService.Bounds(target);
+                var visible = Drawing.Rectangle.Intersect(frame, Forms.SystemInformation.VirtualScreen);
+                if (visible.Width > 0 && visible.Height > 0)
+                {
+                    var image = await GraphicsCapture.GrabWindowAsync(target, frame, visible, showPointer, cancellation.Token);
+                    if (active && !cancellation.IsCancellationRequested)
+                        await PresentScreenshot(image, Forms.Screen.FromRectangle(visible), destination);
+                }
                 return;
             }
 
             if (action == CaptureAction.Display)
             {
-                await PresentScreenshot(ScreenCapture.Grab(display.Bounds, showPointer), display, destination);
+                var displayShot = showPointer ? ScreenCapture.Grab(display.Bounds, true) :
+                    await GraphicsCapture.GrabDisplayAsync(display, cancellation.Token);
+                await PresentScreenshot(displayShot, display, destination);
                 return;
             }
 
@@ -213,6 +234,7 @@ internal sealed class CaptureFeature(HotkeyService hotkeys, Func<IntPtr> lastApp
                     await PresentScreenshot(screenshot, display, destination);
                     break;
                 case CaptureAction.Scrolling: BeginScrolling(selection, display, target); break;
+                case CaptureAction.Watch: OpenRegionWatch(selection.Pixels); break;
                 case CaptureAction.Text:
                     var recognized = await ScreenCapture.ReadText(selection.Image, recognitionLanguage);
                     if (active && !cancellation.IsCancellationRequested)
@@ -223,7 +245,7 @@ internal sealed class CaptureFeature(HotkeyService hotkeys, Func<IntPtr> lastApp
                 case CaptureAction.RecordArea:
                     await Task.Delay(170, cancellation.Token);
                     if (active)
-                        StartRecording(selection.Pixels, systemAudio, microphone, trackClicks);
+                        await StartRecording(selection.Pixels, systemAudio, microphone, trackClicks, cancellation.Token);
                     break;
             }
         }
@@ -233,7 +255,11 @@ internal sealed class CaptureFeature(HotkeyService hotkeys, Func<IntPtr> lastApp
             SettingsStore.Log(error);
             MessageBox.Show(error.Message, ShellStrings.Text("ScreenCapture"));
         }
-        finally { operation = null; }
+        finally
+        {
+            operation = null;
+            PublishState();
+        }
     }
 
     private async Task PresentScreenshot(BitmapSource image, Forms.Screen display, CaptureDestination destination)
@@ -540,9 +566,10 @@ internal sealed class CaptureFeature(HotkeyService hotkeys, Func<IntPtr> lastApp
         if (operation is not null)
             return;
         using var cancellation = new CancellationTokenSource();
-        operation = cancellation;
         try
         {
+            operation = cancellation;
+            PublishState();
             var dialog = new Microsoft.Win32.OpenFileDialog { Filter = "Images|*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.tif;*.tiff" };
             if (dialog.ShowDialog(owner) != true)
                 return;
@@ -557,7 +584,11 @@ internal sealed class CaptureFeature(HotkeyService hotkeys, Func<IntPtr> lastApp
             if (active && !cancellation.IsCancellationRequested)
                 MessageBox.Show(error.Message, "Screen Capture");
         }
-        finally { operation = null; }
+        finally
+        {
+            operation = null;
+            PublishState();
+        }
     }
 
     private static BitmapFrame ReadImageFrame(Stream stream)
@@ -607,25 +638,70 @@ internal sealed class CaptureFeature(HotkeyService hotkeys, Func<IntPtr> lastApp
         }, value => output = value);
     }
 
-    private void StartRecording(Drawing.Rectangle area, bool systemAudio, bool microphone, bool trackClicks)
+    private void OpenRegionWatch(Drawing.Rectangle pixels)
+    {
+        if (regionWatch is { } visible)
+        {
+            visible.Activate();
+            return;
+        }
+        UtilityUi.Show(null, ShellStrings.Text("RegionWatchTitle"), 410, 270, window =>
+        {
+            var watcher = new ScreenRegionWatch(window, pixels);
+            window.Closed += (_, _) => watcher.Dispose();
+            return watcher.CreateView();
+        }, window => regionWatch = window);
+    }
+
+    private async Task StartRecording(Drawing.Rectangle area, bool systemAudio, bool microphone, bool trackClicks, CancellationToken cancellation)
     {
         if (recorder is not null)
         {
             recorder.Activate();
             return;
         }
-        var take = new DesktopRecording(area, systemAudio, microphone, trackClicks ? input : null);
+        var hardware = await RecordingBackend.TryHardwareAsync(area, cancellation);
+        cancellation.ThrowIfCancellationRequested();
+        var take = new DesktopRecording(area, systemAudio, microphone, trackClicks ? input : null, hardware);
+        try
+        {
+            if (hardware is not null && !await take.IsRunningAsync(cancellation))
+            {
+                take.Dispose();
+                take = new DesktopRecording(area, systemAudio, microphone, trackClicks ? input : null);
+            }
+        }
+        catch
+        {
+            take.Dispose();
+            throw;
+        }
         recording = take;
         recordingLive = true;
         recordingFinishing = false;
+        PublishState();
         var recorderWindow = UtilityUi.Show(null, "Screen Recorder", 360, 170, window =>
         {
             var root = new StackPanel { Margin = new Thickness(13) };
             var status = UtilityUi.Text("● Recording", 17);
             var watch = Stopwatch.StartNew();
-            var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
-            timer.Tick += (_, _) => status.Text = $"● Recording   {watch.Elapsed:mm\\:ss}";
-            timer.Start();
+            IDisposable? clock = null;
+            void RenderElapsed() => status.Text = $"● Recording   {watch.Elapsed:mm\\:ss}";
+            void UpdateClock()
+            {
+                if (window.IsVisible && window.WindowState != WindowState.Minimized && watch.IsRunning)
+                {
+                    RenderElapsed();
+                    clock ??= UiScheduler.Current.Every(window.Dispatcher, TimeSpan.FromSeconds(1), RenderElapsed);
+                }
+                else
+                {
+                    clock?.Dispose();
+                    clock = null;
+                }
+            }
+            window.IsVisibleChanged += (_, _) => UpdateClock();
+            window.StateChanged += (_, _) => UpdateClock();
             bool ready = false;
             bool exported = false;
             var save = new Button { Content = "Stop Recording", Margin = new Thickness(3), Padding = new Thickness(8) };
@@ -693,12 +769,14 @@ internal sealed class CaptureFeature(HotkeyService hotkeys, Func<IntPtr> lastApp
             };
             window.Closed += (_, _) =>
             {
-                timer.Stop();
+                clock?.Dispose();
+                clock = null;
                 export?.Cancel();
                 recording?.Dispose();
                 recording = null;
                 recordingLive = recordingFinishing = false;
                 stopRecording = null;
+                PublishState();
             };
             save.Click += async (_, _) =>
             {
@@ -708,8 +786,9 @@ internal sealed class CaptureFeature(HotkeyService hotkeys, Func<IntPtr> lastApp
                     if (!ready)
                     {
                         recordingFinishing = true;
-                        timer.Stop();
                         watch.Stop();
+                        UpdateClock();
+                        PublishState();
                         status.Text = "Stopping…";
                         await take.FinishAsync();
                         ready = true;
@@ -772,6 +851,7 @@ internal sealed class CaptureFeature(HotkeyService hotkeys, Func<IntPtr> lastApp
                 finally
                 {
                     if (recording == take) recordingFinishing = false;
+                    PublishState();
                     export = null;
                     cancelExport.Visibility = Visibility.Collapsed;
                     options.IsEnabled = true;
@@ -834,5 +914,5 @@ internal sealed class CaptureFeature(HotkeyService hotkeys, Func<IntPtr> lastApp
         }
     }
 
-    private enum CaptureAction { Area, Window, Display, Scrolling, Text, Qr, Color, RecordArea, RecordDisplay }
+    private enum CaptureAction { Area, Window, Display, Scrolling, Watch, Text, Qr, Color, RecordArea, RecordDisplay }
 }

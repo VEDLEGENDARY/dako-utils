@@ -109,7 +109,7 @@ internal static class CaptureToolbar
             {
                 GroupName = "CaptureMode",
                 IsChecked = current.Mode == mode,
-                Style = CaptureTheme.Style("CaptureModeStyle"),
+                Style = OverlayHost.ShellStyle("CaptureModeStyle"),
                 ToolTip = label
             };
             AutomationProperties.SetName(button, label);
@@ -175,16 +175,5 @@ internal static class CaptureToolbar
         MenuEntry Delay(int seconds) => new(seconds == 0 ? ShellStrings.Text("CaptureNoDelay") :
             string.Format(ShellStrings.Text("CaptureDelaySeconds"), seconds), MenuKind.Radio,
             Checked: current.Delay == seconds, Invoke: () => current = current with { Delay = seconds });
-    }
-}
-
-internal static class CaptureTheme
-{
-    private static ResourceDictionary? resources;
-
-    internal static Style Style(string key)
-    {
-        resources ??= new() { Source = new Uri("/Dako;component/CaptureTheme.xaml", UriKind.Relative) };
-        return (Style)resources[key];
     }
 }

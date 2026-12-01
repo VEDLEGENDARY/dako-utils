@@ -27,7 +27,7 @@ internal sealed class MenuHost : IDisposable
     private readonly DispatcherTimer blink = new(DispatcherPriority.Input);
     private readonly HashSet<MenuInputCapture> captures = [];
     private MenuInputCapture? activeCapture;
-    private WindowEvents? foregroundEvents;
+    private IDisposable? foregroundEvents;
     private PixelRect[] bounds = [];
     private char[] mnemonics = [];
     private PixelRect anchorBounds;
@@ -56,6 +56,7 @@ internal sealed class MenuHost : IDisposable
     }
 
     internal bool IsOpen => levels.Count != 0;
+    internal event Action? Closed;
     internal FrameworkElement? Anchor { get; private set; }
     internal Action<int>? SwitchMenu { get; set; }
 
@@ -86,17 +87,18 @@ internal sealed class MenuHost : IDisposable
         catch { Close(); throw; }
         try
         {
-            foregroundEvents = new WindowEvents(3, 3, (_, target) =>
+            foregroundEvents = WindowCatalog.WatchForeground(target =>
             {
                 if (target != foreground)
                     Queue(opened, Close);
-            }, windowObjectsOnly: false);
+            });
         }
         catch (InvalidOperationException error) { SettingsStore.Log(error); }
     }
 
     internal void Close()
     {
+        bool wasOpen = IsOpen;
         Interlocked.Increment(ref session);
         activeCapture?.Close();
         activeCapture = null;
@@ -109,6 +111,7 @@ internal sealed class MenuHost : IDisposable
         Anchor = null;
         DismissFrom(0);
         RefreshInputState();
+        if (wasOpen) Closed?.Invoke();
     }
 
     public void Dispose()

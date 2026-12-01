@@ -20,7 +20,8 @@ internal static class ScreenSelection
         bool confirm = false)
     {
         var bounds = display.Bounds;
-        var screenshot = ScreenCapture.Grab(bounds);
+        var screenshot = pointOnly ? ScreenCapture.Grab(bounds) : await GraphicsCapture.GrabDisplayAsync(display, cancellation);
+        cancellation.ThrowIfCancellationRequested();
         var completed = new TaskCompletionSource<ScreenSelectionResult?>(TaskCreationOptions.RunContinuationsAsynchronously);
         var window = OverlayHost.Create(pointOnly ? "Pick a Color" : "Select an Area", true, 600, 350);
         window.WindowStartupLocation = WindowStartupLocation.Manual;

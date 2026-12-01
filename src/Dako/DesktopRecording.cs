@@ -90,7 +90,8 @@ internal sealed class DesktopRecording : IDisposable
     private string VideoPath => Path.Combine(work, "video.mp4");
     internal string? AudioWarning { get; private set; }
 
-    internal DesktopRecording(Rectangle area, bool systemAudio, bool microphone, InputHookService? zoomInput = null)
+    internal DesktopRecording(Rectangle area, bool systemAudio, bool microphone, InputHookService? zoomInput = null,
+        string[]? hardware = null)
     {
         Directory.CreateDirectory(work);
         try
@@ -100,6 +101,8 @@ internal sealed class DesktopRecording : IDisposable
                 "-video_size", $"{area.Width}x{area.Height}", "-i", "desktop",
                 "-vf", "pad=ceil(iw/2)*2:ceil(ih/2)*2", "-pix_fmt", "yuv420p",
                 "-c:v", "libx264", "-preset", "ultrafast", "-crf", "22", VideoPath };
+            if (hardware is not null)
+                args = [.. hardware, VideoPath];
             video = Process.Start(Ffmpeg.StartInfo(args, input: true)) ?? throw new InvalidOperationException("Screen recorder did not start.");
             videoClock.Start();
             errors = video.StandardError.ReadToEndAsync();
@@ -111,7 +114,7 @@ internal sealed class DesktopRecording : IDisposable
                     if (input.Message == 0x201 && (input.Flags & 1) == 0)
                         clickZoom.Add(videoClock.ElapsedMilliseconds, System.Windows.Forms.Cursor.Position);
                     return false;
-                });
+                }, mouseMoves: false);
             }
             if (systemAudio)
                 tracks.Add(new(new WasapiLoopbackCapture(), Path.Combine(work, "system.wav"), "System audio"));
@@ -156,6 +159,12 @@ internal sealed class DesktopRecording : IDisposable
         if (unavailable.Length > 0)
             AudioWarning = $"Unavailable audio: {string.Join(", ", unavailable)}.";
         complete = true;
+    }
+
+    internal async Task<bool> IsRunningAsync(CancellationToken cancellation)
+    {
+        await Task.Delay(TimeSpan.FromMilliseconds(250), cancellation);
+        return !video.HasExited;
     }
 
     internal async Task ExportAsync(string destination, CancellationToken cancel, RecordingRange? range = null, RecordingExportOptions? options = null)

@@ -10,7 +10,6 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
-using System.Windows.Threading;
 using Dako.Icons;
 using Dako.Material;
 using Dako.Menus;
@@ -70,7 +69,7 @@ internal sealed class CaptureThumbnails
         close.Click += (_, _) => window.Close();
         preview.Children.Add(close);
 
-        var timer = new DispatcherTimer(DispatcherPriority.Background);
+        IDisposable? expiry = null;
         var elapsed = new Stopwatch();
         var remaining = Lifetime;
         var swipe = new TranslateTransform();
@@ -81,27 +80,28 @@ internal sealed class CaptureThumbnails
 
         void Pause()
         {
-            timer.Stop();
+            expiry?.Dispose();
+            expiry = null;
             remaining -= elapsed.Elapsed;
             elapsed.Reset();
         }
 
         void Resume()
         {
-            if (closed || surface.IsMouseOver || dragging) return;
-            timer.Interval = menu.IsOpen ? TimeSpan.FromMilliseconds(250)
-                : remaining > TimeSpan.Zero ? remaining : TimeSpan.FromMilliseconds(1);
-            if (!menu.IsOpen && !elapsed.IsRunning) elapsed.Start();
-            timer.Start();
+            if (closed || surface.IsMouseOver || dragging || menu.IsOpen || expiry is not null) return;
+            elapsed.Start();
+            var delay = remaining > TimeSpan.Zero ? remaining : TimeSpan.FromMilliseconds(1);
+            expiry = UiScheduler.Current.At(window.Dispatcher, DateTimeOffset.UtcNow + delay, () =>
+            {
+                Pause();
+                if (!closed && remaining <= TimeSpan.Zero && !menu.IsOpen && !surface.IsMouseOver && !dragging)
+                    window.Close();
+                else
+                    Resume();
+            });
         }
 
-        timer.Tick += (_, _) =>
-        {
-            Pause();
-            if (menu.IsOpen || surface.IsMouseOver || remaining > TimeSpan.Zero)
-                Resume();
-            else window.Close();
-        };
+        menu.Closed += Resume;
         surface.MouseEnter += (_, _) => Pause();
         surface.MouseLeave += (_, _) => Resume();
         open.Click += (_, _) => OpenEditor();
@@ -164,6 +164,7 @@ internal sealed class CaptureThumbnails
                     window.Close();
                 }))
             ], input);
+            Resume();
             args.Handled = true;
         };
 
@@ -176,6 +177,7 @@ internal sealed class CaptureThumbnails
         {
             closed = true;
             Pause();
+            menu.Closed -= Resume;
             menu.Dispose();
             cards.RemoveAll(card => card.Window == window);
             Arrange(display);
