@@ -9,3 +9,4 @@ jobs:
         with:
           dotnet-version: 8.0.x
       - run: dotnet build Dako.sln --configuration Release
+      - run: dotnet test Dako.sln --configuration Release --no-build
