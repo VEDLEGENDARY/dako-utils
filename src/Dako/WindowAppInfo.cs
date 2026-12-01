@@ -1,6 +1,4 @@
 using System;
-using System.Collections.Generic;
-using System.Diagnostics;
 using System.IO;
 using System.Windows.Interop;
 using System.Windows.Media;
@@ -10,28 +8,15 @@ namespace Dako;
 
 internal static class WindowAppInfo
 {
-    private static readonly Dictionary<string, ImageSource?> icons = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly LruCache<string, ImageSource?> Icons = new(128, StringComparer.OrdinalIgnoreCase);
 
-    internal static string? Executable(uint processId)
+    internal static string? Executable(uint processId) => ProcessCatalog.Executable(processId);
+
+    internal static ImageSource? Icon(string? executable) =>
+        executable is null ? null : Icons.GetOrAdd(executable, ReadIcon);
+
+    private static ImageSource? ReadIcon(string executable)
     {
-        try
-        {
-            using var process = Process.GetProcessById((int)processId);
-            return process.MainModule?.FileName;
-        }
-        catch (Exception error) when (error is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception)
-        {
-            return null;
-        }
-    }
-
-    internal static ImageSource? Icon(string? executable)
-    {
-        if (executable is null)
-            return null;
-        if (icons.TryGetValue(executable, out var cached))
-            return cached;
-
         ImageSource? image = null;
         try
         {
@@ -48,9 +33,6 @@ internal static class WindowAppInfo
             SettingsStore.Log(error);
         }
 
-        if (icons.Count >= 128)
-            icons.Clear();
-        icons[executable] = image;
         return image;
     }
 }

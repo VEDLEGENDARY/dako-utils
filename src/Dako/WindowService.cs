@@ -10,8 +10,6 @@ using Forms = System.Windows.Forms;
 
 namespace Dako;
 
-internal sealed record DesktopWindow(IntPtr Handle, uint ProcessId, string Title);
-
 internal static class WindowService
 {
     private const uint ToolWindow = 0x80;
@@ -61,6 +59,18 @@ internal static class WindowService
         return windows;
     }
 
+    internal static DesktopWindow? Describe(IntPtr handle)
+    {
+        if (!IsApplicationWindow(handle))
+            return null;
+        using var desktops = VirtualDesktopService.TryOpen();
+        if (desktops?.IsCurrentOrUnknown(handle) == false)
+            return null;
+        var title = new StringBuilder(1024);
+        return GetWindowText(handle, title, title.Capacity) > 0
+            ? new DesktopWindow(handle, ProcessId(handle), title.ToString()) : null;
+    }
+
     internal static bool Activate(IntPtr window)
     {
         if (!IsApplicationWindow(window))
@@ -81,6 +91,31 @@ internal static class WindowService
 
     internal static bool Close(IntPtr window) =>
         IsApplicationWindow(window) && PostMessage(window, 0x0010, IntPtr.Zero, IntPtr.Zero);
+
+    internal static void RequestBackgroundClose(uint process)
+    {
+        IntPtr candidate = IntPtr.Zero;
+        bool visible = false;
+        EnumWindows((window, _) =>
+        {
+            if (ProcessId(window) != process)
+                return true;
+            var extended = (uint)GetWindowLong(window, -20);
+            var style = (uint)GetWindowLong(window, -16);
+            if ((style & Child) != 0 || (extended & ToolWindow) != 0 || GetWindow(window, 4) != IntPtr.Zero)
+                return true;
+            if (IsWindowVisible(window))
+            {
+                visible = true;
+                return false;
+            }
+            if (candidate == IntPtr.Zero && (extended & NoActivate) == 0 && (style & 0x00C00000) != 0)
+                candidate = window;
+            return true;
+        }, IntPtr.Zero);
+        if (!visible && candidate != IntPtr.Zero && ProcessId(candidate) == process)
+            PostMessage(candidate, 0x0010, IntPtr.Zero, IntPtr.Zero);
+    }
 
     internal static bool TryGetPlacement(IntPtr window, out WindowPlacement placement)
     {

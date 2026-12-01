@@ -11,9 +11,6 @@ using static Dako.ShellStrings;
 
 namespace Dako;
 
-[Flags]
-internal enum IslandCompactActivity { None = 0, Timer = 1, Downloads = 2, Music = 4, Calendar = 8, KeepAwake = 16, Agents = 32 }
-
 internal sealed class IslandActivityPicker : StackPanel
 {
     internal const double SideInset = 24;
