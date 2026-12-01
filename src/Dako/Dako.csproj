@@ -12,6 +12,8 @@
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Dako.Tests" />
+    <EmbeddedResource Include="Data/emoji-test.txt" LogicalName="Dako.EmojiData" />
+    <None Update="Data/Unicode-License.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Include="../../LICENSE.txt" Link="LICENSE.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Include="../../THIRD-PARTY-NOTICES.md" Link="THIRD-PARTY-NOTICES.md" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <ProjectReference Include="../Dako.Core/Dako.Core.csproj" />
