@@ -5,7 +5,8 @@ using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
-using System.Text.Json;
+using System.Text;
+using System.Text.Json.Serialization;
 using System.Windows;
 using System.Windows.Media.Imaging;
 
@@ -18,24 +19,38 @@ internal sealed record ClipboardItem(Guid Id, ClipKind Kind, string? Text, strin
     internal string Preview => Kind switch
     {
         ClipKind.Text => Text is { Length: > 100 } ? Text[..100].ReplaceLineEndings(" ") + "…" : Text?.ReplaceLineEndings(" ") ?? "",
-        ClipKind.Files => Files?.Length == 1 ? Path.GetFileName(Files[0]) : $"{Files?.Length ?? 0} files",
-        _ => "Image"
+        ClipKind.Files => Files?.Length == 1 ? Path.GetFileName(Files[0]) : string.Format(ShellStrings.Text("ClipboardFileCount"), Files?.Length ?? 0),
+        _ => KindLabel(Kind)
     };
 
-    internal bool Matches(ClipboardItem other) => Kind == other.Kind && Kind switch
+    internal static string KindLabel(ClipKind kind) => ShellStrings.Text(kind switch
     {
-        ClipKind.Text => Text == other.Text,
-        ClipKind.Files => Files!.SequenceEqual(other.Files!, StringComparer.OrdinalIgnoreCase),
-        _ => Image!.AsSpan().SequenceEqual(other.Image)
-    };
+        ClipKind.Text => "ClipboardText",
+        ClipKind.Files => "ClipboardFiles",
+        _ => "ClipboardImage"
+    });
+
+    internal string Hash { get; init; } = string.Empty;
+    internal int ImageLength { get; init; }
+    [JsonIgnore]
+    public BitmapSource? Thumbnail { get; init; }
+
+    internal ClipboardItem WithHash()
+    {
+        var data = Kind switch
+        {
+            ClipKind.Text => Encoding.Unicode.GetBytes(Text!),
+            ClipKind.Files => Encoding.Unicode.GetBytes(string.Join('\0', Files!.Select(path => path.ToUpperInvariant()))),
+            _ => Image!
+        };
+        return this with { Hash = $"{(int)Kind}:{Convert.ToHexString(SHA256.HashData(data))}",
+            ImageLength = Image?.Length ?? 0, Thumbnail = Kind == ClipKind.Image ? ClipboardVault.Bitmap(Image!, 96) : null };
+    }
 }
 
 internal static class ClipboardVault
 {
     internal const string Exclude = "ExcludeClipboardContentFromMonitorProcessing";
-    private static readonly string VaultFile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        Program.AppName, "clipboard.bin");
-
     internal static ClipboardItem? Capture()
     {
         if (IsClipboardFormatAvailable(RegisterClipboardFormat(Exclude)))
@@ -82,39 +97,18 @@ internal static class ClipboardVault
         Clipboard.SetDataObject(data, true);
     }
 
-    internal static BitmapImage Bitmap(byte[] bytes)
+    internal static BitmapImage Bitmap(byte[] bytes, int width = 0)
     {
         using var stream = new MemoryStream(bytes, writable: false);
         var bitmap = new BitmapImage();
         bitmap.BeginInit();
+        if (width > 0)
+            bitmap.DecodePixelWidth = width;
         bitmap.CacheOption = BitmapCacheOption.OnLoad;
         bitmap.StreamSource = stream;
         bitmap.EndInit();
         bitmap.Freeze();
         return bitmap;
-    }
-
-    internal static List<ClipboardItem> Load()
-    {
-        if (!File.Exists(VaultFile))
-            return [];
-        if (new FileInfo(VaultFile).Length > 32 * 1024 * 1024)
-            throw new InvalidDataException("Clipboard vault exceeds its size limit.");
-        return JsonSerializer.Deserialize<List<ClipboardItem>>(ProtectedData.Unprotect(File.ReadAllBytes(VaultFile), null,
-            DataProtectionScope.CurrentUser)) ?? [];
-    }
-
-    internal static void Save(IEnumerable<ClipboardItem> entries)
-    {
-        var directory = Path.GetDirectoryName(VaultFile)!;
-        Directory.CreateDirectory(directory);
-        var temp = Path.Combine(directory, Guid.NewGuid().ToString("N") + ".tmp");
-        try
-        {
-            File.WriteAllBytes(temp, ProtectedData.Protect(JsonSerializer.SerializeToUtf8Bytes(entries), null, DataProtectionScope.CurrentUser));
-            File.Move(temp, VaultFile, overwrite: true);
-        }
-        finally { File.Delete(temp); }
     }
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]

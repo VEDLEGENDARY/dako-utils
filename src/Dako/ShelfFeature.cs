@@ -7,8 +7,8 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media.Imaging;
-using System.Windows.Threading;
 using Forms = System.Windows.Forms;
+using static Dako.ShellStrings;
 
 namespace Dako;
 
@@ -23,18 +23,15 @@ internal sealed class ShelfFeature(HotkeyService hotkeys, Func<AppSettings> read
     internal const string Id = "file-shelf";
     private const string ShelfDragFormat = "Dako.Shelf.Drag";
     private Window? overlay;
-    private IDisposable? shortcut;
     private Action? refresh;
     private WindowEvents? dragEvents;
     private Window? dropZone;
-    private readonly DispatcherTimer dropZoneTimer = new() { Interval = TimeSpan.FromSeconds(30) };
-    private static readonly string Screenshots = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        Program.AppName, "Shelf");
+    private IDisposable? dropZoneExpiry;
+    private static readonly string Screenshots = Path.Combine(SettingsStore.LocalDirectoryPath, "Shelf");
 
-    public void Start()
+    public void Start(FeatureContext context)
     {
-        shortcut = hotkeys.Register("shelf.open", "Open Shelf", 3, 0x4A, Open);
-        dropZoneTimer.Tick += DropZoneExpired;
+        context.Own(hotkeys.Register("shelf.open", Text("ShelfOpen"), 3, 0x4A, Open));
         SettingsChanged();
     }
 
@@ -55,10 +52,7 @@ internal sealed class ShelfFeature(HotkeyService hotkeys, Func<AppSettings> read
     public void Dispose()
     {
         StopDropDetection();
-        dropZoneTimer.Tick -= DropZoneExpired;
         overlay?.Close();
-        shortcut?.Dispose();
-        shortcut = null;
     }
 
     public FrameworkElement SettingsView
@@ -66,8 +60,8 @@ internal sealed class ShelfFeature(HotkeyService hotkeys, Func<AppSettings> read
         get
         {
             var panel = new StackPanel();
-            panel.Children.Add(UtilityUi.Button("Open Shelf", Open));
-            panel.Children.Add(UtilityUi.Toggle("Show a drop zone when an app starts a drag",
+            panel.Children.Add(UtilityUi.Button(Text("ShelfOpen"), Open));
+            panel.Children.Add(UtilityUi.Toggle(Text("ShelfShowDropZone"),
                 read().ShelfShowDropZone, enabled => save(read() with { ShelfShowDropZone = enabled })));
             return panel;
         }
@@ -84,20 +78,23 @@ internal sealed class ShelfFeature(HotkeyService hotkeys, Func<AppSettings> read
             WindowService.IsFullscreen(WindowService.Foreground))
             return;
 
-        var window = OverlayHost.Create("Shelf drop zone", false, 210, 68, layered: true);
+        var window = OverlayHost.Create(Text("ShelfDropZone"), false, 210, 68, layered: true);
         window.WindowStartupLocation = WindowStartupLocation.Manual;
         var surface = new Border
         {
-            AllowDrop = true, CornerRadius = new CornerRadius(15), BorderThickness = new Thickness(1),
-            BorderBrush = System.Windows.Media.Brushes.Gray, Background = System.Windows.Media.Brushes.Black,
-            Child = new TextBlock { Text = "Drop onto Shelf", HorizontalAlignment = HorizontalAlignment.Center,
+            AllowDrop = true,
+            Child = new TextBlock { Text = Text("ShelfDropZone"), HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center }
         };
+        surface.SetResourceReference(Border.CornerRadiusProperty, "Radius.Panel");
+        surface.SetResourceReference(Border.BorderThicknessProperty, "Glass.BorderThickness");
+        surface.SetResourceReference(Border.BorderBrushProperty, "ShellBorder");
+        surface.SetResourceReference(Border.BackgroundProperty, "Glass.PlateSolid");
         surface.DragOver += OnDragOver;
         surface.Drop += (_, args) =>
         {
             OnDrop(surface, args);
-            window.Dispatcher.BeginInvoke(CloseDropZone);
+            window.Dispatcher.BeginInvoke(() => { if (dropZone == window) CloseDropZone(); });
         };
         window.Content = surface;
         var point = Forms.Cursor.Position;
@@ -106,7 +103,8 @@ internal sealed class ShelfFeature(HotkeyService hotkeys, Func<AppSettings> read
         window.Loaded += (_, _) => PlaceDropZone(window, work, point);
         dropZone = window;
         window.Show();
-        dropZoneTimer.Start();
+        if (dropZone == window)
+            dropZoneExpiry = UiScheduler.Current.At(window.Dispatcher, DateTimeOffset.UtcNow.AddSeconds(30), CloseDropZone);
     }
 
     private static void PlaceDropZone(Window window, System.Drawing.Rectangle work, System.Drawing.Point point)
@@ -119,11 +117,10 @@ internal sealed class ShelfFeature(HotkeyService hotkeys, Func<AppSettings> read
         OverlayHost.Position(window, work, true, point.X, gap);
     }
 
-    private void DropZoneExpired(object? sender, EventArgs args) => CloseDropZone();
-
     private void CloseDropZone()
     {
-        dropZoneTimer.Stop();
+        dropZoneExpiry?.Dispose();
+        dropZoneExpiry = null;
         var window = dropZone;
         dropZone = null;
         window?.Close();
@@ -135,7 +132,7 @@ internal sealed class ShelfFeature(HotkeyService hotkeys, Func<AppSettings> read
         dragEvents = null;
         CloseDropZone();
     }
-    internal void Open() => UtilityUi.Show(overlay, "Shelf", 410, 330, Build, window =>
+    internal void Open() => UtilityUi.Show(overlay, Text("FeatureShelf"), 410, 330, Build, window =>
     {
         overlay = window;
         if (window is null)
