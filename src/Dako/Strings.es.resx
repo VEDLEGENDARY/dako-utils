@@ -398,4 +398,310 @@
   <data name="ControlCenterUnmute" xml:space="preserve"><value>Activar sonido</value></data>
   <data name="ControlCenterWifi" xml:space="preserve"><value>Wi-Fi</value></data>
   <data name="ControlCenterWifiFailed" xml:space="preserve"><value>No se pudo cambiar el Wi-Fi.</value></data>
+  <data name="FirstRunWelcome" xml:space="preserve"><value>Te damos la bienvenida a Dako</value></data>
+  <data name="FirstRunChoose" xml:space="preserve"><value>Elige qué funciones activar. Puedes cambiar tus opciones en Configuración.</value></data>
+  <data name="FirstRunReview" xml:space="preserve"><value>Revisa tus opciones</value></data>
+  <data name="FirstRunReviewDetail" xml:space="preserve"><value>Windows controla el acceso a la cámara, al micrófono y a las notificaciones. Puedes revisarlo ahora o al usar una función.</value></data>
+  <data name="FirstRunBack" xml:space="preserve"><value>Atrás</value></data>
+  <data name="FirstRunContinue" xml:space="preserve"><value>Revisar opciones</value></data>
+  <data name="FirstRunFinish" xml:space="preserve"><value>Terminar la configuración</value></data>
+  <data name="FirstRunNone" xml:space="preserve"><value>No se han seleccionado funciones. Dako estará disponible en el área de notificación.</value></data>
+  <data name="FirstRunIslandDetail" xml:space="preserve"><value>Consulta los medios y abre los controles desde la parte superior de la pantalla.</value></data>
+  <data name="FirstRunSwitcher" xml:space="preserve"><value>Selector de aplicaciones</value></data>
+  <data name="FirstRunSwitcherDetail" xml:space="preserve"><value>Cambia de ventana con vistas previas, búsqueda y filtro de pantalla.</value></data>
+  <data name="FirstRunCommand" xml:space="preserve"><value>Barra de comandos</value></data>
+  <data name="FirstRunCommandDetail" xml:space="preserve"><value>Busca aplicaciones, archivos y comandos con el teclado.</value></data>
+  <data name="FirstRunClipboard" xml:space="preserve"><value>Historial del portapapeles</value></data>
+  <data name="FirstRunClipboardDetail" xml:space="preserve"><value>Guarda un historial local y cifrado de los elementos copiados recientemente.</value></data>
+  <data name="FirstRunCapture" xml:space="preserve"><value>Captura de pantalla</value></data>
+  <data name="FirstRunCaptureDetail" xml:space="preserve"><value>Haz capturas y graba la pantalla cuando lo pidas.</value></data>
+  <data name="AutoQuitTitle" xml:space="preserve"><value>Cierre automático</value></data>
+  <data name="AutoQuitDescription" xml:space="preserve"><value>Pide a las aplicaciones seleccionadas que se cierren al cerrar su última ventana. Pueden ignorar la solicitud.</value></data>
+  <data name="AutoQuitApps" xml:space="preserve"><value>Aplicaciones que pueden cerrarse automáticamente</value></data>
+  <data name="AutoQuitAddApp" xml:space="preserve"><value>Añadir aplicación…</value></data>
+  <data name="AutoQuitRemoveApp" xml:space="preserve"><value>Quitar la aplicación seleccionada</value></data>
+  <data name="DevicesTitle" xml:space="preserve"><value>Dispositivos conectados</value></data>
+  <data name="DevicesNotices" xml:space="preserve"><value>Mostrar avisos de conexión y batería de accesorios</value></data>
+  <data name="DevicesDiscovering" xml:space="preserve"><value>Buscando dispositivos conectados…</value></data>
+  <data name="DevicesEmpty" xml:space="preserve"><value>No hay accesorios USB o Bluetooth compatibles conectados.</value></data>
+  <data name="DevicesUsb" xml:space="preserve"><value>Dispositivo USB</value></data>
+  <data name="DevicesBluetooth" xml:space="preserve"><value>Dispositivo Bluetooth</value></data>
+  <data name="DevicesConnected" xml:space="preserve"><value>Conectado</value></data>
+  <data name="DevicesDisconnected" xml:space="preserve"><value>Desconectado</value></data>
+  <data name="DevicesLowBattery" xml:space="preserve"><value>Batería baja</value></data>
+  <data name="RegionWatchTitle" xml:space="preserve"><value>Vigilar región de la pantalla</value></data>
+  <data name="RegionWatchActive" xml:space="preserve"><value>Vigilando cambios de texto en esta región…</value></data>
+  <data name="RegionWatchStop" xml:space="preserve"><value>Dejar de vigilar</value></data>
+  <data name="RegionWatchText" xml:space="preserve"><value>Texto de la región vigilada</value></data>
+  <data name="RegionWatchNoText" xml:space="preserve"><value>No se reconoció texto en la región seleccionada.</value></data>
+  <data name="RegionWatchUpdated" xml:space="preserve"><value>Actualizado a las {0}</value></data>
+  <data name="InputZoomWhileAlt" xml:space="preserve"><value>Amplía con Alt izquierdo y la rueda</value></data>
+  <data name="InputTouchpadMiddleClick" xml:space="preserve"><value>Abrir los ajustes de toque del panel táctil</value></data>
+  <data name="IslandSpectrumSetting" xml:space="preserve"><value>Mostrar el espectro de audio en directo en el reproductor compacto</value></data>
+  <data name="LyricsSetting" xml:space="preserve"><value>Permitir la búsqueda de letras. Al abrir Letras se envían el título y el artista a LRCLIB.</value></data>
+  <data name="LyricsTitle" xml:space="preserve"><value>Letra</value></data>
+  <data name="LyricsLoading" xml:space="preserve"><value>Buscando la letra…</value></data>
+  <data name="LyricsUnavailable" xml:space="preserve"><value>La letra no está disponible para esta canción.</value></data>
+  <data name="LyricsProvider" xml:space="preserve"><value>Letra proporcionada por LRCLIB</value></data>
+  <data name="IslandMascotTitle" xml:space="preserve"><value>Mascota de Dako</value></data>
+  <data name="IslandMascotSetting" xml:space="preserve"><value>Mostrar la mascota en los controles de la isla</value></data>
+  <data name="ClipboardResults" xml:space="preserve"><value>Resultados del portapapeles</value></data>
+  <data name="ClipboardCopyFailed" xml:space="preserve"><value>No se pudo copiar el elemento.</value></data>
+  <data name="ClipboardImageUnavailable" xml:space="preserve"><value>Esta imagen del portapapeles no está disponible.</value></data>
+  <data name="CommandOpenResult" xml:space="preserve"><value>Abrir resultado</value></data>
+  <data name="CommandRevealResult" xml:space="preserve"><value>Mostrar en el Explorador de archivos</value></data>
+  <data name="TopBarMoreMenus" xml:space="preserve"><value>Más menús de la aplicación</value></data>
+  <data name="TopBarOpenFiles" xml:space="preserve"><value>Abrir el Explorador de archivos</value></data>
+<data name="Copy" xml:space="preserve"><value>Copiar</value></data>
+  <data name="SettingsIsland" xml:space="preserve"><value>Isla dinámica</value></data>
+  <data name="SettingsMenuBar" xml:space="preserve"><value>Barra superior</value></data>
+  <data name="SettingsAppearance" xml:space="preserve"><value>Apariencia e inicio</value></data>
+  <data name="IslandCompactSetting" xml:space="preserve"><value>Usar una isla compacta</value></data>
+  <data name="IslandTopBarSetting" xml:space="preserve"><value>Mostrar la barra superior</value></data>
+  <data name="IslandCodexSetting" xml:space="preserve"><value>Mostrar actividad reciente de sesiones de Codex</value></data>
+  <data name="FeatureWindowLayout" xml:space="preserve"><value>Diseño de ventanas</value></data>
+  <data name="FeatureQuitProtection" xml:space="preserve"><value>Protección contra el cierre</value></data>
+  <data name="FeatureMixer" xml:space="preserve"><value>Mezclador de volumen</value></data>
+  <data name="FeatureSystemMonitor" xml:space="preserve"><value>Monitor del sistema</value></data>
+  <data name="FeatureInput" xml:space="preserve"><value>Ratón y teclado</value></data>
+  <data name="FeatureSnippets" xml:space="preserve"><value>Fragmentos de texto</value></data>
+  <data name="FeatureShelf" xml:space="preserve"><value>Estante</value></data>
+  <data name="FeatureScratchpad" xml:space="preserve"><value>Bloc de notas</value></data>
+  <data name="FeatureCleaningMode" xml:space="preserve"><value>Modo de limpieza</value></data>
+  <data name="FeatureQuickPanel" xml:space="preserve"><value>Panel rápido</value></data>
+  <data name="FeatureRadial" xml:space="preserve"><value>Menú radial</value></data>
+  <data name="FeatureMediaTools" xml:space="preserve"><value>Herramientas multimedia</value></data>
+  <data name="FeaturePackages" xml:space="preserve"><value>Actualizaciones y paquetes</value></data>
+  <data name="FeatureCleaner" xml:space="preserve"><value>Limpieza y desinstalación</value></data>
+  <data name="FeaturePorts" xml:space="preserve"><value>Gestor de puertos</value></data>
+  <data name="FeatureKeepAwake" xml:space="preserve"><value>Mantener activo</value></data>
+  <data name="FeatureDisplays" xml:space="preserve"><value>Pantallas</value></data>
+  <data name="FeatureQuitApps" xml:space="preserve"><value>Cerrar aplicaciones</value></data>
+  <data name="FeatureExplorerPaste" xml:space="preserve"><value>Pegar imágenes en el Explorador de archivos</value></data>
+  <data name="FeatureDiskImages" xml:space="preserve"><value>Imágenes de disco</value></data>
+  <data name="FeatureBluetoothSleep" xml:space="preserve"><value>Bluetooth en suspensión</value></data>
+  <data name="FeatureUsesBackground" xml:space="preserve"><value>Puede ejecutarse en segundo plano</value></data>
+  <data name="FeatureRunsOnDemand" xml:space="preserve"><value>Se ejecuta bajo demanda</value></data>
+  <data name="FeaturePermissionList" xml:space="preserve"><value>Puede solicitar acceso a {0}</value></data>
+  <data name="WindowCaptionClose" xml:space="preserve"><value>Cerrar</value></data>
+  <data name="WindowCaptionMaximize" xml:space="preserve"><value>Maximizar</value></data>
+  <data name="WindowCaptionMinimize" xml:space="preserve"><value>Minimizar</value></data>
+  <data name="WindowCaptionRestore" xml:space="preserve"><value>Restaurar</value></data>
+  <data name="IslandPomodoroMode" xml:space="preserve"><value>Pomodoro</value></data>
+  <data name="IslandOpenScratchpad" xml:space="preserve"><value>Abrir el bloc de notas</value></data>
+  <data name="IslandOpenShelf" xml:space="preserve"><value>Abrir el estante</value></data>
+  <data name="TopBarTitle" xml:space="preserve"><value>Barra superior de Dako</value></data>
+  <data name="TopBarDesktop" xml:space="preserve"><value>Escritorio</value></data>
+  <data name="TopBarActiveApp" xml:space="preserve"><value>Aplicación activa</value></data>
+  <data name="TopBarWindow" xml:space="preserve"><value>Ventana</value></data>
+  <data name="TopBarWindowMenu" xml:space="preserve"><value>Menú Ventana</value></data>
+  <data name="TopBarHelp" xml:space="preserve"><value>Ayuda</value></data>
+  <data name="TopBarHelpSearch" xml:space="preserve"><value>Ayuda y búsqueda en menús</value></data>
+  <data name="TopBarFiles" xml:space="preserve"><value>Archivos</value></data>
+  <data name="TopBarPower" xml:space="preserve"><value>Energía y batería</value></data>
+  <data name="TopBarNetworkSettings" xml:space="preserve"><value>Configuración de red</value></data>
+  <data name="TopBarMenuForApp" xml:space="preserve"><value>Menú de {0}</value></data>
+  <data name="TopBarBattery" xml:space="preserve"><value>Batería</value></data>
+  <data name="TopBarVolume" xml:space="preserve"><value>Volumen</value></data>
+  <data name="TopBarSearch" xml:space="preserve"><value>Buscar</value></data>
+  <data name="TopBarClock" xml:space="preserve"><value>Reloj</value></data>
+  <data name="TopBarBatteryCharge" xml:space="preserve"><value>Batería {0}</value></data>
+  <data name="TopBarCharging" xml:space="preserve"><value>{0}, cargando</value></data>
+  <data name="TopBarPluggedIn" xml:space="preserve"><value>{0}, conectado</value></data>
+  <data name="TopBarInternet" xml:space="preserve"><value>Acceso a Internet</value></data>
+  <data name="TopBarLimitedInternet" xml:space="preserve"><value>Acceso limitado a Internet</value></data>
+  <data name="TopBarLocalNetwork" xml:space="preserve"><value>Solo red local</value></data>
+  <data name="TopBarDisconnected" xml:space="preserve"><value>Red desconectada</value></data>
+  <data name="TopBarWifiStatus" xml:space="preserve"><value>Wi-Fi, {0}</value></data>
+  <data name="TopBarNetworkUnavailable" xml:space="preserve"><value>Estado de red no disponible</value></data>
+  <data name="TopBarEdit" xml:space="preserve"><value>Editar</value></data>
+  <data name="TopBarView" xml:space="preserve"><value>Ver</value></data>
+  <data name="TopBarSearchMenus" xml:space="preserve"><value>Buscar comandos de menú…</value></data>
+  <data name="ClipboardOpen" xml:space="preserve"><value>Abrir historial del portapapeles</value></data>
+  <data name="ClipboardPastePlain" xml:space="preserve"><value>Pegar como texto sin formato</value></data>
+  <data name="ClipboardSearch" xml:space="preserve"><value>Buscar en el historial del portapapeles</value></data>
+  <data name="ClipboardAll" xml:space="preserve"><value>Todos los elementos</value></data>
+  <data name="ClipboardPinned" xml:space="preserve"><value>Fijados</value></data>
+  <data name="ClipboardText" xml:space="preserve"><value>Texto</value></data>
+  <data name="ClipboardImages" xml:space="preserve"><value>Imágenes</value></data>
+  <data name="ClipboardFiles" xml:space="preserve"><value>Archivos</value></data>
+  <data name="ClipboardImage" xml:space="preserve"><value>Imagen</value></data>
+  <data name="ClipboardFileCount" xml:space="preserve"><value>{0} archivos</value></data>
+  <data name="ClipboardFilter" xml:space="preserve"><value>Filtro del historial del portapapeles</value></data>
+  <data name="ClipboardResize" xml:space="preserve"><value>Cambiar el tamaño de la lista y la vista previa</value></data>
+  <data name="ClipboardShowing" xml:space="preserve"><value>Se muestran {0} de {1} elementos</value></data>
+  <data name="ClipboardEmpty" xml:space="preserve"><value>No hay elementos que coincidan.</value></data>
+  <data name="ClipboardCopied" xml:space="preserve"><value>Copiado al portapapeles</value></data>
+  <data name="ClipboardSaveImage" xml:space="preserve"><value>Guardar imagen…</value></data>
+  <data name="ClipboardSaveText" xml:space="preserve"><value>Guardar texto…</value></data>
+  <data name="ClipboardImageFilename" xml:space="preserve"><value>Imagen del portapapeles</value></data>
+  <data name="ClipboardTextFilename" xml:space="preserve"><value>Texto del portapapeles</value></data>
+  <data name="ClipboardPngFilter" xml:space="preserve"><value>Imagen PNG</value></data>
+  <data name="ClipboardTextFilter" xml:space="preserve"><value>Archivo de texto</value></data>
+  <data name="ClipboardPin" xml:space="preserve"><value>Fijar elemento</value></data>
+  <data name="ClipboardUnpin" xml:space="preserve"><value>Desfijar elemento</value></data>
+  <data name="ClipboardCopyCleanLink" xml:space="preserve"><value>Copiar enlace limpio</value></data>
+  <data name="ClipboardLinkCopied" xml:space="preserve"><value>Enlace copiado sin parámetros de seguimiento</value></data>
+  <data name="ClipboardSendToShelf" xml:space="preserve"><value>Enviar al estante</value></data>
+  <data name="ClipboardShelfFailed" xml:space="preserve"><value>No se pudo enviar el elemento al estante.</value></data>
+  <data name="ClipboardDelete" xml:space="preserve"><value>Eliminar elemento</value></data>
+  <data name="ClipboardClearUnpinned" xml:space="preserve"><value>Borrar elementos sin fijar</value></data>
+  <data name="ClipboardClearConfirm" xml:space="preserve"><value>¿Eliminar todos los elementos sin fijar del portapapeles?</value></data>
+  <data name="ClipboardCleanCopiedLink" xml:space="preserve"><value>Limpiar enlace copiado</value></data>
+  <data name="ClipboardClearOnLock" xml:space="preserve"><value>Vaciar el portapapeles al bloquear o suspender</value></data>
+  <data name="ClipboardCleanHistoryLinks" xml:space="preserve"><value>Quitar el seguimiento de los enlaces guardados en el historial</value></data>
+  <data name="ClipboardAutoClear" xml:space="preserve"><value>Vaciar el portapapeles automáticamente</value></data>
+  <data name="ClipboardClearOff" xml:space="preserve"><value>Desactivado</value></data>
+  <data name="ClipboardClearMinutes" xml:space="preserve"><value>{0} min</value></data>
+  <data name="ClipboardExpireHistory" xml:space="preserve"><value>Eliminar historial sin fijar después de</value></data>
+  <data name="ClipboardNoLimit" xml:space="preserve"><value>Sin límite de antigüedad</value></data>
+  <data name="ClipboardOneDay" xml:space="preserve"><value>1 día</value></data>
+  <data name="ClipboardDays" xml:space="preserve"><value>{0} días</value></data>
+  <data name="SwitcherOpen" xml:space="preserve"><value>Abrir selector de aplicaciones</value></data>
+  <data name="SwitcherTakeover" xml:space="preserve"><value>Usar Dako para Alt+Tab</value></data>
+  <data name="SwitcherSimple" xml:space="preserve"><value>Modo sencillo</value></data>
+  <data name="SwitcherFilterDisplay" xml:space="preserve"><value>Filtrar ventanas por pantalla</value></data>
+  <data name="SwitcherAllDisplays" xml:space="preserve"><value>Todas las pantallas</value></data>
+  <data name="SwitcherSearch" xml:space="preserve"><value>Buscar ventanas</value></data>
+  <data name="SwitcherMatching" xml:space="preserve"><value>Ventanas coincidentes</value></data>
+  <data name="SwitcherEmpty" xml:space="preserve"><value>No hay ventanas que coincidan</value></data>
+  <data name="SwitcherCloseWindow" xml:space="preserve"><value>Cerrar {0}</value></data>
+  <data name="CommandCategoryAll" xml:space="preserve"><value>Todo</value></data>
+  <data name="CommandCategoryTools" xml:space="preserve"><value>Herramientas</value></data>
+  <data name="CommandCategoryApps" xml:space="preserve"><value>Aplicaciones</value></data>
+  <data name="CommandCategoryWindows" xml:space="preserve"><value>Ventanas</value></data>
+  <data name="CommandCategoryFiles" xml:space="preserve"><value>Archivos</value></data>
+  <data name="CommandCategoryClipboard" xml:space="preserve"><value>Portapapeles</value></data>
+  <data name="CommandCategorySnippets" xml:space="preserve"><value>Fragmentos de texto</value></data>
+  <data name="CommandCategoryEmoji" xml:space="preserve"><value>Emojis</value></data>
+  <data name="CommandCategoryShortcuts" xml:space="preserve"><value>Accesos directos</value></data>
+  <data name="CommandCategoryCalculations" xml:space="preserve"><value>Cálculos</value></data>
+  <data name="CommandCategoryMenus" xml:space="preserve"><value>Menús</value></data>
+  <data name="CommandKindApp" xml:space="preserve"><value>Aplicación</value></data>
+  <data name="CommandKindFolder" xml:space="preserve"><value>Carpeta</value></data>
+  <data name="CommandKindFile" xml:space="preserve"><value>Archivo</value></data>
+  <data name="CommandKindShortcut" xml:space="preserve"><value>Acceso directo</value></data>
+  <data name="CommandKindMenu" xml:space="preserve"><value>Comando de menú</value></data>
+  <data name="CommandKindCalculation" xml:space="preserve"><value>Cálculo</value></data>
+  <data name="CommandKindSnippet" xml:space="preserve"><value>Fragmento de texto</value></data>
+  <data name="CommandKindTool" xml:space="preserve"><value>Herramienta</value></data>
+  <data name="CommandHintSuggestions" xml:space="preserve"><value>↓ Sugerencias   Esc</value></data>
+  <data name="CommandClearSearch" xml:space="preserve"><value>Borrar búsqueda</value></data>
+  <data name="CommandSearchName" xml:space="preserve"><value>Búsqueda en la barra de comandos</value></data>
+  <data name="CommandSearchPlaceholder" xml:space="preserve"><value>Buscar aplicaciones, archivos y comandos</value></data>
+  <data name="CommandResultsName" xml:space="preserve"><value>Resultados de comandos</value></data>
+  <data name="CommandOpenApp" xml:space="preserve"><value>Abrir</value></data>
+  <data name="CommandRevealApp" xml:space="preserve"><value>Mostrar en el Explorador</value></data>
+  <data name="CommandElevate" xml:space="preserve"><value>Ejecutar como administrador</value></data>
+  <data name="CommandSelectHint" xml:space="preserve"><value>Seleccionar</value></data>
+  <data name="CommandRunHint" xml:space="preserve"><value>Ejecutar</value></data>
+  <data name="CommandBackHint" xml:space="preserve"><value>Atrás</value></data>
+  <data name="CommandRevealFailed" xml:space="preserve"><value>No se pudo mostrar el acceso directo.</value></data>
+  <data name="CommandNoResults" xml:space="preserve"><value>No hay resultados que coincidan</value></data>
+  <data name="CommandOneResult" xml:space="preserve"><value>1 resultado</value></data>
+  <data name="CommandResultsCount" xml:space="preserve"><value>{0} resultados</value></data>
+  <data name="CommandOpenSurface" xml:space="preserve"><value>Abrir {0}</value></data>
+  <data name="CommandCompactSetting" xml:space="preserve"><value>Iniciar solo con el campo de búsqueda</value></data>
+  <data name="CommandManageShortcuts" xml:space="preserve"><value>Gestionar accesos directos de comandos</value></data>
+  <data name="CommandWindowGone" xml:space="preserve"><value>La ventana de la aplicación ya no está disponible.</value></data>
+  <data name="CommandToggleTheme" xml:space="preserve"><value>Alternar apariencia oscura</value></data>
+  <data name="CommandToggleDesktop" xml:space="preserve"><value>Mostrar u ocultar iconos del escritorio</value></data>
+  <data name="CommandLock" xml:space="preserve"><value>Bloquear pantalla</value></data>
+  <data name="CommandEmptyRecycleBin" xml:space="preserve"><value>Vaciar la papelera de reciclaje</value></data>
+  <data name="TrayReorderCards" xml:space="preserve"><value>Reordenar tarjetas</value></data>
+  <data name="TrayMoveEarlier" xml:space="preserve"><value>Mover hacia arriba</value></data>
+  <data name="TrayMoveLater" xml:space="preserve"><value>Mover hacia abajo</value></data>
+  <data name="TrayQuickToggles" xml:space="preserve"><value>Ajustes rápidos</value></data>
+  <data name="TrayMonitorOptions" xml:space="preserve"><value>Opciones del monitor del sistema</value></data>
+  <data name="TrayDesktopIcons" xml:space="preserve"><value>Iconos del escritorio</value></data>
+  <data name="TrayDesktopUnavailable" xml:space="preserve"><value>La vista del escritorio del Explorador no está disponible</value></data>
+  <data name="TrayHiddenFiles" xml:space="preserve"><value>Archivos ocultos</value></data>
+  <data name="TrayHiddenFilesShown" xml:space="preserve"><value>Visibles en el Explorador</value></data>
+  <data name="TrayHiddenFilesHidden" xml:space="preserve"><value>Ocultos en el Explorador</value></data>
+  <data name="TrayHiddenFilesUnavailable" xml:space="preserve"><value>La configuración de archivos ocultos del Explorador no está disponible</value></data>
+  <data name="KeepAwakeOpen" xml:space="preserve"><value>Abrir Mantener activo</value></data>
+  <data name="KeepAwakeDisplay" xml:space="preserve"><value>Mantener también la pantalla encendida</value></data>
+  <data name="KeepAwakeDisplayRejected" xml:space="preserve"><value>Windows rechazó la solicitud de mantener la pantalla encendida.</value></data>
+  <data name="KeepAwakeUntilStopped" xml:space="preserve"><value>Hasta detenerlo</value></data>
+  <data name="KeepAwakeCustomDuration" xml:space="preserve"><value>Duración personalizada (minutos)</value></data>
+  <data name="KeepAwakeStartTimer" xml:space="preserve"><value>Iniciar temporizador personalizado</value></data>
+  <data name="KeepAwakeInvalidDuration" xml:space="preserve"><value>Introduce una duración de 1 a 720 minutos.</value></data>
+  <data name="KeepAwakeExtend" xml:space="preserve"><value>Añadir 5 minutos</value></data>
+  <data name="KeepAwakeRuleIntroduction" xml:space="preserve"><value>Mantener activo mientras</value></data>
+  <data name="KeepAwakeOnAc" xml:space="preserve"><value>El equipo está conectado a la corriente</value></data>
+  <data name="KeepAwakeMultipleDisplays" xml:space="preserve"><value>Hay dos o más pantallas conectadas</value></data>
+  <data name="KeepAwakeAppHasWindow" xml:space="preserve"><value>La aplicación seleccionada tiene una ventana abierta</value></data>
+  <data name="KeepAwakeBatteryThreshold" xml:space="preserve"><value>La batería alcanza la carga mínima</value></data>
+  <data name="KeepAwakeMinimumBattery" xml:space="preserve"><value>Carga mínima de la batería (%)</value></data>
+  <data name="KeepAwakeApplications" xml:space="preserve"><value>Aplicaciones</value></data>
+  <data name="KeepAwakeChooseApp" xml:space="preserve"><value>Elegir una aplicación…</value></data>
+  <data name="KeepAwakeStartCondition" xml:space="preserve"><value>Activar el modo condicional</value></data>
+  <data name="KeepAwakeAppRequired" xml:space="preserve"><value>Elige primero una aplicación.</value></data>
+  <data name="KeepAwakeInvalidBattery" xml:space="preserve"><value>Introduce una carga mínima de entre el 5 % y el 95 %.</value></data>
+  <data name="KeepAwakeStop" xml:space="preserve"><value>Desactivar Mantener activo</value></data>
+  <data name="KeepAwakeRequestRejected" xml:space="preserve"><value>Windows rechazó la solicitud de energía.</value></data>
+  <data name="KeepAwakeRenewalFailed" xml:space="preserve"><value>Windows no pudo renovar la solicitud de energía. Reintentando…</value></data>
+  <data name="KeepAwakeConditionActive" xml:space="preserve"><value>El equipo se mantendrá activo mientras se cumpla la condición</value></data>
+  <data name="KeepAwakeConditionWaiting" xml:space="preserve"><value>Esperando a que se cumpla la condición</value></data>
+  <data name="KeepAwakeRemaining" xml:space="preserve"><value>Quedan {0}</value></data>
+  <data name="KeepAwakeCompactHours" xml:space="preserve"><value>{0} h</value></data>
+  <data name="KeepAwakeDuration" xml:space="preserve"><value>Duración de Mantener activo</value></data>
+  <data name="KeepAwakeLocalEndTime" xml:space="preserve"><value>Hora local de finalización</value></data>
+  <data name="KeepAwakeUntil" xml:space="preserve"><value>Mantener activo hasta</value></data>
+  <data name="KeepAwakeInvalidTime" xml:space="preserve"><value>Introduce una hora local, como las {0}.</value></data>
+  <data name="KeepAwakeOptions" xml:space="preserve"><value>Opciones de Mantener activo</value></data>
+  <data name="NotificationWidgets" xml:space="preserve"><value>Widgets</value></data>
+  <data name="NotificationShowLess" xml:space="preserve"><value>Mostrar menos</value></data>
+  <data name="NotificationShowAll" xml:space="preserve"><value>Mostrar las {0} notificaciones</value></data>
+  <data name="NotificationExpanded" xml:space="preserve"><value>Expandido</value></data>
+  <data name="NotificationCollapsed" xml:space="preserve"><value>Contraído</value></data>
+  <data name="NotificationDismiss" xml:space="preserve"><value>Descartar {0}</value></data>
+  <data name="ShelfOpen" xml:space="preserve"><value>Abrir el estante</value></data>
+  <data name="ShelfShowDropZone" xml:space="preserve"><value>Mostrar una zona de soltado al arrastrar desde una aplicación</value></data>
+  <data name="ShelfDropZone" xml:space="preserve"><value>Soltar en el estante</value></data>
+  <data name="TopBarAppAbout" xml:space="preserve"><value>Acerca de {0}</value></data>
+  <data name="TopBarAppVersion" xml:space="preserve"><value>Versión {0}</value></data>
+  <data name="TopBarAppSettings" xml:space="preserve"><value>Configuración…</value></data>
+  <data name="TopBarAppHide" xml:space="preserve"><value>Ocultar {0}</value></data>
+  <data name="TopBarAppHideOthers" xml:space="preserve"><value>Ocultar las demás</value></data>
+  <data name="TopBarAppShowAll" xml:space="preserve"><value>Mostrar todas</value></data>
+  <data name="TopBarAppQuit" xml:space="preserve"><value>Salir de {0}</value></data>
+  <data name="TopBarAppZoomIn" xml:space="preserve"><value>Acercar</value></data>
+  <data name="TopBarAppZoomOut" xml:space="preserve"><value>Alejar</value></data>
+  <data name="TopBarAppFullScreen" xml:space="preserve"><value>Pantalla completa</value></data>
+  <data name="TopBarAppUndo" xml:space="preserve"><value>Deshacer</value></data>
+  <data name="TopBarAppRedo" xml:space="preserve"><value>Rehacer</value></data>
+  <data name="TopBarAppCut" xml:space="preserve"><value>Cortar</value></data>
+  <data name="TopBarAppPaste" xml:space="preserve"><value>Pegar</value></data>
+  <data name="TopBarAppSelectAll" xml:space="preserve"><value>Seleccionar todo</value></data>
+  <data name="TopBarAppStandardCommands" xml:space="preserve"><value>Comandos estándar</value></data>
+  <data name="TopBarAppWindowsHidden" xml:space="preserve"><value>Ventanas ocultas</value></data>
+  <data name="TopBarAppOtherAppsHidden" xml:space="preserve"><value>Otras aplicaciones ocultas</value></data>
+  <data name="TopBarAppConfirmQuit" xml:space="preserve"><value>¿Cerrar todas las ventanas de {0}?</value></data>
+  <data name="SnippetOpen" xml:space="preserve"><value>Abrir el menú de fragmentos</value></data>
+  <data name="SnippetSearch" xml:space="preserve"><value>Buscar fragmentos</value></data>
+  <data name="SnippetResults" xml:space="preserve"><value>Resultados de fragmentos</value></data>
+  <data name="SnippetEmpty" xml:space="preserve"><value>Aún no hay fragmentos guardados</value></data>
+  <data name="SnippetNoMatches" xml:space="preserve"><value>No hay fragmentos que coincidan</value></data>
+  <data name="SnippetSavedList" xml:space="preserve"><value>Fragmentos guardados</value></data>
+  <data name="SnippetTrigger" xml:space="preserve"><value>Abreviatura del fragmento</value></data>
+  <data name="SnippetBody" xml:space="preserve"><value>Texto del fragmento</value></data>
+  <data name="SnippetVariables" xml:space="preserve"><value>Variables: {{date}}, {{time}}, {{datetime}}, {{iso-date}}, {{iso-time}}, {{clipboard}}</value></data>
+  <data name="SnippetPreview" xml:space="preserve"><value>Vista previa del fragmento</value></data>
+  <data name="SnippetShowPreview" xml:space="preserve"><value>Ver el texto que se insertará</value></data>
+  <data name="SnippetClipboardPlaceholder" xml:space="preserve"><value>[texto del portapapeles]</value></data>
+  <data name="SnippetNew" xml:space="preserve"><value>Nuevo</value></data>
+  <data name="SnippetSave" xml:space="preserve"><value>Guardar</value></data>
+  <data name="SnippetDelete" xml:space="preserve"><value>Eliminar</value></data>
+  <data name="SnippetInvalid" xml:space="preserve"><value>Usa de 1 a 30 letras de la A a la Z o dígitos y escribe el texto del fragmento.</value></data>
+  <data name="SnippetDuplicate" xml:space="preserve"><value>Esta abreviatura ya está en uso.</value></data>
+  <data name="SnippetSaved" xml:space="preserve"><value>Fragmento guardado.</value></data>
+  <data name="SnippetDeleted" xml:space="preserve"><value>Fragmento eliminado.</value></data>
+  <data name="SnippetInline" xml:space="preserve"><value>Inserción mientras escribes</value></data>
+  <data name="SnippetInlineHint" xml:space="preserve"><value>En una aplicación permitida, escribe un punto y coma seguido de la abreviatura y pulsa Tab. Usa tu distribución de teclado activa en Windows.</value></data>
+  <data name="SnippetAllowApp" xml:space="preserve"><value>Permitir la inserción en una aplicación…</value></data>
+  <data name="SnippetDisallowApp" xml:space="preserve"><value>Quitar {0}</value></data>
+  <data name="SnippetApplicationFilter" xml:space="preserve"><value>Aplicaciones de Windows (*.exe)</value></data>
+  <data name="FeatureOptions" xml:space="preserve"><value>Opciones</value></data>
+  <data name="FeatureOptionsFor" xml:space="preserve"><value>Opciones de {0}</value></data>
 </root>
