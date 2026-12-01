@@ -2,12 +2,15 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Threading;
 using Forms = System.Windows.Forms;
+using static Dako.ShellStrings;
 
 namespace Dako;
 
@@ -16,25 +19,29 @@ internal enum QuickSurface { Command, Panel, Radial }
 internal enum QuickCategory { All, Tools, Apps, Windows, Files, Clipboard, Snippets, Emoji, Shortcuts, Calculations, Menus }
 internal sealed record QuickAction(string Label, Action Run, string Search = "", QuickCategory Category = QuickCategory.Tools)
 {
-    public string Title => Label.IndexOf(" · ", StringComparison.Ordinal) is var separator && separator >= 0
+    private readonly string plainTitle = Label.IndexOf(" · ", StringComparison.Ordinal) is var separator && separator >= 0
         ? Label[(separator + 3)..] : Label;
+    internal string? LocalizedTitle { get; init; }
+    public string Title => LocalizedTitle ?? plainTitle;
+    internal string RankTitle => Category == QuickCategory.Emoji && Title.IndexOf("  ", StringComparison.Ordinal) is >= 0 and var prefix
+        ? Title[(prefix + 2)..] : Title;
 
     public string Detail => Category is QuickCategory.Apps or QuickCategory.Files or QuickCategory.Shortcuts
         ? Search : Kind;
 
-    public string Kind => Category switch
+    public string Kind { get; } = Text(Category switch
     {
-        QuickCategory.Apps => "App",
-        QuickCategory.Files => Label.StartsWith("Folder · ", StringComparison.Ordinal) ? "Folder" : "File",
-        QuickCategory.Clipboard => "Clipboard",
-        QuickCategory.Shortcuts => "Shortcut",
-        QuickCategory.Windows => "Window",
-        QuickCategory.Menus => "Menu action",
-        QuickCategory.Calculations => "Calculation",
-        QuickCategory.Snippets => "Snippet",
-        QuickCategory.Emoji => "Emoji",
-        _ => "Tool"
-    };
+        QuickCategory.Apps => "CommandKindApp",
+        QuickCategory.Files => Label.StartsWith("Folder · ", StringComparison.Ordinal) ? "CommandKindFolder" : "CommandKindFile",
+        QuickCategory.Clipboard => "CommandCategoryClipboard",
+        QuickCategory.Shortcuts => "CommandKindShortcut",
+        QuickCategory.Windows => "TopBarWindow",
+        QuickCategory.Menus => "CommandKindMenu",
+        QuickCategory.Calculations => "CommandKindCalculation",
+        QuickCategory.Snippets => "CommandKindSnippet",
+        QuickCategory.Emoji => "CommandCategoryEmoji",
+        _ => "CommandKindTool"
+    });
 }
 
 internal sealed class QuickToolsFeature(QuickSurface surface, HotkeyService hotkeys, Func<AppSettings> settings, Action<AppSettings> save,
@@ -47,22 +54,23 @@ internal sealed class QuickToolsFeature(QuickSurface surface, HotkeyService hotk
         _ => "radial-menu"
     };
 
-    internal static string Title(QuickSurface surface) => surface switch
+    internal static string Title(QuickSurface surface) => ShellStrings.Text(surface switch
     {
-        QuickSurface.Command => "Command Bar",
-        QuickSurface.Panel => "Quick Panel",
-        _ => "Radial Menu"
-    };
+        QuickSurface.Command => "FirstRunCommand",
+        QuickSurface.Panel => "FeatureQuickPanel",
+        _ => "FeatureRadial"
+    });
 
     private Window? overlay;
     private Window? shortcutEditor;
     private Window? radialEditor;
-    private IDisposable? shortcut;
+    private CommandIndex? commandIndex;
+    private readonly Dictionary<string, string> querySelections = new(StringComparer.CurrentCultureIgnoreCase);
 
-    public void Start()
+    public void Start(FeatureContext context)
     {
         var key = surface == QuickSurface.Command ? 0x42u : surface == QuickSurface.Panel ? 0x56u : 0x52u;
-        shortcut = hotkeys.Register(Id(surface) + ".open", "Open " + Title(surface), 3, key, Open);
+        context.Own(hotkeys.Register(Id(surface) + ".open", string.Format(Text("CommandOpenSurface"), Title(surface)), 3, key, Open));
     }
 
     public void Dispose()
@@ -70,19 +78,19 @@ internal sealed class QuickToolsFeature(QuickSurface surface, HotkeyService hotk
         overlay?.Close();
         shortcutEditor?.Close();
         radialEditor?.Close();
-        shortcut?.Dispose();
-        shortcut = null;
+        commandIndex?.Dispose();
+        commandIndex = null;
     }
     public FrameworkElement SettingsView
     {
         get
         {
-            var open = UtilityUi.Button("Open " + Title(surface), Open);
+            var open = UtilityUi.Button(string.Format(Text("CommandOpenSurface"), Title(surface)), Open);
             if (surface == QuickSurface.Command)
             {
                 var controls = new StackPanel();
                 controls.Children.Add(open);
-                controls.Children.Add(UtilityUi.Toggle("Start with just the search field", settings().CommandBarCompact,
+                controls.Children.Add(UtilityUi.Toggle(Text("CommandCompactSetting"), settings().CommandBarCompact,
                     value => save(settings() with { CommandBarCompact = value })));
                 return controls;
             }
@@ -131,11 +139,11 @@ internal sealed class QuickToolsFeature(QuickSurface surface, HotkeyService hotk
 
     private IReadOnlyList<QuickAction> AvailableTools() =>
         tools().Where(tool => tool.Label != Title(surface)).Concat([
-            new("Toggle Dark Appearance", QuickToggles.ToggleTheme),
-            new("Show or Hide Desktop Icons", QuickToggles.ToggleDesktopIcons),
-            new("Lock Screen", QuickToggles.Lock),
-            new("Empty Recycle Bin", QuickToggles.EmptyRecycleBin),
-            new("Open File Explorer", () => UtilityUi.ShellOpen("explorer.exe")),
+            new("Toggle Dark Appearance", QuickToggles.ToggleTheme) { LocalizedTitle = Text("CommandToggleTheme") },
+            new("Show or Hide Desktop Icons", QuickToggles.ToggleDesktopIcons) { LocalizedTitle = Text("CommandToggleDesktop") },
+            new("Lock Screen", QuickToggles.Lock) { LocalizedTitle = Text("CommandLock") },
+            new("Empty Recycle Bin", QuickToggles.EmptyRecycleBin) { LocalizedTitle = Text("CommandEmptyRecycleBin") },
+            new("Open File Explorer", () => UtilityUi.ShellOpen("explorer.exe")) { LocalizedTitle = Text("TopBarOpenFiles") },
         ]).ToArray();
 
     private void ConfigureCommand(Window window, CommandBarView view, IntPtr target)
@@ -158,13 +166,20 @@ internal sealed class QuickToolsFeature(QuickSurface surface, HotkeyService hotk
                 if (category is QuickCategory.All or QuickCategory.Calculations && CommandMath.Solve(query) is { } result)
                     matches.Add(new(result, () => Clipboard.SetText(result), Category: QuickCategory.Calculations));
                 if (category is QuickCategory.All or QuickCategory.Clipboard)
-                    matches.AddRange((history()?.Matches(query) ?? []).Take(8)
-                        .Select(item => new QuickAction("Clipboard · " + item.Preview, () => ClipboardVault.Copy(item), Category: QuickCategory.Clipboard)));
+                    if (history() is { } clips)
+                        matches.AddRange(clips.Matches(query).Take(8).Select(item =>
+                            new QuickAction("Clipboard · " + item.Preview, async () =>
+                            {
+                                try { await clips.CopyAsync(item); }
+                                catch (Exception error) { MessageBox.Show(error.Message, Program.AppName); }
+                            }, Category: QuickCategory.Clipboard)));
             }
 
             IEnumerable<QuickAction> sources = baseTools;
             if (query.Length > 0 || category is QuickCategory.Apps or QuickCategory.Files)
                 sources = sources.Concat(localItems);
+            if (category == QuickCategory.Emoji || category == QuickCategory.All && query.Length > 0)
+                sources = sources.Concat(EmojiCatalog.Actions);
             if (indexedItems.Length > 0)
             {
                 var existing = localItems.Where(item => item.Category == QuickCategory.Files)
@@ -172,15 +187,26 @@ internal sealed class QuickToolsFeature(QuickSurface surface, HotkeyService hotk
                 sources = sources.Concat(indexedItems.Where(item => !existing.Contains(item.Search)));
             }
             var filtered = sources.Where(item => Matches(item, category, query));
-            if (query.Length > 0)
-                filtered = filtered.OrderBy(item => MatchRank(item, query));
-            matches.AddRange(filtered.Take(60));
+            if (query.Length == 0)
+                matches.AddRange(filtered.Take(60));
+            else
+            {
+                querySelections.TryGetValue(query, out var preferred);
+                var ranked = filtered.Select((item, index) => (Item: item,
+                    Rank: string.Equals(item.Label, preferred, StringComparison.Ordinal) ? -1 : MatchRank(item, query), Index: index));
+                var order = Comparer<(QuickAction Item, int Rank, int Index)>.Create((a, b) =>
+                    a.Rank != b.Rank ? a.Rank.CompareTo(b.Rank) : a.Index.CompareTo(b.Index));
+                matches.AddRange(TopResults.Select(ranked, 60, order).Select(result => result.Item));
+            }
             var selected = list.SelectedItem as QuickAction;
-            list.ItemsSource = matches;
+            var grouped = new ListCollectionView(matches);
+            grouped.GroupDescriptions.Add(new PropertyGroupDescription(nameof(QuickAction.Kind)));
+            list.ItemsSource = grouped;
             var keep = lastQuery == query && lastCategory == category && selected is not null
                 ? matches.FindIndex(item => item.Category == selected.Category && item.Label == selected.Label && item.Search == selected.Search)
                 : -1;
-            list.SelectedIndex = keep >= 0 ? keep : matches.Count == 0 ? -1 : 0;
+            if (keep >= 0) list.SelectedItem = matches[keep];
+            else list.SelectedIndex = matches.Count == 0 ? -1 : 0;
             if (keep < 0 && list.SelectedItem is { } first) list.ScrollIntoView(first);
             lastQuery = query;
             lastCategory = category;
@@ -203,68 +229,152 @@ internal sealed class QuickToolsFeature(QuickSurface surface, HotkeyService hotk
                 }
                 catch (Exception error) { SettingsStore.Log(error); }
             };
-        var indexTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(60) };
-        var indexing = false;
+        IDisposable? indexJob = null;
+        CancellationTokenSource? indexSearch = null;
+        bool indexRequested = false;
         var revision = 0;
         void QueueIndex()
         {
             revision++;
             indexedItems = [];
-            indexTimer.Stop();
-            if (search.Text.Trim().Length is >= 2 and <= 128 &&
-                view.Category is QuickCategory.All or QuickCategory.Files)
-                indexTimer.Start();
-        }
-        indexTimer.Tick += async (_, _) =>
-        {
-            if (indexing)
+            indexSearch?.Cancel();
+            indexJob?.Dispose();
+            indexJob = null;
+            indexRequested = false;
+            if (search.Text.Trim().Length is < 2 or > 128 ||
+                view.Category is not (QuickCategory.All or QuickCategory.Files))
                 return;
-            indexTimer.Stop();
-            indexing = true;
+            indexJob = UiScheduler.Current.At(window.Dispatcher, DateTimeOffset.UtcNow.AddMilliseconds(60), () =>
+            {
+                indexJob = null;
+                indexRequested = true;
+                _ = ReadIndexAsync();
+            });
+        }
+
+        async Task ReadIndexAsync()
+        {
+            if (!indexRequested || indexSearch is not null || !window.IsVisible)
+                return;
+
+            indexRequested = false;
+            using var cancellation = new CancellationTokenSource();
+            indexSearch = cancellation;
             var requested = revision;
             var query = search.Text.Trim();
+            var token = cancellation.Token;
             try
             {
-                var items = await Task.Run(() => IndexedFiles.Find(query).Select(path =>
-                    new QuickAction((Directory.Exists(path) ? "Folder · " : "File · ") + Path.GetFileName(path),
-                        () => UtilityUi.ShellOpen(path), path, QuickCategory.Files)).ToArray());
-                if (window.IsVisible && requested == revision)
+                var items = await Task.Run(() => IndexedFiles.Find(query, token).Select(path =>
+                {
+                    token.ThrowIfCancellationRequested();
+                    return new QuickAction((Directory.Exists(path) ? "Folder · " : "File · ") + Path.GetFileName(path),
+                        () => UtilityUi.ShellOpen(path), path, QuickCategory.Files);
+                }).ToArray(), token);
+                if (!token.IsCancellationRequested && window.IsVisible && requested == revision)
                 {
                     indexedItems = items;
                     Update();
                 }
             }
+            catch (OperationCanceledException) when (token.IsCancellationRequested) { }
             catch (Exception error) { SettingsStore.Log(error); }
-            finally { indexing = false; }
-        };
+            finally
+            {
+                indexSearch = null;
+                if (indexRequested)
+                    _ = ReadIndexAsync();
+            }
+        }
         view.FilterChanged += QueueIndex;
         window.Closed += (_, _) =>
         {
             revision++;
-            indexTimer.Stop();
+            indexRequested = false;
+            indexJob?.Dispose();
+            indexJob = null;
+            indexSearch?.Cancel();
+            view.FilterChanged -= QueueIndex;
         };
-        baseTools.Insert(0, new("Manage Command Shortcuts", OpenCommandShortcuts));
+        baseTools.Insert(0, new("Manage Command Shortcuts", OpenCommandShortcuts) { LocalizedTitle = Text("CommandManageShortcuts") });
         baseTools.InsertRange(0, settings().CommandShortcuts.Select(item => new QuickAction(item.Name, item.Open, item.Target, QuickCategory.Shortcuts)));
-        baseTools.AddRange(WindowService.Enumerate().Select(item => new QuickAction("Window · " + item.Title,
-            () => { if (WindowService.ProcessId(item.Handle) == item.ProcessId) WindowService.Activate(item.Handle); }, Category: QuickCategory.Windows)));
+        window.Loaded += (_, _) =>
+        {
+            _ = window.Dispatcher.InvokeAsync(async () =>
+            {
+                try
+                {
+                    var windows = await Task.Run(WindowService.Enumerate);
+                    if (!window.IsVisible) return;
+                    baseTools.AddRange(windows.Select(item => new QuickAction("Window · " + item.Title,
+                        () => { if (WindowService.ProcessId(item.Handle) == item.ProcessId) WindowService.Activate(item.Handle); },
+                        Category: QuickCategory.Windows)));
+                    Update();
+                }
+                catch (Exception error) { SettingsStore.Log(error); }
+            }, DispatcherPriority.Background);
+        };
         baseTools.AddRange(settings().TextSnippets.Select(snippet => new QuickAction("Snippet · " + snippet.Trigger,
             () => Clipboard.SetText(SnippetText.Expand(snippet.Text, DateTime.Now, Clipboard.GetText)), snippet.Text, QuickCategory.Snippets)));
-        baseTools.AddRange(Emoji.Select(item => new QuickAction(item.Symbol + "  " + item.Name, () => Clipboard.SetText(item.Symbol), "emoji", QuickCategory.Emoji)));
-        window.Loaded += async (_, _) =>
+        CommandIndex? mountedIndex = null;
+        int refreshQueued = 0;
+        int localRequest = 0;
+        void QueueLocalRefresh()
         {
-            localItems = await Task.Run(LocalIndex);
-            if (window.IsVisible)
-                Update();
+            if (Interlocked.Exchange(ref refreshQueued, 1) != 0)
+                return;
+            _ = window.Dispatcher.InvokeAsync(() =>
+            {
+                Interlocked.Exchange(ref refreshQueued, 0);
+                _ = RefreshLocalAsync();
+            }, DispatcherPriority.Background);
+        }
+        async Task RefreshLocalAsync()
+        {
+            if (mountedIndex is not { } index || !window.IsVisible)
+                return;
+            int requested = ++localRequest;
+            try
+            {
+                var found = await index.ReadAsync();
+                if (mountedIndex == index && requested == localRequest && window.IsVisible)
+                {
+                    localItems = found;
+                    Update();
+                }
+            }
+            catch (Exception error) { SettingsStore.Log(error); }
+        }
+        window.Loaded += (_, _) =>
+        {
+            mountedIndex = commandIndex ??= new CommandIndex();
+            mountedIndex.PackageCatalogChanged += QueueLocalRefresh;
+            _ = RefreshLocalAsync();
+        };
+        window.Closed += (_, _) =>
+        {
+            if (mountedIndex is not null)
+                mountedIndex.PackageCatalogChanged -= QueueLocalRefresh;
+            mountedIndex = null;
         };
         view.FilterChanged += Update;
-        view.Chosen += item => Execute(window, item);
+        view.Chosen += item =>
+        {
+            string chosenQuery = search.Text.Trim();
+            if (chosenQuery.Length > 0)
+            {
+                if (querySelections.Count >= 128 && !querySelections.ContainsKey(chosenQuery))
+                    querySelections.Remove(querySelections.Keys.First());
+                querySelections[chosenQuery] = item.Label;
+            }
+            Execute(window, item);
+        };
         Update();
     }
 
     private static int MatchRank(QuickAction item, string query)
     {
-        var separator = item.Label.IndexOf(" · ", StringComparison.Ordinal);
-        var title = separator < 0 ? item.Label : item.Label[(separator + 3)..];
+        var title = item.RankTitle;
         if (string.Equals(title, query, StringComparison.CurrentCultureIgnoreCase)) return 0;
         if (title.StartsWith(query, StringComparison.CurrentCultureIgnoreCase)) return 1;
         return title.Contains(query, StringComparison.CurrentCultureIgnoreCase) ? 2 : 3;
@@ -275,7 +385,7 @@ internal sealed class QuickToolsFeature(QuickSurface surface, HotkeyService hotk
         try
         {
             if (!WindowService.IsApplicationWindow(target) || WindowService.ProcessId(target) != process)
-                throw new InvalidOperationException("The app window is no longer available.");
+                throw new InvalidOperationException(Text("CommandWindowGone"));
             await Task.Run(item.Run);
         }
         catch (Exception error)
@@ -288,13 +398,15 @@ internal sealed class QuickToolsFeature(QuickSurface surface, HotkeyService hotk
     internal static bool Matches(QuickAction item, QuickCategory category, string query) =>
         (category == QuickCategory.All || item.Category == category) &&
         (item.Label.Contains(query, StringComparison.CurrentCultureIgnoreCase) ||
+         item.Title.Contains(query, StringComparison.CurrentCultureIgnoreCase) ||
+         item.Kind.Contains(query, StringComparison.CurrentCultureIgnoreCase) ||
          item.Search.Contains(query, StringComparison.CurrentCultureIgnoreCase));
 
     internal static string ResultCount(int count) => count switch
     {
-        0 => "No matching results",
-        1 => "1 result",
-        _ => $"{count} results"
+        0 => Text("CommandNoResults"),
+        1 => Text("CommandOneResult"),
+        _ => string.Format(Text("CommandResultsCount"), count)
     };
 
     internal static IEnumerable<QuickAction> OrderFavorites(IEnumerable<QuickAction> tools, List<string> favorites) =>
@@ -317,41 +429,4 @@ internal sealed class QuickToolsFeature(QuickSurface surface, HotkeyService hotk
         }
     }
 
-    private static QuickAction[] LocalIndex()
-    {
-        var items = new List<QuickAction>();
-        foreach (var folder in new[] { Environment.SpecialFolder.Programs, Environment.SpecialFolder.CommonPrograms })
-        {
-            var path = Environment.GetFolderPath(folder);
-            try
-            {
-                foreach (var item in Directory.EnumerateFiles(path, "*.lnk", new EnumerationOptions
-                    { RecurseSubdirectories = true, IgnoreInaccessible = true, MaxRecursionDepth = 6,
-                      AttributesToSkip = FileAttributes.ReparsePoint }).Take(500))
-                    items.Add(new("App · " + Path.GetFileNameWithoutExtension(item), () => UtilityUi.ShellOpen(item), item, QuickCategory.Apps));
-            }
-            catch (Exception error) when (error is IOException or ArgumentException or UnauthorizedAccessException) { }
-        }
-        items.AddRange(PackagedApps.Find());
-        foreach (var path in new[] { Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
-            Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), IslandDownloads.Folder() }
-            .Where(path => !string.IsNullOrWhiteSpace(path)).Distinct(StringComparer.OrdinalIgnoreCase))
-        {
-            try
-            {
-                foreach (var item in new DirectoryInfo(path).EnumerateFileSystemInfos("*",
-                    new EnumerationOptions { IgnoreInaccessible = true, AttributesToSkip = FileAttributes.ReparsePoint }).Take(250))
-                    items.Add(new((item is DirectoryInfo ? "Folder · " : "File · ") + item.Name,
-                        () => UtilityUi.ShellOpen(item.FullName), item.FullName, QuickCategory.Files));
-            }
-            catch (Exception error) when (error is IOException or ArgumentException or UnauthorizedAccessException) { }
-        }
-        return items.ToArray();
-    }
-
-    private static readonly (string Symbol, string Name)[] Emoji =
-    [
-        ("😀","Smile"),("😂","Laugh"),("❤️","Heart"),("👍","Thumbs Up"),("✅","Check"),("✨","Sparkles"),
-        ("🎉","Party"),("🔥","Fire"),("💡","Idea"),("👀","Eyes"),("🙏","Thanks"),("🚀","Rocket")
-    ];
 }

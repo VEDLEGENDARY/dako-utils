@@ -67,16 +67,16 @@ internal static class CommandBarChrome
     internal static StackPanel Hints()
     {
         var hints = new StackPanel { Orientation = Orientation.Horizontal };
-        Add("↑↓", "Select");
-        Add("Enter", "Run");
-        Add("Esc", "Back");
+        Add("↑↓", ShellStrings.Text("CommandSelectHint"));
+        Add("Enter", ShellStrings.Text("CommandRunHint"));
+        Add("Esc", ShellStrings.Text("CommandBackHint"));
         return hints;
 
         void Add(string key, string action)
         {
             hints.Children.Add(new KeyCap(key) { Margin = new Thickness(8, 0, 3, 0) });
-            var text = new TextBlock { Text = action, FontSize = 11, VerticalAlignment = VerticalAlignment.Center };
-            text.SetResourceReference(TextBlock.ForegroundProperty, "Label.Secondary");
+            var text = new TextBlock { Text = action, VerticalAlignment = VerticalAlignment.Center };
+            text.SetResourceReference(FrameworkElement.StyleProperty, "Type.Caption");
             hints.Children.Add(text);
         }
     }

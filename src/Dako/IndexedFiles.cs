@@ -3,13 +3,15 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
+using System.Threading;
 
 namespace Dako;
 
 internal static class IndexedFiles
 {
-    internal static string[] Find(string query)
+    internal static string[] Find(string query, CancellationToken cancellation = default)
     {
+        cancellation.ThrowIfCancellationRequested();
         if (query.Length is < 2 or > 128 || query.Any(char.IsControl))
             return [];
         object? connection = null;
@@ -27,13 +29,16 @@ internal static class IndexedFiles
             ado.ConnectionTimeout = 3;
             ado.CommandTimeout = 3;
             ado.Open("Provider=Search.CollatorDSO;Extended Properties='Application=Windows';");
+            cancellation.ThrowIfCancellationRequested();
             rows = ado.Execute(Query(query));
+            cancellation.ThrowIfCancellationRequested();
             dynamic records = rows!;
             fields = records.Fields;
             pathField = ((dynamic)fields!).Item(0);
             var result = new List<string>();
             while (!records.EOF)
             {
+                cancellation.ThrowIfCancellationRequested();
                 if (((dynamic)pathField!).Value is string path && Path.IsPathFullyQualified(path))
                     result.Add(path);
                 records.MoveNext();

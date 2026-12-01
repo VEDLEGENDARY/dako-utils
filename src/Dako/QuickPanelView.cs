@@ -77,7 +77,12 @@ internal static class QuickPanelView
                 ? QuickToolsFeature.OrderFavorites(actions, settings.QuickPanelFavorites)
                     .Where(item => QuickToolsFeature.Matches(item, QuickCategory.All, query)).Take(60).ToArray()
                 : (history()?.Matches(query) ?? []).Take(60).Select(item =>
-                    new QuickAction(item.Preview, () => ClipboardVault.Copy(item), Category: QuickCategory.Clipboard)).ToArray();
+                    new QuickAction(item.Preview, async () =>
+                    {
+                        if (history() is not { } clipboard) return;
+                        try { await clipboard.CopyAsync(item); }
+                        catch (Exception error) { MessageBox.Show(error.Message, Program.AppName); }
+                    }, Category: QuickCategory.Clipboard)).ToArray();
             list.ItemsSource = matches;
             list.SelectedItem = previous is not null && matches.Contains(previous) ? previous : matches.FirstOrDefault();
             count.Text = QuickToolsFeature.ResultCount(matches.Length);
@@ -97,7 +102,7 @@ internal static class QuickPanelView
             var tile = new Button
             {
                 Width = 76, Height = 76, Margin = new Thickness(0, 0, 6, 0), ToolTip = item.Label,
-                Style = QuickSurfaceTheme.Style("QuickTile"), Padding = new Thickness(4)
+                Style = OverlayHost.ShellStyle("QuickTile"), Padding = new Thickness(4)
             };
             var body = new StackPanel { Width = 66 };
             body.Children.Add(new CommandResultIcon { DataContext = item, Margin = new Thickness(0, 0, 0, 3) });

@@ -7,10 +7,12 @@ using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
-using System.Windows.Media;
 using System.Windows.Threading;
+using Dako.Controls;
+using static Dako.ShellStrings;
 
 namespace Dako;
 
@@ -19,23 +21,21 @@ internal sealed class SnippetsFeature(InputHookService hooks, HotkeyService hotk
 {
     internal const string Id = "text-snippets";
     private readonly Dispatcher ui = Dispatcher.CurrentDispatcher;
-    private IDisposable? shortcut;
     private IDisposable? subscription;
-    private WindowEvents? foreground;
+    private IDisposable? foreground;
     private Window? picker;
     private IntPtr pickerTarget;
     private bool running;
-    private bool collectTrigger;
+    private readonly SnippetTrigger triggerState = new(TextSnippet.MaxTriggerLength);
     private bool swallowTab;
     private IntPtr typingWindow;
-    private string prefix = string.Empty;
     private long lastCharacter;
     private TypingContext? context;
 
-    public void Start()
+    public void Start(FeatureContext feature)
     {
         running = true;
-        try { shortcut = hotkeys.Register("snippets.open", "Open Snippet Menu", 3, 0x4B, () => OpenPicker(WindowService.Foreground)); }
+        try { feature.Own(hotkeys.Register("snippets.open", Text("SnippetOpen"), 3, 0x4B, () => OpenPicker(WindowService.Foreground))); }
         catch (Win32Exception error) { SettingsStore.Log(error); }
         SettingsChanged();
     }
@@ -51,15 +51,25 @@ internal sealed class SnippetsFeature(InputHookService hooks, HotkeyService hotk
         SetTypingContext(WindowService.Foreground);
         if (subscription is not null)
             return;
-        foreground = new(3, 3, (_, window) => SetTypingContext(window));
-        subscription = hooks.Subscribe(HandleKey, ResetOnClick);
+        var windows = WindowCatalog.WatchForeground(SetTypingContext);
+        try
+        {
+            subscription = hooks.Subscribe(HandleKey, ResetOnClick, mouseMoves: false);
+            foreground = windows;
+        }
+        catch
+        {
+            windows.Dispose();
+            Volatile.Write(ref context, null);
+            throw;
+        }
     }
 
     private void SetTypingContext(IntPtr window)
     {
         TypingContext? next = null;
         var settings = read();
-        if (WindowService.IsApplicationWindow(window) && !WindowService.IsFullscreen(window) && UsesUsLayout(window) &&
+        if (WindowService.IsApplicationWindow(window) && !WindowService.IsFullscreen(window) &&
             WindowAppInfo.Executable(WindowService.ProcessId(window)) is { } executable &&
             settings.SnippetApps.Contains(executable, StringComparer.OrdinalIgnoreCase))
         {
@@ -70,7 +80,7 @@ internal sealed class SnippetsFeature(InputHookService hooks, HotkeyService hotk
 
     private bool ResetOnClick(InputHookService.InputEvent mouse)
     {
-        if (collectTrigger && (mouse.Flags & 1) == 0 && mouse.Message is 0x201 or 0x204 or 0x207 or 0x20B)
+        if (triggerState.Collecting && (mouse.Flags & 1) == 0 && mouse.Message is 0x201 or 0x204 or 0x207 or 0x20B)
             ClearTrigger();
         return false;
     }
@@ -94,65 +104,53 @@ internal sealed class SnippetsFeature(InputHookService hooks, HotkeyService hotk
             ClearTrigger();
             return false;
         }
-        var modifier = InputInjection.Held(0x10) || InputInjection.Held(0x11) || InputInjection.Held(0x12)
-            || InputInjection.Held(0x5B) || InputInjection.Held(0x5C);
+        if (key.Code is 0x10 or 0xA0 or 0xA1)
+            return false;
+        bool control = InputInjection.Held(0x11);
+        bool alt = InputInjection.Held(0x12);
+        bool altGr = control && InputInjection.Held(0xA5) && !InputInjection.Held(0xA4) && !InputInjection.Held(0xA3);
+        bool command = ((control || alt) && !altGr) || InputInjection.Held(0x5B) || InputInjection.Held(0x5C);
         var now = Environment.TickCount64;
-        if (target.Window != typingWindow || modifier || now - lastCharacter > 3000)
+        if (target.Window != typingWindow || command || now - lastCharacter > 3000)
             ClearTrigger();
-        if (modifier)
+        if (command)
             return false;
 
-        if (key.Code == 0xBA)
-        {
-            if (!UsesUsLayout(target.Window))
-            {
-                ClearTrigger();
-                return false;
-            }
-            collectTrigger = true;
-            lastCharacter = now;
-            typingWindow = target.Window;
-            prefix = string.Empty;
-        }
-        else if (collectTrigger && key.Code is >= 0x30 and <= 0x39 or >= 0x41 and <= 0x5A)
-        {
-            prefix += (char)key.Code;
-            lastCharacter = now;
-            if (prefix.Length > TextSnippet.MaxTriggerLength)
-                ClearTrigger();
-        }
-        else if (collectTrigger && key.Code == 0x08 && prefix.Length > 0)
-        {
-            prefix = prefix[..^1];
-            lastCharacter = now;
-        }
-        else if (collectTrigger && key.Code == 0x09 && target.Snippets.TryGetValue(prefix, out var snippet))
-        {
-            if (!UsesUsLayout(target.Window))
-            {
-                ClearTrigger();
-                return false;
-            }
-            var erase = prefix.Length + 1;
+        var layout = KeyboardLayout(target.Window);
+        if (layout != typingLayout && triggerState.Collecting)
             ClearTrigger();
+        if (key.Code == 0x09)
+        {
+            var prefix = triggerState.Take();
+            ClearTrigger();
+            if (prefix is null || altGr || InputInjection.Held(0x10) || !target.Snippets.TryGetValue(prefix, out var snippet))
+                return false;
+
             swallowTab = true;
             ui.BeginInvoke(() =>
             {
-                if (ReferenceEquals(Volatile.Read(ref context), target) && UsesUsLayout(target.Window))
-                    ApplySnippet(target.Window, snippet, erase);
+                if (ReferenceEquals(Volatile.Read(ref context), target) && KeyboardLayout(target.Window) == layout)
+                    ApplySnippet(target.Window, snippet, prefix.Length + 1);
             }, DispatcherPriority.Input);
             return true;
         }
-        else
+
+        bool keepingTrigger = key.Code == 0x08 && !altGr ? triggerState.Backspace() : triggerState.Feed(TranslateKey(key, layout, altGr));
+        if (!keepingTrigger)
+        {
             ClearTrigger();
+            return false;
+        }
+        lastCharacter = now;
+        typingWindow = target.Window;
+        typingLayout = layout;
         return false;
     }
 
     private void ClearTrigger()
     {
-        collectTrigger = false;
+        triggerState.Reset();
         typingWindow = IntPtr.Zero;
-        prefix = string.Empty;
     }
 
     private void StopInline()
@@ -168,11 +166,48 @@ internal sealed class SnippetsFeature(InputHookService hooks, HotkeyService hotk
         foreground = null;
     }
 
-    private static bool UsesUsLayout(IntPtr window)
+    private IntPtr typingLayout;
+    private readonly byte[] keyState = new byte[256];
+    private readonly char[] translatedKey = new char[8];
+
+    private static IntPtr KeyboardLayout(IntPtr window)
     {
         var thread = GetWindowThreadProcessId(window, out _);
-        return (GetKeyboardLayout(thread).ToInt64() & 0xffff) == 0x0409;
+        return thread == 0 ? IntPtr.Zero : GetKeyboardLayout(thread);
     }
+
+    private char TranslateKey(InputHookService.InputEvent key, IntPtr layout, bool altGr)
+    {
+        const int shift = 0x10;
+        const int control = 0x11;
+        const int alt = 0x12;
+        const int caps = 0x14;
+        const int leftControl = 0xA2;
+        const int rightAlt = 0xA5;
+        const uint preserveKeyboardState = 4;
+        if (layout == IntPtr.Zero || key.Code is < 0x20 or > 0xfe)
+            return '\0';
+        keyState[shift] = InputInjection.Held(shift) ? (byte)0x80 : (byte)0;
+        keyState[caps] = (byte)(GetKeyState(caps) & 1);
+        keyState[control] = keyState[leftControl] = keyState[alt] = keyState[rightAlt] = altGr ? (byte)0x80 : (byte)0;
+        var code = (uint)key.Code;
+        var scan = key.ScanCode != 0 ? key.ScanCode : MapVirtualKeyEx(code, 0, layout);
+        var count = ToUnicodeEx(code, scan, keyState, translatedKey, translatedKey.Length, preserveKeyboardState, layout);
+        var character = SnippetTrigger.SingleCharacter(count, translatedKey[0]);
+        if (!altGr || character == '\0')
+            return character;
+        var mapping = VkKeyScanExW(character, layout);
+        return mapping != -1 && (mapping & 0xff) == key.Code && (mapping & 0x600) == 0x600 ? character : '\0';
+    }
+
+    [DllImport("user32.dll")]
+    private static extern short GetKeyState(int key);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern uint MapVirtualKeyEx(uint code, uint type, IntPtr layout);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+    private static extern int ToUnicodeEx(uint code, uint scan, byte[] state, [Out] char[] text, int length, uint flags, IntPtr layout);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+    private static extern short VkKeyScanExW(char character, IntPtr layout);
 
     private void ApplySnippet(IntPtr target, TextSnippet snippet, int erase)
     {
@@ -199,38 +234,59 @@ internal sealed class SnippetsFeature(InputHookService hooks, HotkeyService hotk
         if (!WindowService.IsApplicationWindow(target) || WindowService.IsFullscreen(target))
             return;
         pickerTarget = target;
-        var overlay = OverlayHost.Create("Text Snippets", true, 430, 400);
+        var overlay = OverlayHost.Create(Text("FeatureSnippets"), true, 430, 400);
         picker = overlay;
+        UtilityUi.ApplyTheme(overlay.Resources);
         var column = new DockPanel { Margin = new Thickness(14) };
-        var search = new TextBox { ToolTip = "Search snippets", Padding = new Thickness(5), Margin = new Thickness(0, 0, 0, 8) };
-        System.Windows.Automation.AutomationProperties.SetName(search, "Search snippets");
+        var search = new SearchField(Text("SnippetSearch"));
+        search.SetResourceReference(FrameworkElement.MarginProperty, "Spacing.After8");
         DockPanel.SetDock(search, Dock.Top);
         column.Children.Add(search);
         var list = new ListBox();
-        column.Children.Add(list);
+        list.SetResourceReference(Control.StyleProperty, "ShellList");
+        AutomationProperties.SetName(list, Text("SnippetResults"));
+        var emptyText = UtilityUi.Text("");
+        var empty = new Border { Child = emptyText, VerticalAlignment = VerticalAlignment.Top };
+        empty.SetResourceReference(Border.StyleProperty, "Surface.Empty");
+        AutomationProperties.SetLiveSetting(emptyText, AutomationLiveSetting.Polite);
+        var results = new Grid();
+        results.Children.Add(list);
+        results.Children.Add(empty);
+        column.Children.Add(results);
         void Populate()
         {
+            var previous = (list.SelectedItem as ListBoxItem)?.Tag as TextSnippet;
             list.Items.Clear();
-            var query = search.Text;
-            foreach (var snippet in read().TextSnippets.Where(item => item.Trigger.Contains(query, StringComparison.OrdinalIgnoreCase)
+            var query = search.Editor.Text.Trim();
+            var available = read().TextSnippets;
+            foreach (var snippet in available.Where(item => item.Trigger.Contains(query, StringComparison.OrdinalIgnoreCase)
                 || item.Text.Contains(query, StringComparison.CurrentCultureIgnoreCase)))
-                list.Items.Add(new ListBoxItem { Tag = snippet, Content = $";{snippet.Trigger}   {FirstLine(snippet.Text)}" });
-            if (list.Items.Count > 0)
+            {
+                var row = new ListBoxItem { Tag = snippet, Content = $";{snippet.Trigger}   {FirstLine(snippet.Text)}" };
+                list.Items.Add(row);
+                if (snippet == previous) list.SelectedItem = row;
+            }
+            if (list.SelectedIndex < 0 && list.Items.Count > 0)
                 list.SelectedIndex = 0;
+            empty.Visibility = list.Items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+            list.Visibility = list.Items.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+            emptyText.Text = Text(available.Count == 0 ? "SnippetEmpty" : "SnippetNoMatches");
         }
         void Select()
         {
             if ((list.SelectedItem as ListBoxItem)?.Tag is TextSnippet snippet)
                 _ = InsertFromPicker(snippet);
         }
-        search.TextChanged += (_, _) => Populate();
+        search.Editor.TextChanged += (_, _) => Populate();
         list.MouseDoubleClick += (_, _) => Select();
         overlay.PreviewKeyDown += (_, input) =>
         {
             switch (input.Key)
             {
                 case Key.Enter: Select(); break;
-                case Key.Escape: ClosePicker(); break;
+                case Key.Escape:
+                    if (!search.ClearFirst()) ClosePicker();
+                    break;
                 case Key.Down:
                 case Key.Up:
                     if (list.Items.Count > 0)
@@ -253,7 +309,7 @@ internal sealed class SnippetsFeature(InputHookService hooks, HotkeyService hotk
         Populate();
         overlay.Show();
         overlay.Activate();
-        search.Focus();
+        search.Editor.Focus();
     }
 
     private async Task InsertFromPicker(TextSnippet snippet)
@@ -289,8 +345,6 @@ internal sealed class SnippetsFeature(InputHookService hooks, HotkeyService hotk
         running = false;
         ClosePicker();
         StopInline();
-        shortcut?.Dispose();
-        shortcut = null;
     }
 
     public FrameworkElement SettingsView
@@ -298,9 +352,9 @@ internal sealed class SnippetsFeature(InputHookService hooks, HotkeyService hotk
         get
         {
             var panel = new StackPanel { Margin = new Thickness(0, 12, 0, 0) };
-            panel.Children.Add(Label("Text Snippets", true));
-            var open = new Button { Content = "Open Snippet Menu", ToolTip = hotkeys.Describe("snippets.open") };
-            open.Click += (_, _) => OpenPicker(panelTarget());
+            panel.Children.Add(Label(Text("FeatureSnippets"), true));
+            var open = UtilityUi.Button(Text("SnippetOpen"), () => OpenPicker(panelTarget()));
+            open.ToolTip = hotkeys.Describe("snippets.open");
             panel.Children.Add(open);
             AddEditor(panel);
             AddApplications(panel);
@@ -310,17 +364,18 @@ internal sealed class SnippetsFeature(InputHookService hooks, HotkeyService hotk
 
     private void AddEditor(StackPanel panel)
     {
-        var saved = read().TextSnippets;
-        var list = new ComboBox { ItemsSource = saved, DisplayMemberPath = nameof(TextSnippet.Trigger) };
+        var list = new ComboBox { ItemsSource = read().TextSnippets, DisplayMemberPath = nameof(TextSnippet.Trigger) };
+        AutomationProperties.SetName(list, Text("SnippetSavedList"));
         var trigger = new TextBox { MaxLength = TextSnippet.MaxTriggerLength };
-        System.Windows.Automation.AutomationProperties.SetName(trigger, "Snippet trigger");
+        AutomationProperties.SetName(trigger, Text("SnippetTrigger"));
         var content = new TextBox
         {
             AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, Height = 75, MaxLength = 16384,
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto
         };
-        System.Windows.Automation.AutomationProperties.SetName(content, "Snippet text");
+        AutomationProperties.SetName(content, Text("SnippetBody"));
         var label = Label(string.Empty);
+        AutomationProperties.SetLiveSetting(label, AutomationLiveSetting.Polite);
         list.SelectionChanged += (_, _) =>
         {
             var selected = list.SelectedItem as TextSnippet;
@@ -328,39 +383,40 @@ internal sealed class SnippetsFeature(InputHookService hooks, HotkeyService hotk
             content.Text = selected?.Text ?? string.Empty;
             label.Text = string.Empty;
         };
+        panel.Children.Add(Label(Text("SnippetSavedList")));
         panel.Children.Add(list);
-        panel.Children.Add(Label("Trigger"));
+        panel.Children.Add(Label(Text("SnippetTrigger")));
         panel.Children.Add(trigger);
-        panel.Children.Add(Label("Text"));
+        panel.Children.Add(Label(Text("SnippetBody")));
         panel.Children.Add(content);
-        panel.Children.Add(Label("Variables: {{date}}, {{time}}, {{datetime}}, {{iso-date}}, {{iso-time}}, {{clipboard}}"));
+        panel.Children.Add(Label(Text("SnippetVariables")));
         var preview = new TextBox { IsReadOnly = true, TextWrapping = TextWrapping.Wrap, MaxHeight = 100,
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Visibility = Visibility.Collapsed };
-        System.Windows.Automation.AutomationProperties.SetName(preview, "Snippet preview");
+        AutomationProperties.SetName(preview, Text("SnippetPreview"));
         content.TextChanged += (_, _) => preview.Visibility = Visibility.Collapsed;
-        panel.Children.Add(UtilityUi.Button("Preview Expansion", () =>
+        panel.Children.Add(UtilityUi.Button(Text("SnippetShowPreview"), () =>
         {
-            preview.Text = SnippetText.Expand(content.Text, DateTime.Now, () => "[clipboard text]");
+            preview.Text = SnippetText.Expand(content.Text, DateTime.Now, () => Text("SnippetClipboardPlaceholder"));
             preview.Visibility = Visibility.Visible;
         }));
         panel.Children.Add(preview);
         panel.Children.Add(label);
         var buttons = new System.Windows.Controls.Primitives.UniformGrid { Rows = 1 };
-        var add = new Button { Content = "New" };
-        add.Click += (_, _) =>
+        var add = UtilityUi.Button(Text("SnippetNew"), () =>
         {
             list.SelectedIndex = -1;
             trigger.Clear();
             content.Clear();
             trigger.Focus();
-        };
-        var store = new Button { Content = "Save" };
-        store.Click += (_, _) =>
+            label.Text = "";
+        });
+        var store = UtilityUi.Button(Text("SnippetSave"), () =>
         {
             var name = trigger.Text.Trim();
-            if (!TextSnippet.ValidTrigger(name) || string.IsNullOrWhiteSpace(content.Text) || content.Text.Contains('\0'))
+            var body = content.Text;
+            if (!TextSnippet.ValidTrigger(name) || string.IsNullOrWhiteSpace(body) || body.Contains('\0'))
             {
-                label.Text = "Use 1–30 letters or digits and enter snippet text.";
+                label.Text = Text("SnippetInvalid");
                 return;
             }
             var before = (list.SelectedItem as TextSnippet)?.Trigger;
@@ -368,21 +424,35 @@ internal sealed class SnippetsFeature(InputHookService hooks, HotkeyService hotk
             var updated = current.TextSnippets.Where(item => !string.Equals(item.Trigger, before, StringComparison.OrdinalIgnoreCase)).ToList();
             if (updated.Any(item => string.Equals(item.Trigger, name, StringComparison.OrdinalIgnoreCase)))
             {
-                label.Text = "This trigger is already in use.";
+                label.Text = Text("SnippetDuplicate");
                 return;
             }
-            updated.Add(new(name, content.Text));
+            updated.Add(new(name, body));
             save(current with { TextSnippets = updated.OrderBy(item => item.Trigger, StringComparer.OrdinalIgnoreCase).ToList() });
-        };
-        var remove = new Button { Content = "Delete" };
-        remove.Click += (_, _) =>
+            var accepted = read().TextSnippets;
+            if (accepted.FirstOrDefault(item => item.Trigger == name && item.Text == body) is { } snippet)
+            {
+                list.ItemsSource = accepted;
+                list.SelectedItem = snippet;
+                label.Text = Text("SnippetSaved");
+            }
+        });
+        var remove = UtilityUi.Button(Text("SnippetDelete"), () =>
         {
             if (list.SelectedItem is TextSnippet selected)
             {
                 var current = read();
                 save(current with { TextSnippets = current.TextSnippets.Where(item => item != selected).ToList() });
+                var accepted = read().TextSnippets;
+                if (accepted.Contains(selected)) return;
+                list.ItemsSource = accepted;
+                list.SelectedIndex = -1;
+                trigger.Clear();
+                content.Clear();
+                label.Text = Text("SnippetDeleted");
+                trigger.Focus();
             }
-        };
+        });
         buttons.Children.Add(add);
         buttons.Children.Add(store);
         buttons.Children.Add(remove);
@@ -391,46 +461,54 @@ internal sealed class SnippetsFeature(InputHookService hooks, HotkeyService hotk
 
     private void AddApplications(StackPanel panel)
     {
-        panel.Children.Add(Label("Inline Expansion", true));
-        panel.Children.Add(Label("In allowed apps using the US keyboard layout, type ;trigger and press Tab."));
-        foreach (var path in read().SnippetApps.Order(StringComparer.OrdinalIgnoreCase))
-        {
-            var executable = path;
-            var remove = new Button { Content = $"Remove {Path.GetFileNameWithoutExtension(path)}", ToolTip = path };
-            remove.Click += (_, _) =>
-            {
-                var current = read();
-                var apps = new HashSet<string>(current.SnippetApps, StringComparer.OrdinalIgnoreCase);
-                apps.Remove(executable);
-                save(current with { SnippetApps = apps });
-            };
-            panel.Children.Add(remove);
-        }
-
-        var browse = new Button { Content = "Allow Inline Expansion in App…" };
+        panel.Children.Add(Label(Text("SnippetInline"), true));
+        panel.Children.Add(Label(Text("SnippetInlineHint")));
+        var applications = new StackPanel();
+        panel.Children.Add(applications);
+        var browse = new Button { Content = Text("SnippetAllowApp"), Margin = new Thickness(2) };
+        browse.SetResourceReference(FrameworkElement.StyleProperty, "Surface.Action");
         browse.Click += (_, _) =>
         {
-            var dialog = new Microsoft.Win32.OpenFileDialog { Filter = "Windows applications (*.exe)|*.exe" };
+            var dialog = new Microsoft.Win32.OpenFileDialog { Filter = Text("SnippetApplicationFilter") + "|*.exe" };
             if (dialog.ShowDialog() == true)
             {
                 var current = read();
                 save(current with { SnippetApps = new HashSet<string>(current.SnippetApps, StringComparer.OrdinalIgnoreCase) { dialog.FileName } });
+                UpdateApplications();
             }
         };
         panel.Children.Add(browse);
+        UpdateApplications();
+
+        void UpdateApplications()
+        {
+            applications.Children.Clear();
+            foreach (var path in read().SnippetApps.Order(StringComparer.OrdinalIgnoreCase))
+            {
+                var remove = UtilityUi.Button(string.Format(Text("SnippetDisallowApp"), Path.GetFileNameWithoutExtension(path)), () =>
+                {
+                    var current = read();
+                    var apps = new HashSet<string>(current.SnippetApps, StringComparer.OrdinalIgnoreCase);
+                    apps.Remove(path);
+                    save(current with { SnippetApps = apps });
+                    if (read().SnippetApps.Contains(path)) return;
+                    UpdateApplications();
+                    browse.Focus();
+                });
+                remove.ToolTip = path;
+                applications.Children.Add(remove);
+            }
+        }
     }
 
     private static string FirstLine(string text)
     {
-        var line = text.Split('\n', '\r')[0];
-        return line.Length > 65 ? line[..65] + "…" : line;
+        int end = text.AsSpan().IndexOfAny('\n', '\r');
+        int length = end < 0 ? text.Length : end;
+        return length > 65 ? text[..65] + "…" : text[..length];
     }
 
-    private static TextBlock Label(string text, bool header = false) => new()
-    {
-        Text = text, Foreground = Brushes.White, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 4),
-        FontWeight = header ? FontWeights.SemiBold : FontWeights.Normal
-    };
+    private static TextBlock Label(string text, bool header = false) => UtilityUi.Text(text, header ? 17 : 12);
 
     private sealed record TypingContext(IntPtr Window, Dictionary<string, TextSnippet> Snippets);
 

@@ -2,6 +2,7 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:local="clr-namespace:Dako"
+             xmlns:controls="clr-namespace:Dako.Controls"
              Foreground="{DynamicResource Label.Primary}" Focusable="False">
     <UserControl.Resources>
         <ResourceDictionary>
@@ -10,14 +11,14 @@
             </ResourceDictionary.MergedDictionaries>
             <Style x:Key="Chip" TargetType="RadioButton">
                 <Setter Property="Padding" Value="7,3"/>
-                <Setter Property="FontSize" Value="10"/>
+                <Setter Property="FontSize" Value="{DynamicResource Font.Caption}"/>
                 <Setter Property="Foreground" Value="{DynamicResource Label.Secondary}"/>
                 <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
                 <Setter Property="Margin" Value="0,0,5,0"/>
                 <Setter Property="Template">
                     <Setter.Value>
                         <ControlTemplate TargetType="RadioButton">
-                            <Border x:Name="Capsule" CornerRadius="12" Padding="{TemplateBinding Padding}"
+                            <Border x:Name="Capsule" CornerRadius="{DynamicResource Radius.Pill}" Padding="{TemplateBinding Padding}"
                                 BorderThickness="{DynamicResource Focus.Thickness}" BorderBrush="Transparent" Background="{DynamicResource Fill.Control}">
                                 <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                             </Border>
@@ -42,23 +43,23 @@
                 </Setter>
             </Style>
             <Style x:Key="Row" TargetType="ListBoxItem">
-                <Setter Property="AutomationProperties.Name" Value="{Binding Label}"/>
+                <Setter Property="AutomationProperties.Name" Value="{Binding Title}"/>
                 <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
                 <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
                 <Setter Property="Template">
                     <Setter.Value>
                         <ControlTemplate TargetType="ListBoxItem">
-                            <Border x:Name="Fill" CornerRadius="10" Padding="8,0" Height="40"
+                            <Border x:Name="Fill" CornerRadius="{DynamicResource Radius.Tile}" Padding="8,4" MinHeight="{DynamicResource Control.Touch}"
                                 Background="Transparent" BorderBrush="Transparent" BorderThickness="{DynamicResource Focus.Thickness}">
                                 <DockPanel>
                                     <local:CommandResultIcon DockPanel.Dock="Left" Margin="0,0,9,0" VerticalAlignment="Center"/>
                                     <TextBlock x:Name="Return" DockPanel.Dock="Right" Text="↵" Opacity="0" Margin="8,0,0,0"
                                                VerticalAlignment="Center" Foreground="{DynamicResource Label.Primary}"/>
                                     <TextBlock x:Name="Kind" DockPanel.Dock="Right" Text="{Binding Kind}" Margin="12,0,0,0"
-                                               FontSize="11" VerticalAlignment="Center" Foreground="{DynamicResource Label.Secondary}"/>
+                                               FontSize="{DynamicResource Font.Caption}" VerticalAlignment="Center" Foreground="{DynamicResource Label.Secondary}"/>
                                     <StackPanel VerticalAlignment="Center">
-                                        <TextBlock x:Name="Title" Text="{Binding Title}" FontSize="13" TextTrimming="CharacterEllipsis"/>
-                                        <TextBlock x:Name="Detail" Text="{Binding Detail}" FontSize="11" TextTrimming="CharacterEllipsis"
+                                        <TextBlock x:Name="Title" Text="{Binding Title}" FontSize="{DynamicResource Font.Body}" TextTrimming="CharacterEllipsis"/>
+                                        <TextBlock x:Name="Detail" Text="{Binding Detail}" FontSize="{DynamicResource Font.Caption}" TextTrimming="CharacterEllipsis"
                                                    Foreground="{DynamicResource Label.Secondary}"/>
                                     </StackPanel>
                                 </DockPanel>
@@ -83,8 +84,8 @@
                                     <Setter TargetName="Kind" Property="Foreground" Value="{DynamicResource Label.Disabled}"/>
                                     <Setter TargetName="Return" Property="Opacity" Value="0"/>
                                 </Trigger>
-                                <DataTrigger Binding="{Binding Kind}" Value="Calculation">
-                                    <Setter TargetName="Title" Property="FontSize" Value="24"/>
+                                <DataTrigger Binding="{Binding Category}" Value="{x:Static local:QuickCategory.Calculations}">
+                                    <Setter TargetName="Title" Property="FontSize" Value="{DynamicResource Font.Header}"/>
                                     <Setter TargetName="Detail" Property="Visibility" Value="Collapsed"/>
                                 </DataTrigger>
                             </ControlTemplate.Triggers>
@@ -96,22 +97,22 @@
     </UserControl.Resources>
     <Grid>
             <Grid.RowDefinitions>
-                <RowDefinition Height="50"/>
+                <RowDefinition Height="Auto"/>
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="*"/>
                 <RowDefinition Height="Auto"/>
             </Grid.RowDefinitions>
-            <DockPanel Margin="16,0" LastChildFill="True">
+            <DockPanel Margin="16,0" MinHeight="50" LastChildFill="True">
                 <TextBlock DockPanel.Dock="Left" Text="&#xE721;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
-                           FontSize="19" Width="22" VerticalAlignment="Center" Margin="0,0,10,0"
+                           FontSize="{DynamicResource Icon.Standard}" Width="22" VerticalAlignment="Center" Margin="0,0,10,0"
                            Foreground="{DynamicResource Label.Primary}"/>
-                <TextBlock x:Name="Hints" DockPanel.Dock="Right" Text="↓ Suggestions   Esc" FontSize="10"
+                <TextBlock x:Name="Hints" DockPanel.Dock="Right" Text="{controls:Localized CommandHintSuggestions}" FontSize="{DynamicResource Font.Caption}"
                            VerticalAlignment="Center" Foreground="{DynamicResource Label.Secondary}" Visibility="Collapsed"/>
-                <Button x:Name="Clear" DockPanel.Dock="Right" Content="×" AutomationProperties.Name="Clear search"
-                        Width="25" Height="25" Visibility="Collapsed" ToolTip="Clear search"
-                        Foreground="{DynamicResource Label.Secondary}" FontSize="16" FocusVisualStyle="{x:Null}">
+                <Button x:Name="Clear" DockPanel.Dock="Right" Content="×" AutomationProperties.Name="{controls:Localized CommandClearSearch}"
+                        Width="25" Height="25" Visibility="Collapsed" ToolTip="{controls:Localized CommandClearSearch}"
+                        Foreground="{DynamicResource Label.Secondary}" FontSize="{DynamicResource Font.Title}" FocusVisualStyle="{x:Null}">
                     <Button.Template><ControlTemplate TargetType="Button">
-                        <Border x:Name="Fill" Background="Transparent" CornerRadius="7" BorderBrush="Transparent"
+                        <Border x:Name="Fill" Background="Transparent" CornerRadius="{DynamicResource Radius.Control}" BorderBrush="Transparent"
                                 BorderThickness="{DynamicResource Focus.Thickness}">
                             <ContentPresenter x:Name="ClearGlyph" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
@@ -129,12 +130,12 @@
                     </ControlTemplate></Button.Template>
                 </Button>
                 <Grid VerticalAlignment="Center">
-                    <TextBox x:Name="Search" FontSize="16" Background="Transparent" Foreground="{DynamicResource Label.Primary}" CaretBrush="{DynamicResource Label.Primary}"
+                    <TextBox x:Name="Search" FontSize="{DynamicResource Font.Title}" Background="Transparent" Foreground="{DynamicResource Label.Primary}" CaretBrush="{DynamicResource Label.Primary}"
                              SelectionBrush="{DynamicResource Accent}" SelectionTextBrush="{DynamicResource Accent.Text}" SelectionOpacity="1"
-                             BorderThickness="0" Padding="0" Height="36" AutomationProperties.Name="Command Bar search"
+                             BorderThickness="0" Padding="0" MinHeight="{DynamicResource Control.Standard}" AutomationProperties.Name="{controls:Localized CommandSearchName}"
                              VerticalContentAlignment="Center">
                         <TextBox.Template><ControlTemplate TargetType="TextBox">
-                            <Border x:Name="FocusOutline" Background="Transparent" BorderBrush="Transparent" CornerRadius="8"
+                            <Border x:Name="FocusOutline" Background="Transparent" BorderBrush="Transparent" CornerRadius="{DynamicResource Radius.Control}"
                                     BorderThickness="{DynamicResource Focus.Thickness}" Padding="2,0">
                                 <ScrollViewer x:Name="PART_ContentHost" Focusable="False" VerticalAlignment="Center"/>
                             </Border>
@@ -145,7 +146,7 @@
                             </ControlTemplate.Triggers>
                         </ControlTemplate></TextBox.Template>
                     </TextBox>
-                    <TextBlock x:Name="Placeholder" Text="Search apps, files, and commands" FontSize="16"
+                    <TextBlock x:Name="Placeholder" Text="{controls:Localized CommandSearchPlaceholder}" FontSize="{DynamicResource Font.Title}"
                                Margin="4,0,0,0" Foreground="{DynamicResource Label.Secondary}" TextTrimming="CharacterEllipsis"
                                VerticalAlignment="Center" IsHitTestVisible="False"/>
                 </Grid>
@@ -160,16 +161,28 @@
                      Padding="8" MaxHeight="452" ItemContainerStyle="{StaticResource Row}"
                      ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.CanContentScroll="True"
                      VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
-                     AutomationProperties.Name="Command results"/>
+                     VirtualizingPanel.IsVirtualizingWhenGrouping="True"
+                     AutomationProperties.Name="{controls:Localized CommandResultsName}">
+                <ListBox.GroupStyle>
+                    <GroupStyle>
+                        <GroupStyle.HeaderTemplate>
+                            <DataTemplate>
+                                <TextBlock Text="{Binding Name}" Style="{DynamicResource Type.Caption}"
+                                           Margin="{DynamicResource Spacing.4}"/>
+                            </DataTemplate>
+                        </GroupStyle.HeaderTemplate>
+                    </GroupStyle>
+                </ListBox.GroupStyle>
+            </ListBox>
             <Border x:Name="Footer" Grid.Row="3" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource Separator}" Padding="16,6">
                 <StackPanel>
                     <StackPanel x:Name="AppActions" Orientation="Horizontal" Margin="0,0,0,6" Visibility="Collapsed">
-                        <Button x:Name="OpenApp" Content="Open" Style="{StaticResource ShellButton}" Margin="0,0,5,0"/>
-                        <Button x:Name="RevealApp" Content="Reveal" Style="{StaticResource ShellButton}" Margin="0,0,5,0"/>
-                        <Button x:Name="ElevateApp" Content="Run as administrator" Style="{StaticResource ShellButton}"/>
+                        <Button x:Name="OpenApp" Content="{controls:Localized CommandOpenApp}" Style="{StaticResource ShellButton}" Margin="0,0,5,0"/>
+                        <Button x:Name="RevealApp" Content="{controls:Localized CommandRevealApp}" Style="{StaticResource ShellButton}" Margin="0,0,5,0"/>
+                        <Button x:Name="ElevateApp" Content="{controls:Localized CommandElevate}" Style="{StaticResource ShellButton}"/>
                     </StackPanel>
                     <DockPanel x:Name="FooterLine" LastChildFill="True">
-                        <TextBlock x:Name="Count" FontSize="11" Foreground="{DynamicResource Label.Secondary}"
+                        <TextBlock x:Name="Count" FontSize="{DynamicResource Font.Caption}" Foreground="{DynamicResource Label.Secondary}"
                                    VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite"/>
                     </DockPanel>
                 </StackPanel>

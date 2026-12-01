@@ -188,7 +188,7 @@ internal static class QuickRadialView
                 var anchor = Polar(angle, 112);
                 var slot = new Button
                 {
-                    Width = 56, Height = 56, ToolTip = item.Label, Style = QuickSurfaceTheme.Style("RadialSlot"),
+                    Width = 56, Height = 56, ToolTip = item.Label, Style = OverlayHost.ShellStyle("RadialSlot"),
                     Content = new CommandResultIcon { DataContext = item, Background = Brushes.Transparent }
                 };
                 AutomationProperties.SetName(slot, item.Label);
@@ -219,7 +219,7 @@ internal static class QuickRadialView
                     dot.SetResourceReference(Shape.FillProperty, i == page ? "Accent" : "Label.Secondary");
                     var button = new Button
                     {
-                        Width = 20, Height = 24, Style = QuickSurfaceTheme.Style("RadialPage"), Content = dot
+                        Width = 20, Height = 24, Style = OverlayHost.ShellStyle("RadialPage"), Content = dot
                     };
                     AutomationProperties.SetName(button, $"Radial page {i + 1} of {pages}");
                     button.Click += (_, _) => ChangePage(index);

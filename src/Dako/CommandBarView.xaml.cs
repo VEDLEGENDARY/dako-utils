@@ -31,7 +31,7 @@ internal partial class CommandBarView : UserControl
         this.compact = compact;
         foreach (var category in Enum.GetValues<QuickCategory>())
         {
-            var chip = new RadioButton { Content = category.ToString(), Tag = category, Style = (Style)Resources["Chip"] };
+            var chip = new RadioButton { Content = ShellStrings.Text("CommandCategory" + category), Tag = category, Style = (Style)Resources["Chip"] };
             chip.IsChecked = category == QuickCategory.All;
             chip.Checked += (_, _) => SelectCategory(chip);
             Chips.Children.Add(chip);
@@ -52,7 +52,7 @@ internal partial class CommandBarView : UserControl
                 Chosen?.Invoke(item with { Run = () =>
                 {
                     if (!IslandDownloads.TryReveal(item.Search))
-                        throw new IOException("The shortcut could not be revealed.");
+                        throw new IOException(ShellStrings.Text("CommandRevealFailed"));
                 } });
         };
         ElevateApp.Click += (_, _) => RunElevated();
@@ -70,6 +70,14 @@ internal partial class CommandBarView : UserControl
             Results.SelectedItem = item;
         };
         Results.PreviewMouseLeftButtonDown += (_, mouse) => pressed = HitRow(mouse.OriginalSource);
+        Results.PreviewMouseRightButtonUp += (_, mouse) =>
+        {
+            if (HitRow(mouse.OriginalSource) is not { } item)
+                return;
+            Results.SelectedItem = item;
+            ShowResultActions(item);
+            mouse.Handled = true;
+        };
         Results.PreviewMouseLeftButtonUp += (_, mouse) =>
         {
             var item = pressed;
@@ -87,6 +95,22 @@ internal partial class CommandBarView : UserControl
         ItemsControl.ContainerFromElement(Results, element) is ListBoxItem { Content: QuickAction item } ? item : null;
 
     private bool Collapsed => compact && !peeking && Category == QuickCategory.All && string.IsNullOrWhiteSpace(Search.Text);
+
+    private void ShowResultActions(QuickAction item)
+    {
+        var anchor = Results.ItemContainerGenerator.ContainerFromItem(item) as ListBoxItem;
+        var menu = new SurfaceContextMenu { PlacementTarget = anchor ?? (FrameworkElement)Results, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
+        var open = new MenuItem { Header = ShellStrings.Text("CommandOpenResult") };
+        open.Click += (_, _) => Chosen?.Invoke(item);
+        menu.Items.Add(open);
+        if (SelectedShortcut() is not null)
+        {
+            var reveal = new MenuItem { Header = ShellStrings.Text("CommandRevealResult") };
+            reveal.Click += (_, _) => RevealApp.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            menu.Items.Add(reveal);
+        }
+        menu.IsOpen = true;
+    }
 
     internal void ShowCount(int count)
     {
@@ -159,6 +183,9 @@ internal partial class CommandBarView : UserControl
             else if (peeking) { peeking = false; FilterChanged?.Invoke(); }
             else Window.GetWindow(this)?.Close();
         }
+        else if ((e.Key == Key.Apps || e.Key == Key.F10 && modifiers == ModifierKeys.Shift) &&
+            Results.SelectedItem is QuickAction active)
+            ShowResultActions(active);
         else if (e.Key == Key.L && modifiers == ModifierKeys.Control)
         {
             Search.Focus();
