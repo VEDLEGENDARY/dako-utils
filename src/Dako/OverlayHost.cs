@@ -24,12 +24,13 @@ internal static class OverlayHost
         else overlay.SourceInitialized += (_, _) => Apply();
     }
 
-    internal static Window Create(string title, bool acceptsFocus, double width, double height, bool layered = false)
+    internal static Window Create(string title, bool acceptsFocus, double width, double height, bool layered = false,
+        bool showInTaskbar = false)
     {
         var window = new Window
         {
             Title = title, WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize,
-            AllowsTransparency = layered, ShowActivated = acceptsFocus, ShowInTaskbar = false, Topmost = true,
+            AllowsTransparency = layered, ShowActivated = acceptsFocus, ShowInTaskbar = showInTaskbar, Topmost = true,
             Width = width, Height = height,
             WindowStartupLocation = WindowStartupLocation.CenterScreen
         };
@@ -42,7 +43,7 @@ internal static class OverlayHost
             window.SourceInitialized += (_, _) =>
             {
                 var handle = new WindowInteropHelper(window).Handle;
-                SetWindowLong(handle, -20, GetWindowLong(handle, -20) | ToolWindow | NoActivate);
+                SetWindowLong(handle, -20, GetWindowLong(handle, -20) | NoActivate | (showInTaskbar ? 0 : ToolWindow));
             };
         return window;
     }

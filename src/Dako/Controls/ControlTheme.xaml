@@ -3,7 +3,7 @@
                     xmlns:controls="clr-namespace:Dako.Controls">
     <Style x:Key="ToggleStyle" TargetType="{x:Type controls:Toggle}">
         <Setter Property="Foreground" Value="{DynamicResource Label.Primary}"/>
-        <Setter Property="MinHeight" Value="32"/>
+        <Setter Property="MinHeight" Value="{DynamicResource Control.Standard}"/>
         <Setter Property="Cursor" Value="Hand"/>
         <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
         <Setter Property="Template">
@@ -128,7 +128,7 @@
             <Setter.Value>
                 <ControlTemplate TargetType="ListBoxItem">
                     <Border x:Name="Item" Background="Transparent" BorderBrush="Transparent"
-                            BorderThickness="{DynamicResource Focus.Thickness}" CornerRadius="6"
+                            BorderThickness="{DynamicResource Focus.Thickness}" CornerRadius="{DynamicResource Radius.Control}"
                             Padding="{TemplateBinding Padding}">
                         <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                     </Border>
@@ -169,7 +169,7 @@
                 <ControlTemplate TargetType="{x:Type controls:SegmentedControl}">
                     <Border Background="{DynamicResource Fill.Control}" Padding="1" CornerRadius="7">
                         <Grid ClipToBounds="True">
-                            <Border x:Name="PART_Selection" Background="{DynamicResource ShellSelection}" CornerRadius="6"
+                            <Border x:Name="PART_Selection" Background="{DynamicResource ShellSelection}" CornerRadius="{DynamicResource Radius.Control}"
                                     BorderBrush="{DynamicResource Selection.Stroke}" BorderThickness="1"
                                     HorizontalAlignment="Left" IsHitTestVisible="False" Visibility="Collapsed"/>
                             <ItemsPresenter x:Name="PART_Segments"/>
@@ -206,7 +206,7 @@
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
                     <Border x:Name="Outline" Background="{TemplateBinding Background}" BorderBrush="Transparent"
-                            BorderThickness="{DynamicResource Focus.Thickness}" CornerRadius="6">
+                            BorderThickness="{DynamicResource Focus.Thickness}" CornerRadius="{DynamicResource Radius.Control}">
                         <Grid>
                             <Border x:Name="Hover" Background="{DynamicResource Fill.Hover}" CornerRadius="4"
                                     Opacity="0" IsHitTestVisible="False"/>

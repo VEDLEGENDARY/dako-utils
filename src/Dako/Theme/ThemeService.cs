@@ -13,6 +13,9 @@ internal sealed class ThemeService : IDisposable
     private readonly ResourceDictionary light = Load("Theme/Tokens.Light.xaml");
     private ResourceDictionary? active;
     private Environment.Palette? applied;
+    private double textScale;
+    private int preview;
+    private static readonly string[] TypeSizes = ["Caption", "Body", "Title", "Header", "Display", "TimerReading"];
 
     internal static bool UseBlueAccent
     {
@@ -27,7 +30,10 @@ internal sealed class ThemeService : IDisposable
     internal ThemeService(Application app)
     {
         this.app = app;
-        app.Resources.MergedDictionaries.Add(Load("ShellTheme.xaml"));
+        app.Resources.MergedDictionaries.Add(Load("Theme/Typography.xaml"));
+        app.Resources.MergedDictionaries.Add(Load("Theme/Metrics.xaml"));
+        app.Resources.MergedDictionaries.Add(Load("Theme/Transitions.xaml"));
+        app.Resources.MergedDictionaries.Add(Load("Controls/SurfaceControls.xaml"));
         Rebuild();
         Environment.Changed += Rebuild;
         AccentPreferenceChanged += Rebuild;
@@ -37,9 +43,30 @@ internal sealed class ThemeService : IDisposable
     private static ResourceDictionary Load(string path) =>
         new() { Source = new Uri($"/Dako;component/{path}", UriKind.Relative) };
 
+    internal void Preview(int appearance)
+    {
+        preview = appearance;
+        Rebuild();
+    }
+
     private void Rebuild()
     {
+        var scale = Environment.TextScale;
+        if (textScale != scale)
+        {
+            textScale = scale;
+            foreach (var role in TypeSizes)
+                app.Resources[$"Font.{role}"] = (double)app.Resources[$"Font.{role}Base"] * scale;
+        }
         var appearance = Environment.ReadPalette();
+        appearance = preview switch
+        {
+            1 => appearance with { Dark = true, HighContrast = null },
+            2 => appearance with { Dark = false, HighContrast = null },
+            3 => new Environment.Palette(true, Colors.Yellow,
+                new Environment.ContrastColors(Colors.Black, Colors.White, Colors.Black, Colors.Silver, Colors.Yellow, Colors.Black)),
+            _ => appearance
+        };
         bool isDark = appearance.Dark;
         bool highContrast = appearance.HighContrast.HasValue;
         var accent = appearance.HighContrast?.Highlight ?? (useBlueAccent
@@ -62,21 +89,30 @@ internal sealed class ThemeService : IDisposable
         var focus = Contrast(accent, surface) >= 3 ? accent : Color.FromRgb(strong.R, strong.G, strong.B);
         var onAccent = Contrast(accent, Colors.White) >= Contrast(accent, Colors.Black) ? Brushes.White : Brushes.Black;
         resources["Accent"] = resources["ShellAccent"] = resources["Selection.Menu"] = Frozen(accent);
-        resources["Accent.Text"] = highContrast ? SystemColors.HighlightTextBrush : onAccent;
-        resources["Icon.OnColor"] = highContrast ? SystemColors.WindowTextBrush : Brushes.White;
-        resources["ShellSelection"] = highContrast ? SystemColors.HighlightBrush : Frozen(Color.FromArgb(56, accent.R, accent.G, accent.B));
-        resources["Selection.Text"] = highContrast ? SystemColors.HighlightTextBrush : palette["Label.Primary"];
-        resources["Selection.Stroke"] = highContrast ? SystemColors.HighlightBrush : Frozen(Color.FromArgb(153, focus.R, focus.G, focus.B));
-        resources["Focus.Stroke"] = highContrast ? SystemColors.WindowTextBrush : Frozen(focus);
+        var contrast = appearance.HighContrast.GetValueOrDefault();
+        resources["Accent.Text"] = highContrast ? Frozen(contrast.HighlightText) : onAccent;
+        resources["Icon.OnColor"] = highContrast ? Frozen(contrast.Text) : Brushes.White;
+        resources["ShellSelection"] = highContrast ? Frozen(contrast.Highlight) : Frozen(Color.FromArgb(56, accent.R, accent.G, accent.B));
+        resources["Selection.Text"] = highContrast ? Frozen(contrast.HighlightText) : palette["Label.Primary"];
+        resources["Selection.Stroke"] = highContrast ? Frozen(contrast.Highlight) : Frozen(Color.FromArgb(153, focus.R, focus.G, focus.B));
+        resources["Focus.Stroke"] = highContrast ? Frozen(contrast.Text) : Frozen(focus);
         resources["Focus.Thickness"] = resources["Glass.BorderThickness"] = new Thickness(highContrast ? 2 : 1);
-        resources["Caption.Close"] = highContrast ? SystemColors.HighlightBrush : Frozen(Color.FromRgb(196, 43, 28));
-        resources["Caption.CloseText"] = highContrast ? SystemColors.HighlightTextBrush : Brushes.White;
+        resources["Caption.Close"] = highContrast ? Frozen(contrast.Highlight) : Frozen(Color.FromRgb(196, 43, 28));
+        resources["Caption.CloseText"] = highContrast ? Frozen(contrast.HighlightText) : Brushes.White;
 
-        Override(SystemColors.WindowBrush, "Glass.PlateSolid", "ShellWindow", "ShellSurface", "ShellOverlay", "ShellRaised", "ShellInput", "SystemMenuSurface");
-        Override(SystemColors.WindowTextBrush, "Label.Primary", "Label.Secondary", "Label.Tertiary", "ShellForeground", "ShellMuted");
-        Override(SystemColors.GrayTextBrush, "Label.Disabled");
-        Override(SystemColors.WindowTextBrush, "ShellBorder", "ShellRule", "Separator", "Glass.Edge", "Glass.Outline");
-        Override(SystemColors.ControlBrush, "Fill.Hover", "Fill.Pressed", "Fill.Control", "ShellHover");
+        Override(Frozen(contrast.Window), "Glass.PlateSolid", "ShellWindow", "ShellRaised", "ShellInput", "SystemMenuSurface");
+        Override(Frozen(contrast.Text), "Label.Primary", "Label.Secondary", "Label.Tertiary");
+        Override(Frozen(contrast.Disabled), "Label.Disabled");
+        Override(Frozen(contrast.Text), "ShellBorder", "ShellRule", "Separator", "Glass.Edge", "Glass.Outline");
+        Override(Frozen(contrast.Control), "Fill.Hover", "Fill.Pressed", "Fill.Control", "ShellHover");
+        Override(Frozen(contrast.Window), "Island.Body", "Island.RailSurface");
+        Override(Frozen(contrast.Control), "Island.RailHover", "Island.StateHover", "Island.StatePressed",
+            "Island.TimerFill", "Island.TimerHover", "Island.TimerRoundFill", "Island.TimerRoundHover");
+        Override(Frozen(contrast.Text), "Island.Label", "Island.LabelSecondary", "Island.TileStroke", "Island.TrackGrip", "Island.TimerInk", "Island.DownloadSuccess", "Island.CalendarOngoing");
+        resources["ShellSurface"] = resources["Glass.PlateSolid"];
+        resources["ShellForeground"] = resources["Label.Primary"];
+        resources["ShellMuted"] = resources["Label.Secondary"];
+        resources["ShellOverlay"] = resources["SystemMenuSurface"];
 
         void Override(Brush brush, params string[] keys)
         {

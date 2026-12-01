@@ -12,7 +12,7 @@ internal enum Icon
     Search, Close, Menu, ChevronRight, ChevronUpDown, Check, Wifi, Bluetooth, Hotspot,
     Sound, Mute, Brightness, Focus, Moon, Battery, Settings, Desktop, Keyboard, Display,
     Layout, Capture, Region, Window, Video, Record, Clipboard, Clock, Pin, Apps, Tools,
-    Network, Power, Info, ArrowUp, ArrowDown, Folder, File
+    Network, Power, Info, ArrowUp, ArrowDown, Folder, File, Location
 }
 
 internal static class IconRegistry
@@ -56,7 +56,8 @@ internal static class IconRegistry
             [Icon.ArrowUp] = Parse("M12,20 V4 M6,10 L12,4 18,10"),
             [Icon.ArrowDown] = Parse("M12,4 V20 M6,14 L12,20 18,14"),
             [Icon.Folder] = Parse("M3,5 H10 L12,8 H21 V20 H3 Z"),
-            [Icon.File] = Parse("M6,3 H14 L19,8 V21 H6 Z M14,3 V8 H19 M9,13 H16 M9,16 H16")
+            [Icon.File] = Parse("M6,3 H14 L19,8 V21 H6 Z M14,3 V8 H19 M9,13 H16 M9,16 H16"),
+            [Icon.Location] = Parse("M12,21 C10,18 5,13 5,9 A7,7 0 0 1 19,9 C19,13 14,18 12,21 Z M14.5,9 A2.5,2.5 0 1 1 9.5,9 A2.5,2.5 0 1 1 14.5,9")
         };
 
     internal static StreamGeometry Get(Icon icon) => Geometries[icon];

@@ -14,16 +14,21 @@ internal static class UtilityUi
     {
         var label = new TextBlock
         {
-            Text = value, FontSize = size, TextWrapping = TextWrapping.Wrap,
+            Text = value, TextWrapping = TextWrapping.Wrap,
             Margin = new Thickness(0, 3, 0, 3), FontWeight = size >= 16 ? FontWeights.SemiBold : FontWeights.Normal
         };
-        label.SetResourceReference(TextBlock.ForegroundProperty, "Label.Primary");
+        label.SetResourceReference(FrameworkElement.StyleProperty, size switch
+        {
+            < 12 => "Type.Caption", < 15 => "Type.Body", < 20 => "Type.Title", < 27 => "Type.Header", _ => "Type.Display"
+        });
         return label;
     }
 
     internal static Button Button(string label, Action select)
     {
-        var button = new Button { Content = label, Margin = new Thickness(2), Padding = new Thickness(6, 4, 6, 4) };
+        var button = new Button { Content = label, Margin = new Thickness(2) };
+        button.SetResourceReference(FrameworkElement.StyleProperty, "ShellButton");
+        button.SetResourceReference(FrameworkElement.MinHeightProperty, "Control.Standard");
         button.Click += (_, _) =>
         {
             try { select(); }
@@ -37,19 +42,21 @@ internal static class UtilityUi
     }
 
     internal static Window Show(Window? current, string title, double width, double height, Func<Window, FrameworkElement> content,
-        Action<Window?> set, bool chrome = true)
+        Action<Window?> set, bool chrome = true, bool showInTaskbar = false)
     {
         if (current is not null)
         {
             current.Activate();
             return current;
         }
-        var window = OverlayHost.Create(title, true, width, chrome ? height + 42 : height, layered: chrome);
+        var window = OverlayHost.Create(title, true, width, chrome ? height + 42 : height, showInTaskbar: showInTaskbar);
+        if (chrome)
+            Dako.Material.GlassHost.Apply(window, Dako.Material.GlassKind.Mica);
         return Present(window, content, set, chrome ? UtilityFrame : null);
     }
 
     internal static Window ShowDocument(string title, double width, double height, Func<Window, FrameworkElement> content,
-        Action<Window?> set)
+        Action<Window?> set, bool useBackdrop = true)
     {
         var window = new Window
         {
@@ -60,10 +67,10 @@ internal static class UtilityUi
             MinHeight = 340,
             WindowStartupLocation = WindowStartupLocation.CenterScreen,
             WindowStyle = WindowStyle.None,
-            ResizeMode = ResizeMode.CanResize,
-            Foreground = OverlayHost.ShellBrush("ShellForeground"),
-            Background = OverlayHost.ShellBrush("ShellWindow")
+            ResizeMode = ResizeMode.CanResize
         };
+        window.SetResourceReference(Window.ForegroundProperty, "Label.Primary");
+        window.SetResourceReference(Window.BackgroundProperty, "ShellWindow");
         WindowChrome.SetWindowChrome(window, new WindowChrome
         {
             CaptionHeight = 34,
@@ -71,6 +78,7 @@ internal static class UtilityUi
             CornerRadius = new CornerRadius(0),
             ResizeBorderThickness = SystemParameters.WindowResizeBorderThickness
         });
+        Dako.Material.GlassHost.Apply(window, useBackdrop ? Dako.Material.GlassKind.Mica : Dako.Material.GlassKind.None);
         return Present(window, content, set, DocumentFrame);
     }
 
@@ -132,7 +140,7 @@ internal static class UtilityUi
 
     private static DockPanel DocumentFrame(Window window, FrameworkElement body)
     {
-        var layout = new DockPanel { Background = window.Background };
+        var layout = new DockPanel();
         var header = new DockPanel { Height = 42, Margin = new Thickness(12, 0, 12, 0) };
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
         DockPanel.SetDock(buttons, Dock.Left);
@@ -184,9 +192,22 @@ internal static class UtilityUi
             System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(value) { UseShellExecute = true });
     }
 
+    internal static StackPanel ToggleDetails(Panel parent, CheckBox toggle)
+    {
+        var group = new StackPanel();
+        group.SetBinding(UIElement.VisibilityProperty, new System.Windows.Data.Binding(nameof(CheckBox.IsChecked))
+        {
+            Source = toggle,
+            Converter = new BooleanToVisibilityConverter()
+        });
+        parent.Children.Add(group);
+        return group;
+    }
+
     internal static CheckBox Toggle(string text, bool value, Action<bool> change)
     {
-        var control = new CheckBox { Content = text, IsChecked = value, Margin = new Thickness(0, 5, 0, 5) };
+        var control = new Dako.Controls.Toggle { Content = text, IsChecked = value };
+        AutomationProperties.SetName(control, text);
         control.Click += (_, _) => change(control.IsChecked == true);
         return control;
     }

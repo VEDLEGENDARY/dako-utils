@@ -1,12 +1,12 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:po="http://schemas.microsoft.com/winfx/2006/xaml/presentation/options">
-    <SolidColorBrush x:Key="Glass.Plate" Color="#80F5F5F7" po:Freeze="True"/>
+    <SolidColorBrush x:Key="Glass.Plate" Color="#E6F5F5F7" po:Freeze="True"/>
     <SolidColorBrush x:Key="Glass.PlateSolid" Color="#F2F2F4" po:Freeze="True"/>
     <SolidColorBrush x:Key="Glass.Outline" Color="#1F000000" po:Freeze="True"/>
     <SolidColorBrush x:Key="Label.Primary" Color="#D9000000" po:Freeze="True"/>
     <SolidColorBrush x:Key="Label.Secondary" Color="#99000000" po:Freeze="True"/>
-    <SolidColorBrush x:Key="Label.Tertiary" Color="#42000000" po:Freeze="True"/>
+    <SolidColorBrush x:Key="Label.Tertiary" Color="#94000000" po:Freeze="True"/>
     <SolidColorBrush x:Key="Label.Disabled" Color="#7A000000" po:Freeze="True"/>
     <SolidColorBrush x:Key="Separator" Color="#1A000000" po:Freeze="True"/>
     <SolidColorBrush x:Key="Fill.Hover" Color="#0F000000" po:Freeze="True"/>
@@ -17,20 +17,34 @@
     <SolidColorBrush x:Key="Warning" Color="#FF9500" po:Freeze="True"/>
     <SolidColorBrush x:Key="Island.Body" Color="#000000" po:Freeze="True"/>
     <SolidColorBrush x:Key="Island.Label" Color="#FFFFFF" po:Freeze="True"/>
+    <SolidColorBrush x:Key="Island.LabelSecondary" Color="#BCFFFFFF" po:Freeze="True"/>
+    <SolidColorBrush x:Key="Island.RailSurface" Color="#101012" po:Freeze="True"/>
+    <SolidColorBrush x:Key="Island.RailHover" Color="#303034" po:Freeze="True"/>
+    <SolidColorBrush x:Key="Island.StateHover" Color="#17FFFFFF" po:Freeze="True"/>
+    <SolidColorBrush x:Key="Island.StatePressed" Color="#30FFFFFF" po:Freeze="True"/>
+    <SolidColorBrush x:Key="Island.TrackGrip" Color="#66FFFFFF" po:Freeze="True"/>
+    <SolidColorBrush x:Key="Island.CalendarOngoing" Color="#00C7BE" po:Freeze="True"/>
+    <SolidColorBrush x:Key="Island.DownloadSuccess" Color="#30D158" po:Freeze="True"/>
+    <SolidColorBrush x:Key="Island.TimerInk" Color="#FF9F0A" po:Freeze="True"/>
+    <SolidColorBrush x:Key="Island.TimerFill" Color="#2EFF9F0A" po:Freeze="True"/>
+    <SolidColorBrush x:Key="Island.TimerHover" Color="#40FF9F0A" po:Freeze="True"/>
+    <SolidColorBrush x:Key="Island.TimerRoundFill" Color="#47FF9F0A" po:Freeze="True"/>
+    <SolidColorBrush x:Key="Island.TimerRoundHover" Color="#60FF9F0A" po:Freeze="True"/>
     <SolidColorBrush x:Key="Island.Tile" Color="#0DFFFFFF" po:Freeze="True"/>
     <SolidColorBrush x:Key="Island.TileStroke" Color="#0FFFFFFF" po:Freeze="True"/>
     <SolidColorBrush x:Key="Island.TileHover" Color="#0BFFFFFF" po:Freeze="True"/>
     <SolidColorBrush x:Key="ShellWindow" Color="#F5F5F7" po:Freeze="True"/>
-    <SolidColorBrush x:Key="ShellSurface" Color="#F2F2F4" po:Freeze="True"/>
-    <SolidColorBrush x:Key="ShellOverlay" Color="#F5F2F2F4" po:Freeze="True"/>
     <SolidColorBrush x:Key="ShellRaised" Color="#FFFFFF" po:Freeze="True"/>
     <SolidColorBrush x:Key="ShellInput" Color="#E9E9EB" po:Freeze="True"/>
     <SolidColorBrush x:Key="ShellBorder" Color="#C5C5C8" po:Freeze="True"/>
     <SolidColorBrush x:Key="ShellRule" Color="#D4D4D6" po:Freeze="True"/>
     <SolidColorBrush x:Key="ShellHover" Color="#E3E3E5" po:Freeze="True"/>
-    <SolidColorBrush x:Key="ShellForeground" Color="#D9000000" po:Freeze="True"/>
-    <SolidColorBrush x:Key="ShellMuted" Color="#99000000" po:Freeze="True"/>
     <SolidColorBrush x:Key="SystemMenuSurface" Color="#F5F2F2F4" po:Freeze="True"/>
+    <SolidColorBrush x:Key="Settings.BadgeGeneral" Color="#656672" po:Freeze="True"/>
+    <SolidColorBrush x:Key="Settings.BadgeFeatures" Color="#326DF1" po:Freeze="True"/>
+    <SolidColorBrush x:Key="Settings.BadgePermissions" Color="#28834C" po:Freeze="True"/>
+    <SolidColorBrush x:Key="Settings.BadgeShortcuts" Color="#BA570E" po:Freeze="True"/>
+    <SolidColorBrush x:Key="Settings.BadgeDesktop" Color="#8652BA" po:Freeze="True"/>
     <LinearGradientBrush x:Key="Glass.Edge" StartPoint="0,0" EndPoint="0,1" po:Freeze="True">
         <GradientStop Color="#B3FFFFFF" Offset="0"/>
         <GradientStop Color="#33FFFFFF" Offset="1"/>

@@ -5,18 +5,18 @@
         <Setter Property="Width" Value="26"/>
         <Setter Property="Height" Value="24"/>
         <Setter Property="FontFamily" Value="Segoe Fluent Icons, Segoe MDL2 Assets"/>
-        <Setter Property="FontSize" Value="10"/>
-        <Setter Property="Foreground" Value="White"/>
+        <Setter Property="FontSize" Value="{DynamicResource Font.Caption}"/>
+        <Setter Property="Foreground" Value="{DynamicResource Island.Label}"/>
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
-                    <Border x:Name="Frame" Background="{TemplateBinding Background}" BorderBrush="#44FFFFFF"
-                            BorderThickness="1" CornerRadius="8">
+                    <Border x:Name="Frame" Background="{TemplateBinding Background}" BorderBrush="{DynamicResource Separator}"
+                            BorderThickness="1" CornerRadius="{DynamicResource Radius.Tile}">
                         <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="Frame" Property="BorderBrush" Value="#AAFFFFFF"/>
+                            <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource Focus.Stroke}"/>
                         </Trigger>
                         <Trigger Property="IsKeyboardFocused" Value="True">
                             <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource {x:Static SystemColors.HighlightBrushKey}}"/>
@@ -30,6 +30,8 @@
         </Setter>
     </Style>
     <Style x:Key="ShellText" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{DynamicResource Font.Interface}"/>
+        <Setter Property="FontSize" Value="{DynamicResource Font.Body}"/>
         <Setter Property="Foreground" Value="{DynamicResource ShellForeground}"/>
     </Style>
     <Style x:Key="ShellCheck" TargetType="CheckBox">
@@ -39,7 +41,7 @@
             <Setter.Value>
                 <ControlTemplate TargetType="CheckBox">
                     <DockPanel Background="Transparent" MinHeight="25">
-                        <Border DockPanel.Dock="Left" x:Name="Box" Width="17" Height="17" CornerRadius="5"
+                        <Border DockPanel.Dock="Left" x:Name="Box" Width="17" Height="17" CornerRadius="{DynamicResource Radius.Control}"
                                 Margin="0,0,9,0" VerticalAlignment="Center" Background="{DynamicResource ShellInput}"
                                 BorderBrush="{DynamicResource ShellBorder}" BorderThickness="1">
                             <Path x:Name="Mark" Visibility="Collapsed" Data="M 0,4 L 3,7 L 9,1"
@@ -70,6 +72,8 @@
         </Setter>
     </Style>
     <Style x:Key="ShellCombo" TargetType="ComboBox">
+        <Setter Property="FontFamily" Value="{DynamicResource Font.Interface}"/>
+        <Setter Property="FontSize" Value="{DynamicResource Font.Body}"/>
         <Setter Property="Foreground" Value="{DynamicResource ShellForeground}"/>
         <Setter Property="Background" Value="{DynamicResource ShellRaised}"/>
         <Setter Property="BorderBrush" Value="{DynamicResource ShellBorder}"/>
@@ -83,7 +87,7 @@
                     <Setter Property="Template">
                         <Setter.Value>
                             <ControlTemplate TargetType="ComboBoxItem">
-                                <Border x:Name="Item" Background="Transparent" Padding="9,6" CornerRadius="5">
+                                <Border x:Name="Item" Background="Transparent" Padding="9,6" CornerRadius="{DynamicResource Radius.Control}">
                                     <ContentPresenter/>
                                 </Border>
                                 <ControlTemplate.Triggers>
@@ -112,7 +116,7 @@
                             <ToggleButton.Template>
                                 <ControlTemplate TargetType="ToggleButton">
                                     <Border x:Name="Fill" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                                            BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="8"/>
+                                            BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{DynamicResource Radius.Tile}"/>
                                     <ControlTemplate.Triggers>
                                         <Trigger Property="IsMouseOver" Value="True">
                                             <Setter TargetName="Fill" Property="BorderBrush" Value="{DynamicResource ShellAccent}"/>
@@ -129,7 +133,7 @@
                         <Popup x:Name="PART_Popup" Placement="Bottom" AllowsTransparency="True"
                                IsOpen="{TemplateBinding IsDropDownOpen}" Focusable="False">
                             <Border Background="{DynamicResource ShellSurface}" BorderBrush="{DynamicResource ShellBorder}"
-                                    BorderThickness="1" CornerRadius="8" Padding="4"
+                                    BorderThickness="1" CornerRadius="{DynamicResource Radius.Tile}" Padding="4"
                                     MinWidth="{TemplateBinding ActualWidth}" MaxHeight="{TemplateBinding MaxDropDownHeight}">
                                 <ScrollViewer VerticalScrollBarVisibility="Auto"><ItemsPresenter/></ScrollViewer>
                             </Border>
@@ -149,6 +153,8 @@
         </Setter>
     </Style>
     <Style x:Key="ShellSearch" TargetType="TextBox">
+        <Setter Property="FontFamily" Value="{DynamicResource Font.Interface}"/>
+        <Setter Property="FontSize" Value="{DynamicResource Font.Body}"/>
         <Setter Property="Background" Value="{DynamicResource ShellInput}"/>
         <Setter Property="Foreground" Value="{DynamicResource ShellForeground}"/>
         <Setter Property="BorderBrush" Value="{DynamicResource ShellBorder}"/>
@@ -161,7 +167,7 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="TextBox">
-                    <Border x:Name="Outline" CornerRadius="9" Background="{TemplateBinding Background}"
+                    <Border x:Name="Outline" CornerRadius="{DynamicResource Radius.Tile}" Background="{TemplateBinding Background}"
                             BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}">
                         <ScrollViewer x:Name="PART_ContentHost" Focusable="False"
                                       VerticalScrollBarVisibility="{TemplateBinding VerticalScrollBarVisibility}"
@@ -189,7 +195,7 @@
                         <Setter.Value>
                             <ControlTemplate TargetType="ListBoxItem">
                                 <Border x:Name="Row" Background="Transparent" BorderBrush="Transparent" BorderThickness="1"
-                                        CornerRadius="7" Padding="8,5">
+                                        CornerRadius="{DynamicResource Radius.Control}" Padding="8,5">
                                     <ContentPresenter/>
                                 </Border>
                                 <ControlTemplate.Triggers>
@@ -213,6 +219,8 @@
         </Setter>
     </Style>
     <Style x:Key="ShellButton" TargetType="Button">
+        <Setter Property="FontFamily" Value="{DynamicResource Font.Interface}"/>
+        <Setter Property="FontSize" Value="{DynamicResource Font.Body}"/>
         <Setter Property="Foreground" Value="{DynamicResource ShellForeground}"/>
         <Setter Property="Background" Value="{DynamicResource ShellRaised}"/>
         <Setter Property="BorderBrush" Value="{DynamicResource ShellBorder}"/>
@@ -223,7 +231,7 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
-                    <Border x:Name="Surface" CornerRadius="10" Background="{TemplateBinding Background}"
+                    <Border x:Name="Surface" CornerRadius="{DynamicResource Radius.Tile}" Background="{TemplateBinding Background}"
                             BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}">
                         <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="Center"
                                           VerticalAlignment="Center" RecognizesAccessKey="True"/>
@@ -266,12 +274,12 @@
     <Style x:Key="IslandTopBarButton" TargetType="Button">
         <Setter Property="Foreground" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Window}}"/>
         <Setter Property="Padding" Value="8,0"/>
-        <Setter Property="FontSize" Value="13"/>
+        <Setter Property="FontSize" Value="{DynamicResource Font.Body}"/>
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
                     <Border x:Name="Surface" Background="Transparent" BorderThickness="1"
-                            BorderBrush="Transparent" CornerRadius="5" Margin="0,2">
+                            BorderBrush="Transparent" CornerRadius="{DynamicResource Radius.Control}" Margin="0,2">
                         <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="Center"
                                           VerticalAlignment="Center" RecognizesAccessKey="True"/>
                     </Border>
@@ -300,19 +308,19 @@
         <Setter Property="Width" Value="36"/>
         <Setter Property="Height" Value="36"/>
         <Setter Property="Margin" Value="0,0,0,7"/>
-        <Setter Property="Background" Value="#101012"/>
+        <Setter Property="Background" Value="{DynamicResource Island.RailSurface}"/>
         <Setter Property="FontFamily" Value="Segoe UI Symbol"/>
-        <Setter Property="FontSize" Value="16"/>
+        <Setter Property="FontSize" Value="{DynamicResource Icon.Standard}"/>
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
-                    <Border x:Name="Circle" CornerRadius="18" Background="{TemplateBinding Background}"
+                    <Border x:Name="Circle" CornerRadius="{DynamicResource Radius.Panel}" Background="{TemplateBinding Background}"
                             BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1">
                         <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="Circle" Property="Background" Value="#303034"/>
+                            <Setter TargetName="Circle" Property="Background" Value="{DynamicResource Island.RailHover}"/>
                         </Trigger>
                         <Trigger Property="IsPressed" Value="True">
                             <Setter TargetName="Circle" Property="Opacity" Value=".72"/>
@@ -334,14 +342,14 @@
             <Setter.Value>
                 <ControlTemplate TargetType="Slider">
                     <Grid Background="Transparent">
-                        <Border x:Name="Groove" Height="5" Background="#48484B" CornerRadius="2.5"/>
+                        <Border x:Name="Groove" Height="5" Background="{DynamicResource Fill.Control}" CornerRadius="{DynamicResource Radius.Pill}"/>
                         <Track x:Name="PART_Track">
                             <Track.DecreaseRepeatButton>
                                 <RepeatButton Command="Slider.DecreaseLarge" Focusable="False">
                                     <RepeatButton.Template>
                                         <ControlTemplate TargetType="RepeatButton">
                                             <Grid Background="Transparent">
-                                                <Border Height="5" Background="#168BFF" CornerRadius="2.5"/>
+                                                <Border Height="5" Background="{DynamicResource Accent}" CornerRadius="{DynamicResource Radius.Pill}"/>
                                             </Grid>
                                         </ControlTemplate>
                                     </RepeatButton.Template>
@@ -360,7 +368,7 @@
                                 <Thumb Width="23" Height="14">
                                     <Thumb.Template>
                                         <ControlTemplate TargetType="Thumb">
-                                            <Border Background="#426584" BorderBrush="#6994B9" BorderThickness="1" CornerRadius="7"/>
+                                            <Border Background="{DynamicResource ShellRaised}" BorderBrush="{DynamicResource Focus.Stroke}" BorderThickness="1" CornerRadius="{DynamicResource Radius.Control}"/>
                                         </ControlTemplate>
                                     </Thumb.Template>
                                 </Thumb>
@@ -369,7 +377,7 @@
                     </Grid>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsKeyboardFocused" Value="True">
-                            <Setter TargetName="Groove" Property="Background" Value="#7799B3"/>
+                            <Setter TargetName="Groove" Property="Background" Value="{DynamicResource Label.Disabled}"/>
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter TargetName="PART_Track" Property="Opacity" Value=".45"/>
@@ -393,13 +401,13 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
-                    <Border x:Name="Surface" CornerRadius="6" Background="{TemplateBinding Background}"
+                    <Border x:Name="Surface" CornerRadius="{DynamicResource Radius.Control}" Background="{TemplateBinding Background}"
                             BorderBrush="Transparent" BorderThickness="1">
                         <ContentPresenter Margin="{TemplateBinding Padding}" VerticalAlignment="Center"/>
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="Surface" Property="Background" Value="#1FFFFFFF"/>
+                            <Setter TargetName="Surface" Property="Background" Value="{DynamicResource Island.StateHover}"/>
                         </Trigger>
                         <Trigger Property="IsPressed" Value="True">
                             <Setter TargetName="Surface" Property="Opacity" Value="0.65"/>
@@ -428,9 +436,9 @@
         <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
         <Setter Property="Width" Value="28"/>
         <Setter Property="Height" Value="28"/>
-        <Setter Property="FontSize" Value="12"/>
+        <Setter Property="FontSize" Value="{DynamicResource Font.Body}"/>
         <Setter Property="FontWeight" Value="Medium"/>
-        <Setter Property="Foreground" Value="#8CFFFFFF"/>
+        <Setter Property="Foreground" Value="{DynamicResource Island.LabelSecondary}"/>
         <Setter Property="Background" Value="Transparent"/>
         <Setter Property="Padding" Value="0"/>
         <Setter Property="Margin" Value="0"/>
@@ -438,10 +446,10 @@
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
                     <Grid x:Name="Surface">
-                        <Border CornerRadius="9" Background="{TemplateBinding Background}"/>
-                        <Border x:Name="Hover" CornerRadius="9" Background="#17FFFFFF" Opacity="0" IsHitTestVisible="False"/>
+                        <Border CornerRadius="{DynamicResource Radius.Tile}" Background="{TemplateBinding Background}"/>
+                        <Border x:Name="Hover" CornerRadius="{DynamicResource Radius.Tile}" Background="{DynamicResource Island.StateHover}" Opacity="0" IsHitTestVisible="False"/>
                         <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                        <Border x:Name="Focus" CornerRadius="9" BorderThickness="1" BorderBrush="Transparent" IsHitTestVisible="False"/>
+                        <Border x:Name="Focus" CornerRadius="{DynamicResource Radius.Tile}" BorderThickness="1" BorderBrush="Transparent" IsHitTestVisible="False"/>
                     </Grid>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Hover" Property="Opacity" Value="1"/></Trigger>
@@ -460,11 +468,11 @@
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
                     <Grid Background="Transparent">
-                        <Border CornerRadius="14" Background="{DynamicResource Island.Tile}"
+                        <Border CornerRadius="{DynamicResource Radius.Tile}" Background="{DynamicResource Island.Tile}"
                                 BorderBrush="{DynamicResource Island.TileStroke}" BorderThickness="1" IsHitTestVisible="False"/>
-                        <Border x:Name="Hover" CornerRadius="14" Background="{DynamicResource Island.TileHover}" Opacity="0" IsHitTestVisible="False"/>
+                        <Border x:Name="Hover" CornerRadius="{DynamicResource Radius.Tile}" Background="{DynamicResource Island.TileHover}" Opacity="0" IsHitTestVisible="False"/>
                         <ContentPresenter HorizontalAlignment="Stretch" VerticalAlignment="Top"/>
-                        <Border x:Name="Focus" CornerRadius="14" BorderThickness="1" BorderBrush="Transparent" IsHitTestVisible="False"/>
+                        <Border x:Name="Focus" CornerRadius="{DynamicResource Radius.Tile}" BorderThickness="1" BorderBrush="Transparent" IsHitTestVisible="False"/>
                     </Grid>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Hover" Property="Opacity" Value="1"/></Trigger>
@@ -480,7 +488,7 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
-                    <Border Background="Transparent" Padding="10,0" CornerRadius="8">
+                    <Border Background="Transparent" Padding="10,0" CornerRadius="{DynamicResource Radius.Tile}">
                         <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                     </Border>
                 </ControlTemplate>
@@ -496,9 +504,9 @@
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
                     <Grid Background="Transparent">
-                        <Border x:Name="Hover" CornerRadius="6" Background="#17FFFFFF" Opacity="0" IsHitTestVisible="False"/>
+                        <Border x:Name="Hover" CornerRadius="{DynamicResource Radius.Control}" Background="{DynamicResource Island.StateHover}" Opacity="0" IsHitTestVisible="False"/>
                         <ContentPresenter HorizontalAlignment="Stretch" VerticalAlignment="Center"/>
-                        <Border x:Name="Focus" CornerRadius="6" BorderThickness="1" BorderBrush="Transparent" IsHitTestVisible="False"/>
+                        <Border x:Name="Focus" CornerRadius="{DynamicResource Radius.Control}" BorderThickness="1" BorderBrush="Transparent" IsHitTestVisible="False"/>
                     </Grid>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Hover" Property="Opacity" Value="1"/></Trigger>
@@ -516,9 +524,9 @@
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
                     <Grid Background="Transparent">
-                        <Border x:Name="Hover" CornerRadius="18" Background="#17FFFFFF" Opacity="0" IsHitTestVisible="False"/>
+                        <Border x:Name="Hover" CornerRadius="{DynamicResource Radius.Panel}" Background="{DynamicResource Island.StateHover}" Opacity="0" IsHitTestVisible="False"/>
                         <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                        <Border x:Name="Focus" CornerRadius="18" BorderThickness="1" BorderBrush="Transparent" IsHitTestVisible="False"/>
+                        <Border x:Name="Focus" CornerRadius="{DynamicResource Radius.Panel}" BorderThickness="1" BorderBrush="Transparent" IsHitTestVisible="False"/>
                     </Grid>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Hover" Property="Opacity" Value="1"/></Trigger>
@@ -538,8 +546,8 @@
                 <ControlTemplate TargetType="Button">
                     <Grid Background="Transparent">
                         <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                        <Border x:Name="Hover" CornerRadius="16" Background="#17FFFFFF" Opacity="0" IsHitTestVisible="False"/>
-                        <Border x:Name="Focus" CornerRadius="16" BorderThickness="1" BorderBrush="Transparent" IsHitTestVisible="False"/>
+                        <Border x:Name="Hover" CornerRadius="{DynamicResource Radius.Panel}" Background="{DynamicResource Island.StateHover}" Opacity="0" IsHitTestVisible="False"/>
+                        <Border x:Name="Focus" CornerRadius="{DynamicResource Radius.Panel}" BorderThickness="1" BorderBrush="Transparent" IsHitTestVisible="False"/>
                     </Grid>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Hover" Property="Opacity" Value="1"/></Trigger>
@@ -557,7 +565,7 @@
                 <ControlTemplate TargetType="Button">
                     <Grid Background="Transparent">
                         <ContentPresenter HorizontalAlignment="Stretch" VerticalAlignment="Center"/>
-                        <Border x:Name="Focus" CornerRadius="4" BorderThickness="1" BorderBrush="Transparent" IsHitTestVisible="False"/>
+                        <Border x:Name="Focus" CornerRadius="{DynamicResource Radius.Control}" BorderThickness="1" BorderBrush="Transparent" IsHitTestVisible="False"/>
                     </Grid>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Focus" Property="BorderBrush" Value="{DynamicResource {x:Static SystemColors.HighlightBrushKey}}"/></Trigger>
@@ -574,10 +582,10 @@
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
                     <Grid>
-                        <Border CornerRadius="18" Background="#11FFFFFF"/>
+                        <Border CornerRadius="{DynamicResource Radius.Panel}" Background="{DynamicResource Island.Tile}"/>
                         <ContentPresenter HorizontalAlignment="Stretch" VerticalAlignment="Center"/>
-                        <Border x:Name="Hover" CornerRadius="18" Background="#17FFFFFF" Opacity="0" IsHitTestVisible="False"/>
-                        <Border x:Name="Focus" CornerRadius="18" BorderThickness="1" BorderBrush="Transparent" IsHitTestVisible="False"/>
+                        <Border x:Name="Hover" CornerRadius="{DynamicResource Radius.Panel}" Background="{DynamicResource Island.StateHover}" Opacity="0" IsHitTestVisible="False"/>
+                        <Border x:Name="Focus" CornerRadius="{DynamicResource Radius.Panel}" BorderThickness="1" BorderBrush="Transparent" IsHitTestVisible="False"/>
                     </Grid>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Hover" Property="Opacity" Value="1"/></Trigger>
@@ -596,9 +604,9 @@
             <Setter.Value>
                 <ControlTemplate TargetType="CheckBox">
                     <Grid>
-                        <Border CornerRadius="11" Background="{TemplateBinding Background}"/>
+                        <Border CornerRadius="{DynamicResource Radius.Tile}" Background="{TemplateBinding Background}"/>
                         <Ellipse x:Name="Thumb" Width="18" Height="18" Fill="White" HorizontalAlignment="Left" Margin="2,0,0,0"/>
-                        <Border x:Name="Focus" CornerRadius="11" BorderThickness="1" BorderBrush="Transparent"/>
+                        <Border x:Name="Focus" CornerRadius="{DynamicResource Radius.Tile}" BorderThickness="1" BorderBrush="Transparent"/>
                     </Grid>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Focus" Property="BorderBrush" Value="{DynamicResource {x:Static SystemColors.HighlightBrushKey}}"/></Trigger>
@@ -610,19 +618,19 @@
     </Style>
 
     <Style x:Key="IslandUnitSegment" TargetType="RadioButton">
-        <Setter Property="Foreground" Value="#B3FFFFFF"/>
+        <Setter Property="Foreground" Value="{DynamicResource Island.LabelSecondary}"/>
         <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="RadioButton">
-                    <Border x:Name="Surface" CornerRadius="4" Background="Transparent" BorderBrush="Transparent" BorderThickness="1">
+                    <Border x:Name="Surface" CornerRadius="{DynamicResource Radius.Control}" Background="Transparent" BorderBrush="Transparent" BorderThickness="1">
                         <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                     </Border>
                     <ControlTemplate.Triggers>
-                        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Surface" Property="Background" Value="#10FFFFFF"/></Trigger>
+                        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Surface" Property="Background" Value="{DynamicResource Island.TileHover}"/></Trigger>
                         <Trigger Property="IsChecked" Value="True">
-                            <Setter TargetName="Surface" Property="Background" Value="#30FFFFFF"/>
-                            <Setter Property="Foreground" Value="White"/>
+                            <Setter TargetName="Surface" Property="Background" Value="{DynamicResource Island.StatePressed}"/>
+                            <Setter Property="Foreground" Value="{DynamicResource Island.Label}"/>
                         </Trigger>
                         <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Surface" Property="BorderBrush" Value="{DynamicResource {x:Static SystemColors.HighlightBrushKey}}"/></Trigger>
                     </ControlTemplate.Triggers>
@@ -632,18 +640,18 @@
     </Style>
 
     <Style x:Key="IslandSmallBorderedButton" TargetType="Button">
-        <Setter Property="Foreground" Value="White"/>
-        <Setter Property="Background" Value="#20FFFFFF"/>
+        <Setter Property="Foreground" Value="{DynamicResource Island.Label}"/>
+        <Setter Property="Background" Value="{DynamicResource Island.StateHover}"/>
         <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
-                    <Border x:Name="Surface" CornerRadius="5" Background="{TemplateBinding Background}" BorderBrush="#18FFFFFF" BorderThickness="0.7">
+                    <Border x:Name="Surface" CornerRadius="{DynamicResource Radius.Control}" Background="{TemplateBinding Background}" BorderBrush="{DynamicResource Island.TileStroke}" BorderThickness="0.7">
                         <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                     </Border>
                     <ControlTemplate.Triggers>
-                        <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="#30FFFFFF"/></Trigger>
-                        <Trigger Property="IsPressed" Value="True"><Setter Property="Background" Value="#40FFFFFF"/></Trigger>
+                        <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{DynamicResource Island.StatePressed}"/></Trigger>
+                        <Trigger Property="IsPressed" Value="True"><Setter Property="Background" Value="{DynamicResource Island.StatePressed}"/></Trigger>
                         <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Surface" Property="BorderBrush" Value="{DynamicResource {x:Static SystemColors.HighlightBrushKey}}"/></Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -658,9 +666,9 @@
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
                     <Grid>
-                        <Border CornerRadius="12" Background="#08FFFFFF"/>
+                        <Border CornerRadius="{DynamicResource Radius.Tile}" Background="{DynamicResource Island.TileHover}"/>
                         <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="Stretch" VerticalAlignment="Center"/>
-                        <Border x:Name="Surface" CornerRadius="12" BorderBrush="Transparent" BorderThickness="1" IsHitTestVisible="False"/>
+                        <Border x:Name="Surface" CornerRadius="{DynamicResource Radius.Tile}" BorderBrush="Transparent" BorderThickness="1" IsHitTestVisible="False"/>
                     </Grid>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Surface" Property="BorderBrush" Value="{DynamicResource {x:Static SystemColors.HighlightBrushKey}}"/></Trigger>
@@ -673,7 +681,7 @@
     <ControlTemplate x:Key="IslandControlEditorCorner" TargetType="ButtonBase">
         <Grid Background="Transparent">
             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-            <Border x:Name="Focus" CornerRadius="14" BorderThickness="1" BorderBrush="Transparent" IsHitTestVisible="False"/>
+            <Border x:Name="Focus" CornerRadius="{DynamicResource Radius.Tile}" BorderThickness="1" BorderBrush="Transparent" IsHitTestVisible="False"/>
         </Grid>
         <ControlTemplate.Triggers>
             <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Focus" Property="BorderBrush" Value="{DynamicResource {x:Static SystemColors.HighlightBrushKey}}"/></Trigger>
@@ -696,16 +704,16 @@
 
     <Style x:Key="IslandPillButton" TargetType="Button" BasedOn="{StaticResource TimerModeButton}">
         <Setter Property="local:IslandButtonMotion.Enabled" Value="True"/>
-        <Setter Property="Foreground" Value="White"/>
-        <Setter Property="Background" Value="#24FFFFFF"/>
+        <Setter Property="Foreground" Value="{DynamicResource Island.Label}"/>
+        <Setter Property="Background" Value="{DynamicResource Island.StatePressed}"/>
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
-                    <Border x:Name="Surface" CornerRadius="14" Background="{TemplateBinding Background}"
+                    <Border x:Name="Surface" CornerRadius="{DynamicResource Radius.Tile}" Background="{TemplateBinding Background}"
                             BorderThickness="1" BorderBrush="Transparent">
                         <Grid>
                             <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                            <Border x:Name="Hover" CornerRadius="14" Background="#17FFFFFF" Opacity="0" IsHitTestVisible="False"/>
+                            <Border x:Name="Hover" CornerRadius="{DynamicResource Radius.Tile}" Background="{DynamicResource Island.StateHover}" Opacity="0" IsHitTestVisible="False"/>
                         </Grid>
                     </Border>
                     <ControlTemplate.Triggers>
@@ -721,15 +729,15 @@
     </Style>
 
     <Style x:Key="TimerStartButton" TargetType="Button" BasedOn="{StaticResource TimerModeButton}">
-        <Setter Property="Foreground" Value="#FF9F0A"/>
+        <Setter Property="Foreground" Value="{DynamicResource Island.TimerInk}"/>
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
-                    <Border x:Name="Surface" CornerRadius="14" Background="#2EFF9F0A" BorderThickness="1" BorderBrush="Transparent">
+                    <Border x:Name="Surface" CornerRadius="{DynamicResource Radius.Tile}" Background="{DynamicResource Island.TimerFill}" BorderThickness="1" BorderBrush="Transparent">
                         <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                     </Border>
                     <ControlTemplate.Triggers>
-                        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Surface" Property="Background" Value="#40FF9F0A"/></Trigger>
+                        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Surface" Property="Background" Value="{DynamicResource Island.TimerHover}"/></Trigger>
                         <Trigger Property="IsPressed" Value="True"><Setter TargetName="Surface" Property="Opacity" Value="0.65"/></Trigger>
                         <Trigger Property="IsKeyboardFocused" Value="True">
                             <Setter TargetName="Surface" Property="BorderBrush" Value="{DynamicResource {x:Static SystemColors.HighlightBrushKey}}"/>
@@ -744,11 +752,11 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
-                    <Border x:Name="Surface" CornerRadius="26" Background="#47FF9F0A" BorderThickness="1" BorderBrush="Transparent">
+                    <Border x:Name="Surface" CornerRadius="{DynamicResource Radius.Pill}" Background="{DynamicResource Island.TimerRoundFill}" BorderThickness="1" BorderBrush="Transparent">
                         <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                     </Border>
                     <ControlTemplate.Triggers>
-                        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Surface" Property="Background" Value="#60FF9F0A"/></Trigger>
+                        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Surface" Property="Background" Value="{DynamicResource Island.TimerRoundHover}"/></Trigger>
                         <Trigger Property="IsPressed" Value="True"><Setter TargetName="Surface" Property="Opacity" Value="0.65"/></Trigger>
                         <Trigger Property="IsKeyboardFocused" Value="True">
                             <Setter TargetName="Surface" Property="BorderBrush" Value="{DynamicResource {x:Static SystemColors.HighlightBrushKey}}"/>
@@ -766,13 +774,13 @@
             <Setter.Value>
                 <ControlTemplate TargetType="Slider">
                     <Grid Background="Transparent">
-                        <Border x:Name="Groove" Height="6" Background="#24FFFFFF" CornerRadius="3"/>
+                        <Border x:Name="Groove" Height="6" Background="{DynamicResource Island.StatePressed}" CornerRadius="{DynamicResource Radius.Pill}"/>
                         <Track x:Name="PART_Track">
                             <Track.DecreaseRepeatButton>
                                 <RepeatButton Command="Slider.DecreaseLarge" Focusable="False">
                                     <RepeatButton.Template>
                                         <ControlTemplate TargetType="RepeatButton">
-                                            <Border Height="6" CornerRadius="3" Opacity="0.92"
+                                            <Border Height="6" CornerRadius="{DynamicResource Radius.Pill}" Opacity="0.92"
                                                     Background="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Slider}}"/>
                                         </ControlTemplate>
                                     </RepeatButton.Template>
@@ -798,7 +806,7 @@
                     </Grid>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsKeyboardFocused" Value="True">
-                            <Setter TargetName="Groove" Property="Background" Value="#66FFFFFF"/>
+                            <Setter TargetName="Groove" Property="Background" Value="{DynamicResource Island.TrackGrip}"/>
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter TargetName="PART_Track" Property="Opacity" Value="0.326"/>
@@ -816,13 +824,13 @@
             <Setter.Value>
                 <ControlTemplate TargetType="Slider">
                     <Grid Background="Transparent">
-                        <Border x:Name="Groove" Height="8" Background="#24FFFFFF" CornerRadius="4"/>
+                        <Border x:Name="Groove" Height="8" Background="{DynamicResource Island.StatePressed}" CornerRadius="{DynamicResource Radius.Control}"/>
                         <Track x:Name="PART_Track">
                             <Track.DecreaseRepeatButton>
                                 <RepeatButton Command="Slider.DecreaseLarge" Focusable="False">
                                     <RepeatButton.Template>
                                         <ControlTemplate TargetType="RepeatButton">
-                                            <Border Height="8" CornerRadius="4" Opacity="0.92"
+                                            <Border Height="8" CornerRadius="{DynamicResource Radius.Control}" Opacity="0.92"
                                                     Background="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Slider}}"/>
                                         </ControlTemplate>
                                     </RepeatButton.Template>
@@ -848,7 +856,7 @@
                     </Grid>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsKeyboardFocused" Value="True">
-                            <Setter TargetName="Groove" Property="Background" Value="#66FFFFFF"/>
+                            <Setter TargetName="Groove" Property="Background" Value="{DynamicResource Island.TrackGrip}"/>
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter TargetName="PART_Track" Property="Opacity" Value="0.326"/>
@@ -863,13 +871,13 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
-                    <Border x:Name="Surface" CornerRadius="22" Background="Transparent"
+                    <Border x:Name="Surface" CornerRadius="{DynamicResource Radius.Island}" Background="Transparent"
                             BorderBrush="Transparent" BorderThickness="1">
                         <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="Surface" Property="Background" Value="#1FFFFFFF"/>
+                            <Setter TargetName="Surface" Property="Background" Value="{DynamicResource Island.StateHover}"/>
                         </Trigger>
                         <Trigger Property="IsPressed" Value="True">
                             <Setter TargetName="Surface" Property="Opacity" Value="0.65"/>
@@ -892,10 +900,10 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Thumb">
-                    <Border x:Name="Grip" CornerRadius="3" Background="#66FFFFFF"/>
+                    <Border x:Name="Grip" CornerRadius="{DynamicResource Radius.Pill}" Background="{TemplateBinding Background}"/>
                     <ControlTemplate.Triggers>
-                        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Grip" Property="Background" Value="#99FFFFFF"/></Trigger>
-                        <Trigger Property="IsDragging" Value="True"><Setter TargetName="Grip" Property="Background" Value="#B3FFFFFF"/></Trigger>
+                        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Grip" Property="Background" Value="{Binding Foreground, RelativeSource={RelativeSource TemplatedParent}}"/></Trigger>
+                        <Trigger Property="IsDragging" Value="True"><Setter TargetName="Grip" Property="Background" Value="{Binding Foreground, RelativeSource={RelativeSource TemplatedParent}}"/></Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
             </Setter.Value>
@@ -916,7 +924,10 @@
                                 <RepeatButton.Template><ControlTemplate TargetType="RepeatButton"><Border Background="Transparent"/></ControlTemplate></RepeatButton.Template>
                             </RepeatButton>
                         </Track.DecreaseRepeatButton>
-                        <Track.Thumb><Thumb Style="{StaticResource IslandScrollThumb}"/></Track.Thumb>
+                        <Track.Thumb>
+                            <Thumb Style="{StaticResource IslandScrollThumb}" Background="{TemplateBinding Background}"
+                                   Foreground="{TemplateBinding Foreground}"/>
+                        </Track.Thumb>
                         <Track.IncreaseRepeatButton>
                             <RepeatButton Command="ScrollBar.PageDownCommand" Focusable="False">
                                 <RepeatButton.Template><ControlTemplate TargetType="RepeatButton"><Border Background="Transparent"/></ControlTemplate></RepeatButton.Template>
@@ -931,6 +942,8 @@
     <Style x:Key="IslandScrollViewer" TargetType="ScrollViewer">
         <Setter Property="HorizontalScrollBarVisibility" Value="Disabled"/>
         <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+        <Setter Property="Background" Value="{DynamicResource Island.TrackGrip}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource Island.LabelSecondary}"/>
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="ScrollViewer">
@@ -940,6 +953,7 @@
                             Margin="{TemplateBinding Padding}"/>
                         <ScrollBar x:Name="PART_VerticalScrollBar" Orientation="Vertical" HorizontalAlignment="Right"
                             Style="{StaticResource IslandVerticalScrollBar}" Margin="0,2,1,2" Opacity="0"
+                            Background="{TemplateBinding Background}" Foreground="{TemplateBinding BorderBrush}"
                             Maximum="{TemplateBinding ScrollableHeight}" ViewportSize="{TemplateBinding ViewportHeight}"
                             Value="{Binding VerticalOffset, RelativeSource={RelativeSource TemplatedParent}, Mode=OneWay}"
                             Visibility="{TemplateBinding ComputedVerticalScrollBarVisibility}"/>
@@ -962,8 +976,8 @@
                 <ControlTemplate TargetType="Button">
                     <Grid Background="Transparent">
                         <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                        <Border x:Name="Hover" CornerRadius="10" Background="#17FFFFFF" Opacity="0" IsHitTestVisible="False"/>
-                        <Border x:Name="Focus" CornerRadius="10" BorderThickness="1" BorderBrush="Transparent" IsHitTestVisible="False"/>
+                        <Border x:Name="Hover" CornerRadius="{DynamicResource Radius.Tile}" Background="{DynamicResource Island.StateHover}" Opacity="0" IsHitTestVisible="False"/>
+                        <Border x:Name="Focus" CornerRadius="{DynamicResource Radius.Tile}" BorderThickness="1" BorderBrush="Transparent" IsHitTestVisible="False"/>
                     </Grid>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Hover" Property="Opacity" Value="1"/></Trigger>
@@ -981,8 +995,8 @@
                 <ControlTemplate TargetType="Button">
                     <Grid Background="Transparent">
                         <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                        <Border x:Name="Hover" CornerRadius="6" Background="#17FFFFFF" Opacity="0" IsHitTestVisible="False"/>
-                        <Border x:Name="Focus" CornerRadius="6" BorderThickness="1" BorderBrush="Transparent" IsHitTestVisible="False"/>
+                        <Border x:Name="Hover" CornerRadius="{DynamicResource Radius.Control}" Background="{DynamicResource Island.StateHover}" Opacity="0" IsHitTestVisible="False"/>
+                        <Border x:Name="Focus" CornerRadius="{DynamicResource Radius.Control}" BorderThickness="1" BorderBrush="Transparent" IsHitTestVisible="False"/>
                     </Grid>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Hover" Property="Opacity" Value="1"/></Trigger>
@@ -1001,11 +1015,11 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
-                    <Border CornerRadius="11" Background="{TemplateBinding Background}">
+                    <Border CornerRadius="{DynamicResource Radius.Tile}" Background="{TemplateBinding Background}">
                         <Grid>
                             <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"/>
-                            <Border x:Name="Hover" CornerRadius="11" Background="#17FFFFFF" Opacity="0" IsHitTestVisible="False"/>
-                            <Border x:Name="Stroke" CornerRadius="11" BorderThickness="0.75" BorderBrush="{TemplateBinding BorderBrush}" IsHitTestVisible="False"/>
+                            <Border x:Name="Hover" CornerRadius="{DynamicResource Radius.Tile}" Background="{DynamicResource Island.StateHover}" Opacity="0" IsHitTestVisible="False"/>
+                            <Border x:Name="Stroke" CornerRadius="{DynamicResource Radius.Tile}" BorderThickness="0.75" BorderBrush="{TemplateBinding BorderBrush}" IsHitTestVisible="False"/>
                         </Grid>
                     </Border>
                     <ControlTemplate.Triggers>
@@ -1027,11 +1041,11 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
-                    <Border x:Name="Tile" CornerRadius="16" Background="{TemplateBinding Background}"
+                    <Border x:Name="Tile" CornerRadius="{DynamicResource Radius.Panel}" Background="{TemplateBinding Background}"
                             BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1">
                         <Grid>
                             <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center"/>
-                            <Border x:Name="Hover" CornerRadius="16" Background="{DynamicResource Island.TileHover}" Opacity="0" IsHitTestVisible="False"/>
+                            <Border x:Name="Hover" CornerRadius="{DynamicResource Radius.Panel}" Background="{DynamicResource Island.TileHover}" Opacity="0" IsHitTestVisible="False"/>
                         </Grid>
                     </Border>
                     <ControlTemplate.Triggers>
@@ -1040,7 +1054,7 @@
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Hover" Property="Opacity" Value="0"/></Trigger>
                         <Trigger Property="IsKeyboardFocused" Value="True">
-                            <Setter TargetName="Tile" Property="Background" Value="#1FFFFFFF"/>
+                            <Setter TargetName="Tile" Property="Background" Value="{DynamicResource Island.StateHover}"/>
                             <Setter TargetName="Tile" Property="BorderBrush" Value="{DynamicResource Island.Label}"/>
                             <Setter TargetName="Tile" Property="BorderThickness" Value="{DynamicResource Focus.Thickness}"/>
                         </Trigger>
@@ -1060,7 +1074,7 @@
             <Setter.Value>
                 <ControlTemplate TargetType="TabItem">
                     <Border x:Name="Tab" Background="Transparent" BorderBrush="Transparent"
-                            BorderThickness="1" Margin="2" Padding="{TemplateBinding Padding}" CornerRadius="9">
+                            BorderThickness="1" Margin="2" Padding="{TemplateBinding Padding}" CornerRadius="{DynamicResource Radius.Tile}">
                         <ContentPresenter x:Name="Heading" ContentSource="Header" HorizontalAlignment="Center"/>
                     </Border>
                     <ControlTemplate.Triggers>
@@ -1091,7 +1105,7 @@
                 <ControlTemplate TargetType="TabControl">
                     <DockPanel KeyboardNavigation.TabNavigation="Local">
                         <Border DockPanel.Dock="Top" Background="{DynamicResource ShellInput}" BorderBrush="{DynamicResource ShellRule}"
-                                BorderThickness="1" CornerRadius="13" Padding="4">
+                                BorderThickness="1" CornerRadius="{DynamicResource Radius.Tile}" Padding="4">
                             <UniformGrid Rows="1" IsItemsHost="True"/>
                         </Border>
                         <ContentPresenter x:Name="PART_SelectedContentHost" ContentSource="SelectedContent"/>
@@ -1129,7 +1143,7 @@
                     <DockPanel KeyboardNavigation.TabNavigation="Local">
                         <Border DockPanel.Dock="Left" Width="166" Margin="0,0,18,0" Padding="7"
                                 Background="{DynamicResource ShellSurface}" BorderBrush="{DynamicResource ShellRule}"
-                                BorderThickness="1" CornerRadius="13">
+                                BorderThickness="1" CornerRadius="{DynamicResource Radius.Tile}">
                             <TabPanel IsItemsHost="True" VerticalAlignment="Top"
                                       KeyboardNavigation.DirectionalNavigation="Contained"/>
                         </Border>
