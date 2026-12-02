@@ -8,7 +8,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
-using System.Windows.Media.Animation;
+using Dako.Motion;
 
 namespace Dako;
 
@@ -22,6 +22,10 @@ internal sealed class IslandSectionGallery : Grid
     private const double Pitch = TileHeight + Spacing;
     private readonly UniformGrid tiles;
     private readonly TranslateTransform offset = new();
+    private readonly TranslateTransform parallax = new();
+    private readonly SpringDriver travel;
+    private readonly SpringDriver backdropTravel;
+    private readonly System.Collections.Generic.List<SpringDriver> dots = [];
     private readonly StackPanel indicators = new() { VerticalAlignment = VerticalAlignment.Center };
     private readonly int visibleRows;
     private readonly int columns;
@@ -37,6 +41,10 @@ internal sealed class IslandSectionGallery : Grid
         string? preferredAccelerator = null, bool filtering = false)
     {
         this.tiles = tiles;
+        travel = new SpringDriver(0, Tokens.Glide, value => offset.Y = value, .05);
+        backdropTravel = new SpringDriver(0, Tokens.Settle, value => parallax.Y = value, .05);
+        Unloaded += (_, _) => StopMotion();
+        IsVisibleChanged += (_, _) => { if (!IsVisible) StopMotion(); };
         Compact = compact;
         columns = Math.Max(1, (int)Math.Floor((contentWidth - IndicatorWidth + Spacing) / (TileWidth + Spacing)));
         tiles.Columns = columns;
@@ -53,6 +61,10 @@ internal sealed class IslandSectionGallery : Grid
         tiles.RenderTransform = offset;
         foreach (UIElement tile in tiles.Children)
             AutomationProperties.SetIsOffscreenBehavior(tile, IsOffscreenBehavior.FromClip);
+        var backing = new Border { Height = PageBudget, Width = IndicatorWidth, HorizontalAlignment = HorizontalAlignment.Right,
+            IsHitTestVisible = false, Opacity = .06, RenderTransform = parallax };
+        backing.SetResourceReference(Border.BackgroundProperty, "Accent");
+        viewport.Children.Add(backing);
         var track = new Canvas();
         track.Children.Add(tiles);
         viewport.Children.Add(track);
@@ -67,6 +79,11 @@ internal sealed class IslandSectionGallery : Grid
                 var dot = new PageDot { Style = OverlayHost.ShellStyle("IslandPlainIconButton"),
                     Margin = new Thickness(0, page == 0 ? 0 : 5, 0, 0),
                     Content = new System.Windows.Shapes.Ellipse { Width = 6, Height = 6, Fill = Brushes.White } };
+                var shape = (FrameworkElement)dot.Content;
+                var stretch = new ScaleTransform(1, 1);
+                shape.RenderTransform = stretch;
+                shape.RenderTransformOrigin = new Point(.5, .5);
+                dots.Add(new SpringDriver(1, Tokens.Glide, value => stretch.ScaleY = value, .01));
                 dot.Click += (_, _) => ShowRow(destination);
                 indicators.Children.Add(dot);
             }
@@ -167,11 +184,18 @@ internal sealed class IslandSectionGallery : Grid
         rowInitialized = true;
         firstRow = nextRow;
         double target = -firstRow * Pitch;
-        double current = offset.Y;
-        offset.BeginAnimation(TranslateTransform.YProperty, null);
-        offset.Y = target;
-        if (animate && (Theme.Environment.Motion == Dako.Motion.MotionLevel.Full) && current != target)
-            offset.BeginAnimation(TranslateTransform.YProperty, IslandTiming.Smooth(current, target, Dako.Motion.Tokens.Glide));
+        bool full = animate && IsVisible && IsLoaded && Theme.Environment.Motion == MotionLevel.Full &&
+            !Theme.Environment.ContrastActive;
+        if (full)
+        {
+            travel.To(target);
+            backdropTravel.To(-target * .12);
+        }
+        else
+        {
+            travel.SnapTo(target);
+            backdropTravel.SnapTo(0);
+        }
         for (int index = 0; index < tiles.Children.Count; index++)
         {
             var tile = tiles.Children[index];
@@ -184,19 +208,21 @@ internal sealed class IslandSectionGallery : Grid
         {
             var dot = (UIElement)button.Content;
             double nextOpacity = index == firstRow ? .9 : SystemParameters.HighContrast ? .5 : .28;
-            double priorOpacity = dot.Opacity;
-            dot.BeginAnimation(OpacityProperty, null);
-            dot.Opacity = nextOpacity;
-            if (animate && (Theme.Environment.Motion == Dako.Motion.MotionLevel.Full) && priorOpacity != nextOpacity)
-                dot.BeginAnimation(OpacityProperty, new DoubleAnimation(priorOpacity, nextOpacity, TimeSpan.FromSeconds(.15))
-                {
-                    EasingFunction = IslandTiming.EaseOut,
-                    FillBehavior = FillBehavior.Stop
-                });
+            if (animate && IsLoaded && IsVisible) MotionEffects.Opacity(dot, nextOpacity);
+            else dot.Opacity = nextOpacity;
+            if (full) dots[index].To(index == firstRow ? 1.8 : 1);
+            else dots[index].SnapTo(1);
         }
         if (priorRow != firstRow && UIElementAutomationPeer.FromElement(this) is GalleryPeer peer)
             peer.RaisePropertyChangedEvent(ScrollPatternIdentifiers.VerticalScrollPercentProperty,
                 peer.PercentAt(priorRow), peer.VerticalScrollPercent);
+    }
+
+    private void StopMotion()
+    {
+        travel.SnapTo(-firstRow * Pitch);
+        backdropTravel.SnapTo(0);
+        foreach (var dot in dots) dot.SnapTo(1);
     }
 
     protected override AutomationPeer OnCreateAutomationPeer() => new GalleryPeer(this);
@@ -247,7 +273,7 @@ internal sealed class IslandSectionGallery : Grid
 
     private sealed class PageDot : Button
     {
-        protected override AutomationPeer OnCreateAutomationPeer() => new PageDotPeer(this);
+    protected override AutomationPeer OnCreateAutomationPeer() => new PageDotPeer(this);
         private sealed class PageDotPeer(PageDot owner) : ButtonAutomationPeer(owner)
         {
             protected override bool IsControlElementCore() => false;

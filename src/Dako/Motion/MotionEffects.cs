@@ -18,6 +18,19 @@ internal static class MotionEffects
             target.BeginAnimation(UIElement.OpacityProperty, Tokens.Fade(previous, value, duration));
     }
 
+    internal static void Breathe(UIElement target, bool active)
+    {
+        if (!active)
+        {
+            Apply(target, UIElement.OpacityProperty, null);
+            return;
+        }
+        var fade = Tokens.Fade(.58, 1, Tokens.AgentBreath);
+        fade.AutoReverse = true;
+        fade.RepeatBehavior = RepeatBehavior.Forever;
+        Apply(target, UIElement.OpacityProperty, fade);
+    }
+
     internal static void Enter(UIElement target, int index = 0)
     {
         if (Theme.Environment.Motion == MotionLevel.Off || Theme.Environment.ContrastActive) return;

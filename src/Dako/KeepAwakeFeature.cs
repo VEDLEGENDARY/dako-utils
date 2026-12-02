@@ -170,7 +170,7 @@ internal sealed class KeepAwakeFeature(HotkeyService hotkeys, Func<AppSettings> 
             Evaluate();
         }));
         panel.Children.Add(UtilityUi.Button(Text("KeepAwakeStop"), Release));
-        indicator = UtilityUi.Text("");
+        indicator = UtilityUi.Text(string.Empty);
         indicator.IsVisibleChanged += (_, _) => UpdateIndicator();
         owner.Closed += (_, _) =>
         {

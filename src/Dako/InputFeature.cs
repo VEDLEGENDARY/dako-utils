@@ -309,7 +309,7 @@ internal sealed class InputFeature : IFeature
             exclusions.Children.Clear();
             foreach (var executable in read().Input.ExcludedApps.Order(StringComparer.OrdinalIgnoreCase))
             {
-                var remove = UtilityUi.Button($"Remove {Path.GetFileNameWithoutExtension(executable)}", () =>
+                var remove = UtilityUi.Button(string.Format(Dako.ShellStrings.Text("UtilityInputRemoveApplication"), Path.GetFileNameWithoutExtension(executable)), () =>
                 {
                     Change(state => state with
                     {

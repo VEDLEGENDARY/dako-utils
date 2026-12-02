@@ -87,6 +87,7 @@ internal static class Program
         int sizeChanges = 0;
         double? highlightDelay = null;
         double? commandReady = null;
+        (double Construct, double Configure, double Present)? commandPhases = null;
         SizeChangedEventHandler sizeChanged = (_, _) => sizeChanges++;
         sizingPlate.SizeChanged += sizeChanged;
         var samples = new List<(long Tick, double Timeline, int Layouts)>(4400);
@@ -144,6 +145,8 @@ internal static class Program
                 var command = Feature("command-bar");
                 long requested = Stopwatch.GetTimestamp();
                 Call(command, "Open");
+                if (command.GetType().GetProperty("CommandOpenTimings", Members)?.GetValue(command) is ValueTuple<double, double, double> phases)
+                    commandPhases = phases;
                 var overlay = (Window)Field(command, "overlay");
                 var search = (TextBox)Field(((Border)overlay.Content).Child, "Search");
                 for (int i = 0; i < 8 && (!search.IsKeyboardFocused || search.ActualWidth <= 0); i++)
@@ -202,6 +205,8 @@ internal static class Program
         root.LayoutUpdated -= layout;
         sizingPlate.SizeChanged -= sizeChanged;
         File.WriteAllText(ready + ".size", sizeChanges.ToString());
+        if (commandPhases is { } phasesResult)
+            File.WriteAllText(ready + ".phases", FormattableString.Invariant($"{phasesResult.Construct:F4},{phasesResult.Configure:F4},{phasesResult.Present:F4}"));
         if (commandReady is { } readyMs) File.WriteAllText(ready + ".usable", FormattableString.Invariant($"{readyMs:F4}"));
         if (highlightDelay is { } latency) File.WriteAllText(ready + ".latency", FormattableString.Invariant($"{latency:F4}"));
         if (workingSet.Count > 0)

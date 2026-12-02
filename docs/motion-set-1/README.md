@@ -12,6 +12,8 @@ December 1, 2026. Windows 11 build 26300, Intel Arc graphics, 120 Hz display, .N
 
 A dash means PresentMon reported zero process presents. The WPF callback CSVs record dispatcher render cadence, which serves as a separate signal for the layered windows. The probe's render subscription can itself keep frames flowing. Process CPU is consumed CPU time over the capture wall time. Check `WallMs` before comparing CPU samples, especially in the switcher run. The non-layered windows emitted few process presents and those intervals include idle gaps. [PresentMon console metrics](https://github.com/GameTechDev/PresentMon/blob/v2.6.0/README-ConsoleApplication.md)
 
+Set 1 finding 5 overlooked the original IslandRollingDigits control. It already drove the timer, calendar and system tiles at the baseline. P1 generalized it into RollingText.
+
 ## Acceptance checks
 
 - **I1** The matched follow-up Island run reduced the content plate's size changes from 2,047 to 40 across 40 motion legs. CPU went from 10.34 s to 7.67 s. Callback p95 went from 24.05 ms to 25.02 ms in the follow-up. A prior pair measured 25.83 ms versus 23.35 ms. The layout result reproduced and the p95 target remains unmet.

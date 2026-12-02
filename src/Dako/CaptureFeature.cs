@@ -119,7 +119,7 @@ internal sealed class CaptureFeature(HotkeyService hotkeys, Func<IntPtr> lastApp
     private FrameworkElement BuildMenu(Window window)
     {
         var panel = new StackPanel { Margin = new Thickness(14) };
-        panel.Children.Add(UtilityUi.Text("Screen Capture", 17));
+        panel.Children.Add(UtilityUi.Text(Dako.ShellStrings.Text("FirstRunCapture"), 17));
         Add("Screenshot Area", CaptureAction.Area);
         Add("Screenshot Window", CaptureAction.Window);
         Add("Screenshot Display", CaptureAction.Display);
@@ -134,23 +134,23 @@ internal sealed class CaptureFeature(HotkeyService hotkeys, Func<IntPtr> lastApp
         languages.SelectedIndex = 0;
         OcrLanguage? SelectedLanguage() => languages.SelectedIndex > 0 ? installed[languages.SelectedIndex - 1] : null;
         panel.Children.Add(languages);
-        panel.Children.Add(UtilityUi.Button("Copy Text from Screen",
+        panel.Children.Add(UtilityUi.Button(Dako.ShellStrings.Text("UtilityCaptureCopyTextFromScreen"),
             () => _ = Run(CaptureAction.Text, window, recognitionLanguage: SelectedLanguage())));
-        panel.Children.Add(UtilityUi.Button("Read Text from Image…", () => _ = ReadTextFile(window, SelectedLanguage())));
+        panel.Children.Add(UtilityUi.Button(Dako.ShellStrings.Text("UtilityCaptureReadTextFromImage"), () => _ = ReadTextFile(window, SelectedLanguage())));
         Add("Read QR from Screen", CaptureAction.Qr);
-        panel.Children.Add(UtilityUi.Button("Read QR from Image…", () => ReadQrFile(window)));
-        panel.Children.Add(UtilityUi.Button("Create QR Code", OpenQrCreator));
+        panel.Children.Add(UtilityUi.Button(Dako.ShellStrings.Text("UtilityCaptureReadQRFromImage"), () => ReadQrFile(window)));
+        panel.Children.Add(UtilityUi.Button(Dako.ShellStrings.Text("UtilityCaptureCreateQRCode"), OpenQrCreator));
         Add("Color Picker", CaptureAction.Color);
         var systemAudio = new CheckBox { Content = "Record system audio", Foreground = Brushes.White, IsChecked = true };
         var microphone = new CheckBox { Content = "Record microphone", Foreground = Brushes.White };
-        var clickZoom = UtilityUi.Toggle("Track clicks for automatic zoom", false, _ => { });
+        var clickZoom = UtilityUi.Toggle(Dako.ShellStrings.Text("UtilityCaptureTrackClicksForAutomaticZoom"), false, _ => { });
         panel.Children.Add(systemAudio);
         panel.Children.Add(microphone);
         if (input is not null)
             panel.Children.Add(clickZoom);
-        panel.Children.Add(UtilityUi.Button("Record Area", () => _ = Run(CaptureAction.RecordArea, window,
+        panel.Children.Add(UtilityUi.Button(Dako.ShellStrings.Text("UtilityCaptureRecordArea"), () => _ = Run(CaptureAction.RecordArea, window,
             systemAudio.IsChecked == true, microphone.IsChecked == true, clickZoom.IsChecked == true)));
-        panel.Children.Add(UtilityUi.Button("Record Display", () => _ = Run(CaptureAction.RecordDisplay, window,
+        panel.Children.Add(UtilityUi.Button(Dako.ShellStrings.Text("UtilityCaptureRecordDisplay"), () => _ = Run(CaptureAction.RecordDisplay, window,
             systemAudio.IsChecked == true, microphone.IsChecked == true, clickZoom.IsChecked == true)));
         return new ScrollViewer { Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
 
@@ -230,7 +230,7 @@ internal sealed class CaptureFeature(HotkeyService hotkeys, Func<IntPtr> lastApp
                         await Task.Delay(190 + delay, cancellation.Token);
                         screenshot = ScreenCapture.Grab(selection.Pixels, showPointer);
                     }
-                    await PresentScreenshot(screenshot, display, destination);
+                    await PresentScreenshot(screenshot, display, destination, selection.Pixels);
                     break;
                 case CaptureAction.Scrolling: BeginScrolling(selection, display, target); break;
                 case CaptureAction.Watch: OpenRegionWatch(selection.Pixels); break;
@@ -261,7 +261,8 @@ internal sealed class CaptureFeature(HotkeyService hotkeys, Func<IntPtr> lastApp
         }
     }
 
-    private async Task PresentScreenshot(BitmapSource image, Forms.Screen display, CaptureDestination destination)
+    private async Task PresentScreenshot(BitmapSource image, Forms.Screen display, CaptureDestination destination,
+        Drawing.Rectangle? origin = null)
     {
         string? path = null;
         try
@@ -278,7 +279,7 @@ internal sealed class CaptureFeature(HotkeyService hotkeys, Func<IntPtr> lastApp
             return;
         }
         if (active)
-            thumbnails.Show(image, path, display, input, () => Edit(image));
+            thumbnails.Show(image, path, display, input, () => Edit(image), origin);
     }
 
     private void Edit(BitmapSource image)
@@ -286,7 +287,7 @@ internal sealed class CaptureFeature(HotkeyService hotkeys, Func<IntPtr> lastApp
         output?.Close();
         Action<BitmapSource>? send = shelf() is null ? null : AddToShelf;
         var sharing = HttpsScreenshotShareProvider.FromEnvironment();
-        UtilityUi.ShowDocument("Screenshot", 840, 600, window => ScreenshotEditor.Build(window, image, Pin, send, sharing),
+        UtilityUi.ShowDocument(Dako.ShellStrings.Text("IslandScreenshot"), 840, 600, window => ScreenshotEditor.Build(window, image, Pin, send, sharing),
             value => output = value);
     }
 
@@ -303,7 +304,7 @@ internal sealed class CaptureFeature(HotkeyService hotkeys, Func<IntPtr> lastApp
         var scale = Math.Min(1, Math.Min(600.0 / image.PixelWidth, 420.0 / image.PixelHeight));
         var window = OverlayHost.Create("Pinned Screenshot", false, Math.Max(140, image.PixelWidth * scale), image.PixelHeight * scale + 40);
         var root = new DockPanel();
-        var close = UtilityUi.Button("Unpin", window.Close);
+        var close = UtilityUi.Button(Dako.ShellStrings.Text("UtilityCaptureUnpin"), window.Close);
         DockPanel.SetDock(close, Dock.Top);
         root.Children.Add(close);
         root.Children.Add(new Image { Source = image, Stretch = Stretch.Uniform });
@@ -324,7 +325,7 @@ internal sealed class CaptureFeature(HotkeyService hotkeys, Func<IntPtr> lastApp
         var stitch = new ScrollingScreenshot(selection.Image);
         var window = OverlayHost.Create("Scrolling Screenshot", false, 400, 146);
         var body = new StackPanel { Margin = new Thickness(12) };
-        var status = UtilityUi.Text("Scroll down a little, leaving part of the previous view visible.");
+        var status = UtilityUi.Text(Dako.ShellStrings.Text("UtilityCaptureScrollDownALittleLeaving"));
         body.Children.Add(status);
         var buttons = new WrapPanel();
         body.Children.Add(buttons);
@@ -333,7 +334,7 @@ internal sealed class CaptureFeature(HotkeyService hotkeys, Func<IntPtr> lastApp
         CancellationTokenSource? autoScroll = null;
         buttons.Children.Add(add);
         buttons.Children.Add(automatic);
-        buttons.Children.Add(UtilityUi.Button("Finish", async () =>
+        buttons.Children.Add(UtilityUi.Button(Dako.ShellStrings.Text("UtilityCaptureFinish"), async () =>
         {
             try
             {
@@ -350,7 +351,7 @@ internal sealed class CaptureFeature(HotkeyService hotkeys, Func<IntPtr> lastApp
                     MessageBox.Show(error.Message, ShellStrings.Text("ScreenCapture"));
             }
         }));
-        buttons.Children.Add(UtilityUi.Button("Cancel", window.Close));
+        buttons.Children.Add(UtilityUi.Button(Dako.ShellStrings.Text("SystemMenuCancel"), window.Close));
         bool IsOriginalWindow() => WindowService.Foreground == target && WindowService.ProcessId(target) == targetProcess;
         StitchResult AddFrame()
         {
@@ -473,10 +474,10 @@ internal sealed class CaptureFeature(HotkeyService hotkeys, Func<IntPtr> lastApp
         UtilityUi.Show(null, title, 460, 300, window =>
         {
             var panel = new DockPanel { Margin = new Thickness(13) };
-            var copy = UtilityUi.Button("Copy", () => Clipboard.SetText(text));
+            var copy = UtilityUi.Button(Dako.ShellStrings.Text("Copy"), () => Clipboard.SetText(text));
             var actions = new WrapPanel { IsEnabled = text.Length > 0 };
             actions.Children.Add(copy);
-            actions.Children.Add(UtilityUi.Button("Save Text…", () =>
+            actions.Children.Add(UtilityUi.Button(Dako.ShellStrings.Text("UtilityCaptureSaveText"), () =>
             {
                 var save = new Microsoft.Win32.SaveFileDialog { FileName = "Recognized Text", Filter = "Text file|*.txt", DefaultExt = ".txt" };
                 if (save.ShowDialog(window) == true)
@@ -493,13 +494,13 @@ internal sealed class CaptureFeature(HotkeyService hotkeys, Func<IntPtr> lastApp
     private void OpenQrCreator()
     {
         output?.Close();
-        UtilityUi.Show(null, "Create QR Code", 450, 510, window =>
+        UtilityUi.Show(null, Dako.ShellStrings.Text("UtilityCaptureCreateQRCode"), 450, 510, window =>
         {
             var panel = new DockPanel { Margin = new Thickness(14) };
             var controls = new StackPanel();
             DockPanel.SetDock(controls, Dock.Top);
             panel.Children.Add(controls);
-            controls.Children.Add(UtilityUi.Text("Text or link"));
+            controls.Children.Add(UtilityUi.Text(Dako.ShellStrings.Text("UtilityCaptureTextOrLink")));
             var input = new TextBox { AcceptsReturn = true, MaxLength = 2000, MaxHeight = 82, MinHeight = 50,
                 TextWrapping = TextWrapping.Wrap, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
             System.Windows.Automation.AutomationProperties.SetName(input, "Text or link");
@@ -508,7 +509,7 @@ internal sealed class CaptureFeature(HotkeyService hotkeys, Func<IntPtr> lastApp
             controls.Children.Add(actions);
             var preview = new Image { Stretch = Stretch.Uniform, Margin = new Thickness(5) };
             panel.Children.Add(preview);
-            var saveButton = UtilityUi.Button("Save PNG…", () =>
+            var saveButton = UtilityUi.Button(Dako.ShellStrings.Text("UtilityCaptureSavePNG"), () =>
             {
                 if (preview.Source is not BitmapSource image)
                     return;
@@ -519,13 +520,13 @@ internal sealed class CaptureFeature(HotkeyService hotkeys, Func<IntPtr> lastApp
                     ScreenCapture.WritePng(image, stream);
                 }
             });
-            var copyButton = UtilityUi.Button("Copy Image", () =>
+            var copyButton = UtilityUi.Button(Dako.ShellStrings.Text("UtilityCaptureCopyImage"), () =>
             {
                 if (preview.Source is BitmapSource image)
                     Clipboard.SetImage(image);
             });
             saveButton.IsEnabled = copyButton.IsEnabled = false;
-            actions.Children.Add(UtilityUi.Button("Generate", () =>
+            actions.Children.Add(UtilityUi.Button(Dako.ShellStrings.Text("UtilityCaptureGenerate"), () =>
             {
                 preview.Source = CreateQr(input.Text);
                 saveButton.IsEnabled = copyButton.IsEnabled = true;
@@ -636,14 +637,14 @@ internal sealed class CaptureFeature(HotkeyService hotkeys, Func<IntPtr> lastApp
         var hsl = FormattableString.Invariant(
             $"hsl({sample.GetHue():0.##}, {sample.GetSaturation() * 100:0.##}%, {sample.GetBrightness() * 100:0.##}%)");
         output?.Close();
-        UtilityUi.Show(null, "Color Picker", 310, 265, _ =>
+        UtilityUi.Show(null, Dako.ShellStrings.Text("UtilityCaptureColorPicker"), 310, 265, _ =>
         {
             var layout = new StackPanel { Margin = new Thickness(12) };
             layout.Children.Add(new Border { Height = 45, Background = new SolidColorBrush(Color.FromRgb(r, g, b)) });
             foreach (var format in new[] { hex, rgb, hsl })
-                layout.Children.Add(UtilityUi.Button("Copy " + format, () => Clipboard.SetText(format)));
-            layout.Children.Add(UtilityUi.Button("Copy CSS color declaration", () => Clipboard.SetText($"color: {hex};")));
-            layout.Children.Add(UtilityUi.Button("Copy XAML brush", () => Clipboard.SetText($"<SolidColorBrush Color=\"{hex}\" />")));
+                layout.Children.Add(UtilityUi.Button(string.Format(Dako.ShellStrings.Text("UtilityCaptureCopy"), format), () => Clipboard.SetText(format)));
+            layout.Children.Add(UtilityUi.Button(Dako.ShellStrings.Text("UtilityCaptureCopyCSSColorDeclaration"), () => Clipboard.SetText($"color: {hex};")));
+            layout.Children.Add(UtilityUi.Button(Dako.ShellStrings.Text("UtilityCaptureCopyXAMLBrush"), () => Clipboard.SetText($"<SolidColorBrush Color=\"{hex}\" />")));
             return layout;
         }, value => output = value);
     }
@@ -690,10 +691,10 @@ internal sealed class CaptureFeature(HotkeyService hotkeys, Func<IntPtr> lastApp
         recordingLive = true;
         recordingFinishing = false;
         PublishState();
-        var recorderWindow = UtilityUi.Show(null, "Screen Recorder", 360, 170, window =>
+        var recorderWindow = UtilityUi.Show(null, Dako.ShellStrings.Text("UtilityCaptureScreenRecorder"), 360, 170, window =>
         {
             var root = new StackPanel { Margin = new Thickness(13) };
-            var status = UtilityUi.Text("● Recording", 17);
+            var status = UtilityUi.Text(Dako.ShellStrings.Text("UtilityCaptureRecording"), 17);
             var watch = Stopwatch.StartNew();
             IDisposable? clock = null;
             void RenderElapsed() => status.Text = $"● Recording   {watch.Elapsed:mm\\:ss}";
@@ -721,14 +722,14 @@ internal sealed class CaptureFeature(HotkeyService hotkeys, Func<IntPtr> lastApp
             root.Children.Add(trim.Panel);
             var options = new StackPanel { Visibility = Visibility.Collapsed };
             var zoom = new ComboBox { ItemsSource = new[] { "100%", "125%", "150%", "200%" }, SelectedIndex = 0 };
-            var clickZoom = UtilityUi.Toggle("Automatically zoom around clicks", trackClicks, enabled => zoom.IsEnabled = !enabled);
+            var clickZoom = UtilityUi.Toggle(Dako.ShellStrings.Text("UtilityCaptureAutomaticallyZoomAroundClicks"), trackClicks, enabled => zoom.IsEnabled = !enabled);
             zoom.IsEnabled = !trackClicks;
             var gifRate = new ComboBox { ItemsSource = new[] { "8 fps", "12 fps", "20 fps" }, SelectedIndex = 1 };
             System.Windows.Automation.AutomationProperties.SetName(zoom, "Center zoom");
             System.Windows.Automation.AutomationProperties.SetName(gifRate, "GIF frame rate");
-            var blur = UtilityUi.Toggle("Soften entire video with blur", false, _ => { });
+            var blur = UtilityUi.Toggle(Dako.ShellStrings.Text("UtilityCaptureSoftenEntireVideoWithBlur"), false, _ => { });
             var region = new StackPanel { Orientation = Orientation.Horizontal, Visibility = Visibility.Collapsed };
-            var regionBlur = UtilityUi.Toggle("Blur part of the video", false,
+            var regionBlur = UtilityUi.Toggle(Dako.ShellStrings.Text("UtilityCaptureBlurPartOfTheVideo"), false,
                 enabled => region.Visibility = enabled ? Visibility.Visible : Visibility.Collapsed);
             var left = AddRegionField("Left %", "0");
             var top = AddRegionField("Top %", "0");
@@ -750,10 +751,10 @@ internal sealed class CaptureFeature(HotkeyService hotkeys, Func<IntPtr> lastApp
                 region.Visibility = blur.IsChecked != true && regionBlur.IsChecked == true
                     ? Visibility.Visible : Visibility.Collapsed;
             };
-            var gray = UtilityUi.Toggle("Grayscale", false, _ => { });
-            var systemTrack = UtilityUi.Toggle("Include system audio in MP4", systemAudio, _ => { });
-            var micTrack = UtilityUi.Toggle("Include microphone in MP4", microphone, _ => { });
-            options.Children.Add(UtilityUi.Text("Center zoom"));
+            var gray = UtilityUi.Toggle(Dako.ShellStrings.Text("UtilityCaptureGrayscale"), false, _ => { });
+            var systemTrack = UtilityUi.Toggle(Dako.ShellStrings.Text("UtilityCaptureIncludeSystemAudioInMP"), systemAudio, _ => { });
+            var micTrack = UtilityUi.Toggle(Dako.ShellStrings.Text("UtilityCaptureIncludeMicrophoneInMP"), microphone, _ => { });
+            options.Children.Add(UtilityUi.Text(Dako.ShellStrings.Text("UtilityCaptureCenterZoom")));
             options.Children.Add(zoom);
             if (trackClicks)
                 options.Children.Add(clickZoom);
@@ -763,14 +764,14 @@ internal sealed class CaptureFeature(HotkeyService hotkeys, Func<IntPtr> lastApp
             options.Children.Add(gray);
             if (systemAudio) options.Children.Add(systemTrack);
             if (microphone) options.Children.Add(micTrack);
-            options.Children.Add(UtilityUi.Text("GIF frame rate"));
+            options.Children.Add(UtilityUi.Text(Dako.ShellStrings.Text("UtilityCaptureGIFFrameRate")));
             options.Children.Add(gifRate);
             root.Children.Add(options);
-            var cancelExport = UtilityUi.Button("Cancel Export", () => export?.Cancel());
+            var cancelExport = UtilityUi.Button(Dako.ShellStrings.Text("UtilityCaptureCancelExport"), () => export?.Cancel());
             cancelExport.Visibility = Visibility.Collapsed;
             root.Children.Add(cancelExport);
             root.Children.Add(save);
-            root.Children.Add(UtilityUi.Button("Close", window.Close));
+            root.Children.Add(UtilityUi.Button(Dako.ShellStrings.Text("WindowCaptionClose"), window.Close));
             window.Closing += (_, args) =>
             {
                 if (recording == take && !exported && active &&
@@ -888,8 +889,8 @@ internal sealed class CaptureFeature(HotkeyService hotkeys, Func<IntPtr> lastApp
 
         internal RecordingTrimFields()
         {
-            Panel.Children.Add(UtilityUi.Text("Start (seconds)"));
-            Panel.Children.Add(UtilityUi.Text("End (blank for full length)"));
+            Panel.Children.Add(UtilityUi.Text(Dako.ShellStrings.Text("UtilityCaptureStartSeconds")));
+            Panel.Children.Add(UtilityUi.Text(Dako.ShellStrings.Text("UtilityCaptureEndBlankForFullLength")));
             Panel.Children.Add(start);
             Panel.Children.Add(end);
             System.Windows.Automation.AutomationProperties.SetName(start, "Recording start time in seconds");

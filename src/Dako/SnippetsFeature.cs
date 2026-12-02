@@ -242,10 +242,10 @@ internal sealed class SnippetsFeature(InputHookService hooks, HotkeyService hotk
         search.SetResourceReference(FrameworkElement.MarginProperty, "Spacing.After8");
         DockPanel.SetDock(search, Dock.Top);
         column.Children.Add(search);
-        var list = new ListBox();
-        list.SetResourceReference(Control.StyleProperty, "ShellList");
+        var list = new RichList<TextSnippet, string>(snippet => snippet.Trigger,
+            snippet => new RichRow($";{snippet.Trigger}   {FirstLine(snippet.Text)}", Dako.Icons.Icon.Note));
         AutomationProperties.SetName(list, Text("SnippetResults"));
-        var emptyText = UtilityUi.Text("");
+        var emptyText = UtilityUi.Text(string.Empty);
         var empty = new Border { Child = emptyText, VerticalAlignment = VerticalAlignment.Top };
         empty.SetResourceReference(Border.StyleProperty, "Surface.Empty");
         AutomationProperties.SetLiveSetting(emptyText, AutomationLiveSetting.Polite);
@@ -255,17 +255,10 @@ internal sealed class SnippetsFeature(InputHookService hooks, HotkeyService hotk
         column.Children.Add(results);
         void Populate()
         {
-            var previous = (list.SelectedItem as ListBoxItem)?.Tag as TextSnippet;
-            list.Items.Clear();
             var query = search.Editor.Text.Trim();
             var available = read().TextSnippets;
-            foreach (var snippet in available.Where(item => item.Trigger.Contains(query, StringComparison.OrdinalIgnoreCase)
-                || item.Text.Contains(query, StringComparison.CurrentCultureIgnoreCase)))
-            {
-                var row = new ListBoxItem { Tag = snippet, Content = $";{snippet.Trigger}   {FirstLine(snippet.Text)}" };
-                list.Items.Add(row);
-                if (snippet == previous) list.SelectedItem = row;
-            }
+            list.Reconcile(available.Where(item => item.Trigger.Contains(query, StringComparison.OrdinalIgnoreCase)
+                || item.Text.Contains(query, StringComparison.CurrentCultureIgnoreCase)).ToArray());
             if (list.SelectedIndex < 0 && list.Items.Count > 0)
                 list.SelectedIndex = 0;
             empty.Visibility = list.Items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -274,7 +267,7 @@ internal sealed class SnippetsFeature(InputHookService hooks, HotkeyService hotk
         }
         void Select()
         {
-            if ((list.SelectedItem as ListBoxItem)?.Tag is TextSnippet snippet)
+            if (list.SelectedItem is TextSnippet snippet)
                 _ = InsertFromPicker(snippet);
         }
         search.Editor.TextChanged += (_, _) => Populate();

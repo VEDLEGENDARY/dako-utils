@@ -20,7 +20,7 @@ internal static class Program
             var galleryApp = new Application { ShutdownMode = ShutdownMode.OnLastWindowClose };
             using var galleryTheme = new Theme.ThemeService(galleryApp);
             using var galleryScheduler = new UiScheduler();
-            UtilityUi.ShowDocument("Dako Component Gallery", 820, 570, _ => new Controls.ComponentGallery(galleryTheme), _ => { },
+            UtilityUi.ShowDocument(Dako.ShellStrings.Text("UtilityProgramDakoComponentGallery"), 820, 570, _ => new Controls.ComponentGallery(galleryTheme), _ => { },
                 useBackdrop: false);
             galleryApp.Run();
             return;

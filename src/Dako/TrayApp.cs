@@ -427,9 +427,9 @@ internal sealed class TrayApp : IDisposable
     {
         if (!needsFirstRun || disposed)
             return;
-        UtilityUi.Show(firstRun, Text("FirstRunWelcome"), 560, 574, _ => new FirstRunView(selected =>
+        UtilityUi.Show(firstRun, Text("FirstRunWelcome"), 560, 574, _ => new FirstRunView((selected, motion) =>
         {
-            Save(settings with { InstalledFeatures = selected, FirstRunCompleted = true,
+            Save(settings with { InstalledFeatures = selected, FirstRunCompleted = true, MotionLevel = motion,
                 WindowsKeySystemMenu = false, SwitcherTakeover = false }, refreshAll: true);
             if (settings.FirstRunCompleted)
             {

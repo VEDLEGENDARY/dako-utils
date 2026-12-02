@@ -26,9 +26,9 @@ internal sealed partial class PackagesFeature : IFeature
         active?.Cancel();
         overlay?.Close();
     }
-    public FrameworkElement SettingsView => UtilityUi.Button("Open App Updates and Packages", Open);
+    public FrameworkElement SettingsView => UtilityUi.Button(Dako.ShellStrings.Text("UtilityPackagesOpenAppUpdatesAndPackages"), Open);
 
-    internal void Open() => UtilityUi.Show(overlay, "App Updates and Packages", 710, 460, Build, window => overlay = window);
+    internal void Open() => UtilityUi.Show(overlay, Dako.ShellStrings.Text("FeaturePackages"), 710, 460, Build, window => overlay = window);
 
     private FrameworkElement Build(Window owner)
     {
@@ -57,10 +57,10 @@ internal sealed partial class PackagesFeature : IFeature
         root.Children.Add(console);
 
         Task Run(params string[] args) => Execute(WithSource(args, source.SelectedItem as string));
-        buttons.Children.Add(UtilityUi.Button("Check Updates", () => _ = Run("list", "--upgrade-available")));
-        buttons.Children.Add(UtilityUi.Button("Installed Apps", () => _ = Run("list")));
-        buttons.Children.Add(UtilityUi.Button("List Sources", () => _ = Execute(["source", "list"])));
-        buttons.Children.Add(UtilityUi.Button("Search Packages", () =>
+        buttons.Children.Add(UtilityUi.Button(Dako.ShellStrings.Text("UtilityPackagesCheckUpdates"), () => _ = Run("list", "--upgrade-available")));
+        buttons.Children.Add(UtilityUi.Button(Dako.ShellStrings.Text("UtilityPackagesInstalledApps"), () => _ = Run("list")));
+        buttons.Children.Add(UtilityUi.Button(Dako.ShellStrings.Text("UtilityPackagesListSources"), () => _ = Execute(["source", "list"])));
+        buttons.Children.Add(UtilityUi.Button(Dako.ShellStrings.Text("UtilityPackagesSearchPackages"), () =>
         {
             var query = input.Text.Trim();
             if (query.Length > 0 && !query.StartsWith('-'))
@@ -76,8 +76,8 @@ internal sealed partial class PackagesFeature : IFeature
             }
             _ = Run(versions ? ["show", "--id", id, "--exact", "--versions"] : ["show", "--id", id, "--exact"]);
         }
-        buttons.Children.Add(UtilityUi.Button("Package Details", () => ShowPackage(false)));
-        buttons.Children.Add(UtilityUi.Button("Available Versions", () => ShowPackage(true)));
+        buttons.Children.Add(UtilityUi.Button(Dako.ShellStrings.Text("UtilityPackagesPackageDetails"), () => ShowPackage(false)));
+        buttons.Children.Add(UtilityUi.Button(Dako.ShellStrings.Text("UtilityPackagesAvailableVersions"), () => ShowPackage(true)));
         foreach (var action in new[] { "install", "upgrade", "uninstall" })
         {
             buttons.Children.Add(UtilityUi.Button(char.ToUpperInvariant(action[0]) + action[1..], () =>
@@ -93,13 +93,13 @@ internal sealed partial class PackagesFeature : IFeature
                 _ = Run(action, "--id", id, "--exact");
             }));
         }
-        buttons.Children.Add(UtilityUi.Button("Microsoft Store Updates", () => UtilityUi.ShellOpen("ms-windows-store://downloadsandupdates")));
-        buttons.Children.Add(UtilityUi.Button("Copy Output", () =>
+        buttons.Children.Add(UtilityUi.Button(Dako.ShellStrings.Text("UtilityPackagesMicrosoftStoreUpdates"), () => UtilityUi.ShellOpen("ms-windows-store://downloadsandupdates")));
+        buttons.Children.Add(UtilityUi.Button(Dako.ShellStrings.Text("UtilityPackagesCopyOutput"), () =>
         {
             if (!string.IsNullOrWhiteSpace(console.Text))
                 Clipboard.SetText(console.Text);
         }));
-        cancelQuery = UtilityUi.Button("Cancel Query", () =>
+        cancelQuery = UtilityUi.Button(Dako.ShellStrings.Text("UtilityPackagesCancelQuery"), () =>
         {
             if (queryRunning)
                 active?.Cancel();

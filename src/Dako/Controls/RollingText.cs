@@ -20,6 +20,7 @@ internal sealed class RollingText : Grid
     private double lineHeight;
     private readonly FontWeight weight;
     private Brush foreground;
+    private readonly bool announceChanges;
     internal string Text { get; private set; } = string.Empty;
 
     internal Brush Ink
@@ -33,9 +34,10 @@ internal sealed class RollingText : Grid
     }
 
     internal RollingText(Func<bool>? motion = null, double fontSize = 11, double lineHeight = 13,
-        FontWeight? weight = null, Brush? foreground = null)
+        FontWeight? weight = null, Brush? foreground = null, bool announceChanges = true)
     {
         this.motion = motion;
+        this.announceChanges = announceChanges;
         this.fontSize = fontSize;
         this.lineHeight = lineHeight;
         this.weight = weight ?? FontWeights.SemiBold;
@@ -43,7 +45,7 @@ internal sealed class RollingText : Grid
         Height = lineHeight;
         FlowDirection = FlowDirection.LeftToRight;
         ClipToBounds = true;
-        AutomationProperties.SetLiveSetting(this, AutomationLiveSetting.Polite);
+        if (announceChanges) AutomationProperties.SetLiveSetting(this, AutomationLiveSetting.Polite);
         Unloaded += (_, _) => Stop();
         IsVisibleChanged += (_, _) => { if (!IsVisible) Stop(); };
     }
@@ -80,7 +82,7 @@ internal sealed class RollingText : Grid
         }
         for (int i = 0; i < index; i++) cells[i].Window.Visibility = Visibility.Visible;
 
-        if (IsVisible && AutomationPeer.ListenerExists(AutomationEvents.LiveRegionChanged))
+        if (announceChanges && IsVisible && AutomationPeer.ListenerExists(AutomationEvents.LiveRegionChanged))
             UIElementAutomationPeer.CreatePeerForElement(this)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
     }
 

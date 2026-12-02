@@ -41,12 +41,46 @@ public sealed class DesignAuditTests(ITestOutputHelper output)
                 continue;
             var count = rule.Count(File.ReadAllText(file));
             var legacy = approved.GetValueOrDefault(relative);
+            approved.Remove(relative);
+            if (motion && count < legacy)
+                violations.Add($"{relative}: reduce the recorded count from {legacy} to {count}");
             if (count > 0)
                 output.WriteLine($"{relative}: {count} literals ({legacy} recorded)");
             if (count > legacy)
                 violations.Add($"{relative}: {count} literals exceed the recorded {legacy}");
         }
+        if (motion)
+            violations.AddRange(approved.Keys.Select(path => $"{path}: remove the stale motion allowance"));
         Assert.Empty(violations);
+    }
+
+    private static readonly Regex UtilityLiterals = new(
+        """\bUtilityUi\.(?:(?:Text|Button|Toggle|ShowDocument)\(\s*|Show\(\s*(?:\w+|this\.\w+)\s*,\s*)(?:[\w.]+\s*\?\?\s*)?\$?\x22""",
+        RegexOptions.CultureInvariant);
+
+    [Fact]
+    public void UtilityLabelsUseResources()
+        => Audit(UtilityLiterals, "LegacyUtilityLiterals.txt", false);
+
+    [Fact]
+    public void TriggerBrushAssignmentsUseStateSurface()
+    {
+        var root = Repository();
+        var limits = File.ReadLines(Path.Combine(root, "tests", "Dako.Tests", "LegacyBrushTriggers.txt"))
+            .Where(line => line.Length > 0 && !line.StartsWith('#')).Select(line => line.Split(' ', 2))
+            .ToDictionary(row => row[1], row => int.Parse(row[0]), StringComparer.Ordinal);
+        string source = Path.Combine(root, "src", "Dako");
+        foreach (var file in Directory.EnumerateFiles(source, "*.xaml", SearchOption.AllDirectories))
+        {
+            string relative = Path.GetRelativePath(source, file).Replace('\\', '/');
+            if (relative.StartsWith("obj/") || relative.StartsWith("bin/")) continue;
+            var document = XDocument.Load(file);
+            int actual = document.Descendants().Count(setter => setter.Name.LocalName == "Setter" &&
+                setter.Parent?.Name.LocalName is "Trigger" or "DataTrigger" or "MultiTrigger" or "MultiDataTrigger" &&
+                setter.Attribute("Property") is { } property && !property.Value.Contains(':') &&
+                property.Value.Split('.')[^1] is "Background" or "BorderBrush" or "Foreground" or "Fill" or "Stroke");
+            Assert.True(actual <= limits.GetValueOrDefault(relative), $"{relative} has {actual} plain brush setters in triggers.");
+        }
     }
 
     [Theory]

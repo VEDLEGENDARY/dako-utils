@@ -714,4 +714,7 @@
   <data name="MotionFull" xml:space="preserve"><value>Complet</value></data>
   <data name="MotionCalm" xml:space="preserve"><value>Réduit</value></data>
   <data name="MotionOff" xml:space="preserve"><value>Désactivé</value></data>
+  <data name="NotificationClearAll" xml:space="preserve"><value>Tout effacer</value></data>
+  <data name="FirstRunMotionIntro" xml:space="preserve"><value>Comparez les aperçus et choisissez un niveau de mouvement.</value></data>
+  <data name="FirstRunReplay" xml:space="preserve"><value>Rejouer l’aperçu</value></data>
 </root>

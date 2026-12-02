@@ -12,4 +12,8 @@ The prototype creates a host backdrop brush, asks DWM for acrylic, starts indepe
 
 A body-only migration would need one composition target per Island window, DPI-aware mask and footprint updates, coordinated Z-order and clipping with WPF content, and a matching hit-test region. The dedicated HWND also needs click-through bounds and explicit placement across monitors. Verify native output with a compositor trace that includes DWM along with an airspace and accessibility pass before changing the production host. [Microsoft WPF Visual Layer interop](https://learn.microsoft.com/en-us/windows/apps/desktop/modernize/ui/using-the-visual-layer-with-wpf)
 
+## Set 2 ETW follow-up
+
+The local Windows Performance Recorder exposes both the GPU and DesktopComposition profiles. On December 2, 2026, the GPU profile failed to enable system performance profiling policy (`0xc5585011`) and DesktopComposition returned access denied (`0x80070005`). This session could not collect the system-wide DWM events required to report displayed frame intervals or composition cost. The three displayed-frame percentiles remain unavailable. [Windows Performance Recorder command-line options](https://learn.microsoft.com/en-us/windows-hardware/test/wpt/wpr-command-line-options)
+
 Run `packaging/Measure-Composition.ps1` with the PresentMon console executable and the Release build of `packaging/MotionBench`. The recorded summary is in the `composition` folder.

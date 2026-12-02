@@ -47,16 +47,16 @@ internal sealed class CleaningModeFeature(InputHookService hooks) : IFeature
         End();
         timer.Tick -= Tick;
     }
-    public FrameworkElement SettingsView => UtilityUi.Button("Open Cleaning Mode", Open);
+    public FrameworkElement SettingsView => UtilityUi.Button(Dako.ShellStrings.Text("UtilityCleaningModeOpenCleaningMode"), Open);
 
-    internal void Open() => UtilityUi.Show(overlay, "Cleaning Mode", 380, 175, owner =>
+    internal void Open() => UtilityUi.Show(overlay, Dako.ShellStrings.Text("FeatureCleaningMode"), 380, 175, owner =>
     {
         var panel = new StackPanel { Margin = new Thickness(16) };
-        panel.Children.Add(UtilityUi.Text("Cleaning Mode", 17));
-        panel.Children.Add(UtilityUi.Text("Pause keyboard and mouse input briefly. Press Esc to end it early."));
+        panel.Children.Add(UtilityUi.Text(Dako.ShellStrings.Text("FeatureCleaningMode"), 17));
+        panel.Children.Add(UtilityUi.Text(Dako.ShellStrings.Text("UtilityCleaningModePauseKeyboardAndMouseInput")));
         var durations = new System.Windows.Controls.Primitives.UniformGrid { Columns = 2 };
         foreach (var seconds in new[] { 10, 20, 30, 60 })
-            durations.Children.Add(UtilityUi.Button($"Start {seconds} Seconds", () => Begin(owner, seconds)));
+            durations.Children.Add(UtilityUi.Button(string.Format(Dako.ShellStrings.Text("UtilityCleaningModeStartSeconds"), seconds), () => Begin(owner, seconds)));
         panel.Children.Add(durations);
         owner.Closed += (_, _) => End();
         return panel;

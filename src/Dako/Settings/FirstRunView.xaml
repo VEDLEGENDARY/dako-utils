@@ -27,12 +27,14 @@
                                                      TabIndex="0" AutomationProperties.Name="{Binding Title}"
                                                      AutomationProperties.HelpText="{Binding Detail}"/>
                                     <TextBlock Text="{Binding Detail}" Style="{DynamicResource Type.Caption}"/>
+                                    <ContentPresenter Content="{Binding Preview}" Margin="{DynamicResource Spacing.After8}"/>
                                 </StackPanel>
                             </Border>
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
                 <StackPanel x:Name="Review" Visibility="Collapsed"/>
+                <UniformGrid x:Name="MotionExamples" Columns="3" Visibility="Collapsed"/>
             </Grid>
         </ScrollViewer>
     </DockPanel>

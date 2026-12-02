@@ -33,6 +33,7 @@ internal sealed class SpringDriver : IDisposable
     }
 
     internal double Value => value;
+    internal double Velocity => velocity;
 
     internal void To(double target, SpringSpec? spring = null, double? velocity = null)
     {

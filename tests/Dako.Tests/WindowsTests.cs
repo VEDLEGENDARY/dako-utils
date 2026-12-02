@@ -68,6 +68,8 @@ public sealed class WindowsTests(ITestOutputHelper output)
                     Assert.Equal(Visibility.Visible, check.Visibility);
                     Assert.Equal(32, choice.MinHeight);
                     CheckMotionModes(gallery);
+                    MotionVisualChecks.Verify(theme);
+                    CheckKeyedPresentation();
                     CheckDesktopSettings(theme);
                     CheckFirstRunChoices();
                     CheckSnippetEditor();
@@ -137,6 +139,40 @@ public sealed class WindowsTests(ITestOutputHelper output)
             animated.Dispose();
             Dako.Theme.Environment.PreviewMotion(null);
         }
+    }
+
+    private static void CheckKeyedPresentation()
+    {
+        var list = new RichList<string, string>(value => value);
+        var source = list.ItemsSource;
+        var first = new string('a', 3);
+        var second = new string('b', 3);
+        list.Reconcile([first, second]);
+        list.SelectedItem = second;
+        list.Reconcile([second, first]);
+        Assert.Same(source, list.ItemsSource);
+        Assert.Same(second, list.Items[0]);
+        Assert.Same(second, list.SelectedItem);
+        list.Reconcile([second]);
+        Assert.Same(second, Assert.Single(list.Items));
+
+        using var center = new Dako.NotificationCenter.NotificationCenterView(() => new AppSettings(), [], () => { });
+        var kind = center.GetType();
+        const System.Reflection.BindingFlags access = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+        kind.GetField("items", access)!.SetValue(center, new[] { new IslandNotification("Test app", "Test alert") { Id = 1 } });
+        var reconcile = kind.GetMethod("RenderNotifications", access)!;
+        reconcile.Invoke(center, null);
+        var groups = Assert.IsType<StackPanel>(kind.GetField("notifications", access)!.GetValue(center));
+        var original = Assert.Single(groups.Children);
+        reconcile.Invoke(center, null);
+        Assert.Same(original, Assert.Single(groups.Children));
+
+        const string sessionText = "Private transcript test value";
+        var agent = new IslandCompactAgent(166, 32, (_, _) => 4, () => { });
+        var now = DateTime.UtcNow;
+        agent.Update(new IslandAgentTurn(now, now, sessionText), now);
+        Assert.DoesNotContain(sessionText, AutomationProperties.GetItemStatus(agent));
+        Assert.DoesNotContain(sessionText, Assert.IsType<string>(agent.ToolTip));
     }
 
     private static async Task CheckClipboardSaveWarningAsync()
@@ -234,6 +270,9 @@ public sealed class WindowsTests(ITestOutputHelper output)
         Click(view.BackButton);
         Assert.Equal(2, choices.Count(choice => choice.Selected));
         Click(view.ContinueButton);
+        Click(view.ContinueButton);
+        Assert.Equal(Visibility.Visible, view.MotionExamples.Visibility);
+        Assert.Null(enabled);
         Click(view.ContinueButton);
         Assert.NotNull(enabled);
         Assert.True(enabled.SetEquals([DynamicIslandFeature.Id, CaptureFeature.Id]));

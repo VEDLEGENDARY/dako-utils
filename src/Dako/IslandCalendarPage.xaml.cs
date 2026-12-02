@@ -9,6 +9,8 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Threading;
 using Dako.Icons;
+using Dako.Motion;
+using System.Windows.Media;
 using static Dako.ShellStrings;
 
 namespace Dako;
@@ -38,6 +40,9 @@ internal partial class IslandCalendarPage : UserControl, IIslandPage
     private bool forced;
     private long renderedMinute;
     private AgendaRender? renderedAgenda;
+    private readonly List<IslandCalendarCard> countdownRows = [];
+    private readonly TranslateTransform dayShift = new();
+    private readonly SpringDriver daySlide;
 
     private sealed record AgendaRender(IReadOnlyList<IslandAppointment> Items, DateTime? Selection, DateTime RenderedAt,
         DateTime NextBoundary, bool AllCountdowns, IReadOnlyDictionary<string, DateTime> CountdownChoices);
@@ -54,6 +59,9 @@ internal partial class IslandCalendarPage : UserControl, IIslandPage
         this.setCountdown = setCountdown;
         this.menuChanged = menuChanged;
         InitializeComponent();
+        Entries.RenderTransform = dayShift;
+        daySlide = new SpringDriver(0, Tokens.Settle, value => dayShift.X = value, .05);
+        IsVisibleChanged += (_, _) => { if (!IsVisible) daySlide.SnapTo(0); };
         SetupIcon.Content = IconRegistry.Create(Icon.Clock, 26, "Island.LabelSecondary");
         week = new IslandCalendarWeekStrip(selectDay);
         month = new IslandCalendarMonthGrid(selectMonthDay);
@@ -78,12 +86,16 @@ internal partial class IslandCalendarPage : UserControl, IIslandPage
         if (!active) return;
         active = false;
         activation++;
+        daySlide.SnapTo(0);
         refreshQueued = forced = false;
     }
 
     internal void UpdatePosition(DateTime day, DateTime? selection, bool showMonth, double height,
         IslandAppointment? revealAppointment = null)
     {
+        var before = selected ?? focus;
+        var after = selection ?? day.Date;
+        bool changedDay = focus != default && before != after && active && IsLoaded && IsVisible;
         bool sameMonth = focus.Year == day.Year && focus.Month == day.Month;
         focus = day.Date;
         selected = selection;
@@ -97,6 +109,14 @@ internal partial class IslandCalendarPage : UserControl, IIslandPage
         if (!sameMonth)
             appointments = null;
         RenderDays(DateTime.Now);
+        if (!changedDay || showMonth) return;
+        MotionEffects.Enter(Entries);
+        if (Theme.Environment.Motion == MotionLevel.Full && !Theme.Environment.ContrastActive)
+        {
+            double velocity = daySlide.Velocity;
+            if (Math.Abs(daySlide.Value) < .05) daySlide.SnapTo(after < before ? -16 : 16);
+            daySlide.To(0, velocity: velocity);
+        }
     }
 
     internal void FocusWeekDay(DateTime date) =>
@@ -104,8 +124,9 @@ internal partial class IslandCalendarPage : UserControl, IIslandPage
 
     internal void Tick(DateTime now)
     {
-        if (active && appointments is not null && renderedMinute != now.Ticks / TimeSpan.TicksPerMinute)
-            RenderDays(now);
+        if (!active || appointments is null) return;
+        if (renderedMinute != now.Ticks / TimeSpan.TicksPerMinute) RenderDays(now);
+        foreach (var card in countdownRows) card.UpdateCountdown(now);
     }
 
     internal Task RefreshAsync(bool force = false)
@@ -202,6 +223,9 @@ internal partial class IslandCalendarPage : UserControl, IIslandPage
             ? activeCard.Tag as IslandAppointment : null;
         if (focused is not null) restoreFocus();
         Entries.Children.Clear();
+        countdownRows.Clear();
+        int entering = 0;
+        bool animateRows = active && IsLoaded && IsVisible && renderedAgenda?.Selection != selected;
 
         var upcoming = items.FirstOrDefault(item => !item.AllDay && (item.End ?? item.Start) > now);
         var dates = selected is { } day ? new[] { day.Date } : Enumerable.Range(0, 7).Select(offset => now.Date.AddDays(offset));
@@ -234,6 +258,8 @@ internal partial class IslandCalendarPage : UserControl, IIslandPage
                     countdown, chosen => setCountdown(item, chosen), menuChanged) { Tag = item };
                 card.SetResourceReference(MarginProperty, "Spacing.After8");
                 group.Children.Add(card);
+                if (countdown == true) countdownRows.Add(card);
+                if (animateRows) MotionEffects.Enter(card, entering++);
                 if (item == focused) replacement = card;
                 if (reveal is { } target && MatchesReveal(original, target))
                 {
@@ -266,6 +292,7 @@ internal partial class IslandCalendarPage : UserControl, IIslandPage
     private void ShowStatus(string key, bool loading = false)
     {
         renderedAgenda = null;
+        countdownRows.Clear();
         Entries.Children.Clear();
         Entries.Visibility = Visibility.Collapsed;
         AgendaStatus.Visibility = Visibility.Visible;

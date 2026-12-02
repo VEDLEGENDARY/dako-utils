@@ -12,7 +12,7 @@ internal static class ShortcutSettings
     internal static FrameworkElement Create(HotkeyService hotkeys, Func<AppSettings> read, Action<AppSettings> save)
     {
         var rows = new StackPanel { Margin = new Thickness(0, 0, 10, 0) };
-        var globalReset = UtilityUi.Button("Reset All Shortcuts", () => save(read() with { Shortcuts = new() }));
+        var globalReset = UtilityUi.Button(Dako.ShellStrings.Text("UtilityShortcutSettingsResetAllShortcuts"), () => save(read() with { Shortcuts = new() }));
         globalReset.HorizontalAlignment = HorizontalAlignment.Right;
         rows.Children.Add(globalReset);
         foreach (var entry in hotkeys.List())
@@ -41,7 +41,7 @@ internal static class ShortcutSettings
             var caps = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
             foreach (var keyCap in entry.Current.Name.Split('+', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
                 caps.Children.Add(new KeyCap(keyCap) { Margin = new Thickness(3, 0, 0, 0) });
-            var record = UtilityUi.Button("Record…", () =>
+            var record = UtilityUi.Button(Dako.ShellStrings.Text("UtilityShortcutSettingsRecord"), () =>
             {
                 editor.Visibility = Visibility.Visible;
                 caps.Visibility = Visibility.Collapsed;

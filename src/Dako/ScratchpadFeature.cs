@@ -31,9 +31,9 @@ internal sealed class ScratchpadFeature(HotkeyService hotkeys, Func<AppSettings>
         shortcut?.Dispose();
         shortcut = null;
     }
-    internal void Open() => UtilityUi.Show(overlay, "Scratchpad", 760, 500, Build, window => overlay = window);
+    internal void Open() => UtilityUi.Show(overlay, Dako.ShellStrings.Text("FeatureScratchpad"), 760, 500, Build, window => overlay = window);
 
-    public FrameworkElement SettingsView => UtilityUi.Button("Open Scratchpad", Open);
+    public FrameworkElement SettingsView => UtilityUi.Button(Dako.ShellStrings.Text("IslandOpenScratchpad"), Open);
 
     private FrameworkElement Build(Window window)
     {
@@ -55,7 +55,7 @@ internal sealed class ScratchpadFeature(HotkeyService hotkeys, Func<AppSettings>
         System.Windows.Automation.AutomationProperties.SetName(title, "Note title");
         header.Children.Add(search);
         header.Children.Add(picker);
-        header.Children.Add(UtilityUi.Text("Note title"));
+        header.Children.Add(UtilityUi.Text(Dako.ShellStrings.Text("UtilityScratchpadNoteTitle")));
         header.Children.Add(title);
         DockPanel.SetDock(header, Dock.Top);
         root.Children.Add(header);
@@ -77,10 +77,10 @@ internal sealed class ScratchpadFeature(HotkeyService hotkeys, Func<AppSettings>
             HorizontalAlignment = HorizontalAlignment.Stretch, ResizeDirection = GridResizeDirection.Columns };
         System.Windows.Automation.AutomationProperties.SetName(splitter, "Resize note and preview");
         Grid.SetColumn(splitter, 1);
-        var stats = UtilityUi.Text("");
+        var stats = UtilityUi.Text(string.Empty);
         DockPanel.SetDock(stats, Dock.Bottom);
         root.Children.Add(stats);
-        actions.Children.Add(UtilityUi.Toggle("Markdown preview", true, visible =>
+        actions.Children.Add(UtilityUi.Toggle(Dako.ShellStrings.Text("UtilityScratchpadMarkdownPreview"), true, visible =>
         {
             preview.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
             splitter.Visibility = preview.Visibility;
@@ -179,7 +179,7 @@ internal sealed class ScratchpadFeature(HotkeyService hotkeys, Func<AppSettings>
             if (!selecting && picker.SelectedItem is ScratchNote note)
                 LoadNote(notes.First(item => item.Id == note.Id));
         };
-        actions.Children.Add(UtilityUi.Button("New Note", () =>
+        actions.Children.Add(UtilityUi.Button(Dako.ShellStrings.Text("UtilityScratchpadNewNote"), () =>
         {
             search.Clear();
             var next = new ScratchNote(Guid.NewGuid(), "Untitled", "");
@@ -188,11 +188,11 @@ internal sealed class ScratchpadFeature(HotkeyService hotkeys, Func<AppSettings>
             dirty = true;
             SavePending();
         }));
-        actions.Children.Add(UtilityUi.Button("Duplicate Note", () =>
+        actions.Children.Add(UtilityUi.Button(Dako.ShellStrings.Text("UtilityScratchpadDuplicateNote"), () =>
         {
             AddCopy(Duplicate(active));
         }));
-        actions.Children.Add(UtilityUi.Button("Delete Note", () =>
+        actions.Children.Add(UtilityUi.Button(Dako.ShellStrings.Text("UtilityScratchpadDeleteNote"), () =>
         {
             if (MessageBox.Show(window, $"Delete {active.Title}?", "Scratchpad", MessageBoxButton.YesNo) != MessageBoxResult.Yes)
                 return;
@@ -204,7 +204,7 @@ internal sealed class ScratchpadFeature(HotkeyService hotkeys, Func<AppSettings>
             dirty = true;
             SavePending();
         }));
-        actions.Children.Add(UtilityUi.Button("Export Markdown", () =>
+        actions.Children.Add(UtilityUi.Button(Dako.ShellStrings.Text("UtilityScratchpadExportMarkdown"), () =>
         {
             var invalid = Path.GetInvalidFileNameChars();
             var filename = string.Concat(active.Title.Select(character => invalid.Contains(character) ? '-' : character));
@@ -212,7 +212,7 @@ internal sealed class ScratchpadFeature(HotkeyService hotkeys, Func<AppSettings>
             if (dialog.ShowDialog(window) == true)
                 File.WriteAllText(dialog.FileName, active.Body);
         }));
-        actions.Children.Add(UtilityUi.Button("Import Text…", () =>
+        actions.Children.Add(UtilityUi.Button(Dako.ShellStrings.Text("UtilityScratchpadImportText"), () =>
         {
             var dialog = new Microsoft.Win32.OpenFileDialog { Filter = "Markdown or plain text|*.md;*.markdown;*.txt" };
             if (dialog.ShowDialog(window) != true)

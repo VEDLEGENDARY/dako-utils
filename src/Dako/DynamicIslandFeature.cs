@@ -123,7 +123,9 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
     private readonly DownloadIndex downloadIndex = new();
     private readonly ConcurrentDictionary<string, byte> downloadChanges = new(StringComparer.OrdinalIgnoreCase);
     private bool rebuildDownloads = true;
-    private IDisposable? liveAgentJob;
+    private IslandAgentTurn? completedAgent;
+    private long agentCompletionUntil;
+    private IDisposable? agentCompletionJob;
     private IDisposable? liveAgentWatch;
     private IslandAppointment? calendarReveal;
     private MediaSnapshot? heldCompactTrack;
@@ -313,8 +315,9 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
         dateBoundary?.Dispose();
         dateBoundary = null;
         WatchKeepAwake(null);
-        liveAgentJob?.Dispose();
-        liveAgentJob = null;
+        agentCompletionJob?.Dispose();
+        agentCompletionJob = null;
+        completedAgent = null;
         liveAgentWatch?.Dispose();
         liveAgentWatch = null;
         mediaCommandPending = mediaCommandFailed = false;
@@ -968,8 +971,9 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
         if (providersChanged)
         {
             liveAgentProviders = providers;
-            liveAgentJob?.Dispose();
-            liveAgentJob = null;
+            agentCompletionJob?.Dispose();
+            agentCompletionJob = null;
+            completedAgent = null;
             liveAgentWatch?.Dispose();
             liveAgentWatch = null;
             if (providers != default && window is { } host)
@@ -977,7 +981,6 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
                 var (codex, copilot, claude, openCode) = providers;
                 liveAgentWatch = new AgentActivityWatch(IslandAgents.WatchPaths(codex, copilot, claude, openCode)
                     .Distinct(StringComparer.OrdinalIgnoreCase), host.Dispatcher, () => RefreshLiveAgents(force: true));
-                liveAgentJob = UiScheduler.Current.Every(host.Dispatcher, TimeSpan.FromSeconds(30), RefreshLiveAgents);
             }
             liveAgentRevision++;
             liveAgentRetry?.Dispose();
@@ -1018,17 +1021,42 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
     private async Task ReadLiveAgents(int revision, (bool Codex, bool Copilot, bool Claude, bool OpenCode) providers)
     {
         IReadOnlyList<IslandAgentTurn> turns = [];
-        try { turns = await IslandAgents.ReadLiveAsync(providers.Codex, providers.Copilot, providers.Claude, providers.OpenCode); }
+        bool read = false;
+        try
+        {
+            turns = await IslandAgents.ReadLiveAsync(providers.Codex, providers.Copilot, providers.Claude, providers.OpenCode);
+            read = true;
+        }
         catch (Exception error) when (error is System.ComponentModel.Win32Exception or IOException or UnauthorizedAccessException)
         { SettingsStore.Log(error); }
         finally { liveAgentReading = false; }
-        if (revision == liveAgentRevision)
+        if (read && revision == liveAgentRevision)
         {
+            ShowFinishedAgent(turns);
             liveAgentTurns = turns;
             RenderActivity();
         }
         if (pendingLiveAgentRefresh)
             RefreshLiveAgents();
+    }
+
+    private void ShowFinishedAgent(IReadOnlyList<IslandAgentTurn> turns)
+    {
+        var now = DateTime.UtcNow;
+        var finished = liveAgentTurns.FirstOrDefault(turn => now - turn.LastActivityUtc < IslandAgents.LiveIdle &&
+            turns.All(next => next.Provider != turn.Provider || next.StartedUtc != turn.StartedUtc));
+        if (finished is null || window?.IsVisible != true) return;
+        completedAgent = finished;
+        var hold = Dako.Motion.Tokens.PanelFade.TimeSpan * 3;
+        agentCompletionUntil = Environment.TickCount64 + (long)hold.TotalMilliseconds;
+        agentCompletionJob?.Dispose();
+        agentCompletionJob = UiScheduler.Current.After(window.Dispatcher, hold, () =>
+        {
+            completedAgent = null;
+            agentCompletionJob = null;
+            RenderActivity();
+        });
+        mascot?.React(Dako.Core.MascotCue.Celebrate);
     }
 
     private void RefreshCountdownChoices()
@@ -2836,7 +2864,7 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
             "Claude" => providers.Claude,
             "OpenCode" => providers.OpenCode,
             _ => false
-        });
+        }) ?? (Environment.TickCount64 < agentCompletionUntil ? completedAgent : null);
     }
 
     private IslandCompactActivity AvailableCompactActivities(IslandDownload? download, MediaSnapshot? music,
@@ -2911,7 +2939,10 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
         {
             if ((showAgent || (showPicker && sideRoom >= IslandCompactAgent.MinimumRoom)) && agent is not null)
             {
-                agentWing = Math.Min(sideRoom, agentStrip.Update(agent, now));
+                var visibleTurns = liveAgentTurns.Where(turn => now.ToUniversalTime() - turn.LastActivityUtc < IslandAgents.LiveIdle)
+                    .DistinctBy(turn => turn.Provider).ToArray();
+                bool complete = visibleTurns.Length == 0 && ReferenceEquals(agent, completedAgent);
+                agentWing = Math.Min(sideRoom, agentStrip.Update(agent, now, visibleTurns.Length == 0 ? [agent] : visibleTurns, complete));
                 if (showAgent)
                     wing = agentWing;
             }
@@ -3013,7 +3044,8 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
         bool compactChange = !expanded && !showPicker && compactActivityOn != nextCompactActivity;
         compactActivityOn = nextCompactActivity;
         capsule?.SetActivities(nextCompactActivity && wing >= 32 &&
-            (showTimer || showCalendar) && companion != IslandCompactActivity.None,
+            ((showTimer || showCalendar) && companion != IslandCompactActivity.None ||
+              showAgent && liveAgentTurns.Select(turn => turn.Provider).Distinct().Take(2).Count() == 2),
             compactChange || !expanded && showCompletion && strip.Visibility == Visibility.Visible && completion != announcedDownload);
         if (!expanded && capsule is { } surface)
         {

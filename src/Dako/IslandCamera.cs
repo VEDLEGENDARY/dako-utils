@@ -23,6 +23,7 @@ internal sealed class IslandCamera : IDisposable
     private byte[]? pixels;
 
     internal event Action<int>? Failed;
+    internal event Action? FrameAvailable;
 
     internal static async Task<IslandCameraDevice[]> DevicesAsync()
     {
@@ -61,11 +62,14 @@ internal sealed class IslandCamera : IDisposable
         }
 
         reader = opened;
+        opened.FrameArrived += FrameArrived;
         reader.AcquisitionMode = MediaFrameReaderAcquisitionMode.Realtime;
         var status = await opened.StartAsync();
         if (status != MediaFrameReaderStartStatus.Success)
             throw new InvalidOperationException("Camera preview could not start.");
     }
+
+    private void FrameArrived(MediaFrameReader sender, MediaFrameArrivedEventArgs args) => FrameAvailable?.Invoke();
 
     private void CaptureFailed(MediaCapture sender, MediaCaptureFailedEventArgs args) =>
         Failed?.Invoke(unchecked((int)args.Code));
@@ -107,7 +111,14 @@ internal sealed class IslandCamera : IDisposable
         preview = null;
         frameBuffer = null;
         pixels = null;
-        try { currentReader?.Dispose(); }
+        try
+        {
+            if (currentReader is not null)
+            {
+                currentReader.FrameArrived -= FrameArrived;
+                currentReader.Dispose();
+            }
+        }
         finally
         {
             if (currentCapture is not null)

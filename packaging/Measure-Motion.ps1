@@ -4,6 +4,7 @@ param(
     [Parameter(Mandatory)][string]$Bench,
     [Parameter(Mandatory)][string]$DakoDll,
     [Parameter(Mandatory)][string]$Output,
+    [switch]$Gate,
     [ValidateSet('island','music','switcher','command','radial','split','sheen','sheen-control')][string[]]$Scenario =
         @('island','music','switcher','command','radial')
 )
@@ -69,6 +70,9 @@ $summary = foreach ($case in $Scenario) {
         $target = @($frames | Where-Object ProcessID -eq $app.Id)
         $appFrames = @($target | Where-Object { [double]$_.MsBetweenPresents -gt 0 })
         $values = @($appFrames | ForEach-Object { [double]$_.MsBetweenPresents } | Sort-Object)
+        $phases = if (Test-Path -LiteralPath ($ready + '.phases')) {
+            (Get-Content -LiteralPath ($ready + '.phases') -Raw).Split(',')
+        } else { @('', '', '') }
         [pscustomobject]@{
             Scenario = $case
             Frames = $target.Count
@@ -88,6 +92,9 @@ $summary = foreach ($case in $Scenario) {
             CommandFocusReadyMs = if (Test-Path -LiteralPath ($ready + '.usable')) {
                 Get-Content -LiteralPath ($ready + '.usable') -Raw
             }
+            CommandConstructMs = $phases[0]
+            CommandConfigureMs = $phases[1]
+            CommandPresentMs = $phases[2]
             CpuMs = [Math]::Round($cpu,1)
             WallMs = $elapsed.ElapsedMilliseconds
         }
@@ -105,3 +112,6 @@ $summary = foreach ($case in $Scenario) {
 if (!$summary) { throw "No captures completed. Fixture logs are in $run." }
 $summary | Export-Csv -LiteralPath (Join-Path $Output 'summary.csv') -NoTypeInformation
 $summary | Format-Table
+if ($Gate) {
+    & (Join-Path $PSScriptRoot 'Test-MotionGate.ps1') -Summary (Join-Path $Output 'summary.csv') -Scenario $Scenario
+}

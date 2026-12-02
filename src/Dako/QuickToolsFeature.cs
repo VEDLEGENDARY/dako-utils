@@ -63,6 +63,7 @@ internal sealed class QuickToolsFeature(QuickSurface surface, HotkeyService hotk
     });
 
     private Window? overlay;
+    internal (double ConstructMs, double ConfigureMs, double PresentMs) CommandOpenTimings { get; private set; }
     private Window? shortcutEditor;
     private Window? radialEditor;
     private CommandIndex? commandIndex;
@@ -99,8 +100,8 @@ internal sealed class QuickToolsFeature(QuickSurface surface, HotkeyService hotk
                 return open;
             var panel = new StackPanel();
             panel.Children.Add(open);
-            panel.Children.Add(UtilityUi.Button("Manage radial profiles", () =>
-                UtilityUi.Show(radialEditor, "Radial Profiles", 480, 355,
+            panel.Children.Add(UtilityUi.Button(Dako.ShellStrings.Text("UtilityQuickToolsManageRadialProfiles"), () =>
+                UtilityUi.Show(radialEditor, Dako.ShellStrings.Text("UtilityQuickToolsRadialProfiles"), 480, 355,
                     _ => RadialProfiles.Build(settings, save, AvailableTools()), value => radialEditor = value)));
             return panel;
         }
@@ -121,12 +122,18 @@ internal sealed class QuickToolsFeature(QuickSurface surface, HotkeyService hotk
             target = previousWindow?.Invoke() ?? IntPtr.Zero;
         if (command)
         {
+            var start = System.Diagnostics.Stopwatch.GetTimestamp();
             var picker = OverlayHost.Create(Title(surface), true, 560, 50);
             var view = new CommandBarView(settings().CommandBarCompact);
+            var constructed = System.Diagnostics.Stopwatch.GetTimestamp();
             ConfigureCommand(picker, view, target);
+            var configured = System.Diagnostics.Stopwatch.GetTimestamp();
             overlay = picker;
             picker.Closed += (_, _) => overlay = null;
             view.Present(picker, cursor, target, summonOrigin?.Invoke());
+            CommandOpenTimings = (System.Diagnostics.Stopwatch.GetElapsedTime(start, constructed).TotalMilliseconds,
+                System.Diagnostics.Stopwatch.GetElapsedTime(constructed, configured).TotalMilliseconds,
+                System.Diagnostics.Stopwatch.GetElapsedTime(configured).TotalMilliseconds);
             commandOpened?.Invoke();
             return;
         }
@@ -435,7 +442,7 @@ internal sealed class QuickToolsFeature(QuickSurface surface, HotkeyService hotk
     internal static IEnumerable<QuickAction> OrderFavorites(IEnumerable<QuickAction> tools, List<string> favorites) =>
         tools.OrderBy(tool => favorites.IndexOf(tool.Label) is var index && index >= 0 ? index : int.MaxValue);
 
-    private void OpenCommandShortcuts() => UtilityUi.Show(shortcutEditor, "Command Shortcuts", 530, 310,
+    private void OpenCommandShortcuts() => UtilityUi.Show(shortcutEditor, Dako.ShellStrings.Text("UtilityQuickToolsCommandShortcuts"), 530, 310,
         _ => CommandShortcuts.Build(settings, save), window => shortcutEditor = window);
 
     private static void Execute(Window window, QuickAction action)

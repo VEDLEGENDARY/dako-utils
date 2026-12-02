@@ -401,7 +401,7 @@ internal sealed class ClipboardFeature(HotkeyService hotkeys, Func<AppSettings> 
     {
         var root = new DockPanel { Margin = new Thickness(14) };
         var header = new StackPanel();
-        var warning = UtilityUi.Text("");
+        var warning = UtilityUi.Text(string.Empty);
         header.Children.Add(warning);
         var search = new TextBox { Style = OverlayHost.ShellStyle("ShellSearch"), Margin = new Thickness(0, 0, 0, 7), ToolTip = Text("ClipboardSearch") };
         System.Windows.Automation.AutomationProperties.SetName(search, Text("ClipboardSearch"));
@@ -410,7 +410,7 @@ internal sealed class ClipboardFeature(HotkeyService hotkeys, Func<AppSettings> 
         filter.SetResourceReference(FrameworkElement.MinHeightProperty, "Control.Standard");
         System.Windows.Automation.AutomationProperties.SetName(filter, Text("ClipboardFilter"));
         header.Children.Add(filter);
-        var count = UtilityUi.Text("");
+        var count = UtilityUi.Text(string.Empty);
         header.Children.Add(count);
         DockPanel.SetDock(header, Dock.Top);
         root.Children.Add(header);
@@ -421,7 +421,7 @@ internal sealed class ClipboardFeature(HotkeyService hotkeys, Func<AppSettings> 
         columns.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(245), MinWidth = 125 });
         columns.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(8) });
         columns.ColumnDefinitions.Add(new ColumnDefinition { MinWidth = 120 });
-        var list = new ListBox { Style = OverlayHost.ShellStyle("ShellList") };
+        var list = new RichList<ClipboardEntry, Guid>(entry => entry.Value.Id);
         list.SetResourceReference(ItemsControl.ItemTemplateProperty, "Clipboard.Result");
         VirtualizingPanel.SetIsVirtualizing(list, true);
         VirtualizingPanel.SetVirtualizationMode(list, VirtualizationMode.Recycling);
@@ -434,7 +434,7 @@ internal sealed class ClipboardFeature(HotkeyService hotkeys, Func<AppSettings> 
         Grid.SetColumn(splitter, 1);
         columns.Children.Add(splitter);
         var previewPanel = new DockPanel { Margin = new Thickness(10, 0, 0, 0) };
-        var details = UtilityUi.Text("");
+        var details = UtilityUi.Text(string.Empty);
         DockPanel.SetDock(details, Dock.Top);
         previewPanel.Children.Add(details);
         var preview = new ContentControl { HorizontalContentAlignment = HorizontalAlignment.Stretch };
@@ -445,12 +445,11 @@ internal sealed class ClipboardFeature(HotkeyService hotkeys, Func<AppSettings> 
         ClipboardItem? Selected() => (list.SelectedItem as ClipboardEntry)?.Value;
         refresh = () =>
         {
-            var selected = Selected()?.Id;
             var results = Matches(search.Text).Where(item => MatchesFilter(item, filter.SelectedIndex))
                 .Select(item => new ClipboardEntry((item.Pinned ? "★ " : "") + item.Preview,
                     item.Image is null ? item : item with { Image = null })).ToList();
-            list.ItemsSource = results;
-            list.SelectedItem = results.FirstOrDefault(item => item.Value.Id == selected) ?? results.FirstOrDefault();
+            list.Reconcile(results);
+            if (list.SelectedItem is null) list.SelectedIndex = results.Count > 0 ? 0 : -1;
             count.Text = string.Format(Text("ClipboardShowing"), results.Count, entries.Count);
             var saveWarning = SaveWarning;
             warning.Text = saveWarning ?? "";

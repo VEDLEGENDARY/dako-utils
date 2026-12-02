@@ -15,8 +15,8 @@ internal sealed class PortManagerFeature : IFeature
 
     public void Dispose() => overlay?.Close();
 
-    public FrameworkElement SettingsView => UtilityUi.Button("Open Port Manager", Open);
-    internal void Open() => UtilityUi.Show(overlay, "Port Manager", 650, 430, Build, window => overlay = window);
+    public FrameworkElement SettingsView => UtilityUi.Button(Dako.ShellStrings.Text("UtilityPortManagerOpenPortManager"), Open);
+    internal void Open() => UtilityUi.Show(overlay, Dako.ShellStrings.Text("FeaturePorts"), 650, 430, Build, window => overlay = window);
 
     private static FrameworkElement Build(Window owner)
     {
@@ -38,7 +38,7 @@ internal sealed class PortManagerFeature : IFeature
         var sort = new ComboBox { ItemsSource = new[] { "Port order", "Process order", "Protocol order" }, SelectedIndex = 0 };
         System.Windows.Automation.AutomationProperties.SetName(sort, "Endpoint sort order");
         line.Children.Add(sort);
-        var status = UtilityUi.Text("");
+        var status = UtilityUi.Text(string.Empty);
         bar.Children.Add(status);
         DockPanel.SetDock(bar, Dock.Top);
         root.Children.Add(bar);
@@ -78,23 +78,23 @@ internal sealed class PortManagerFeature : IFeature
         family.SelectionChanged += (_, _) => Filter();
         sort.SelectionChanged += (_, _) => Filter();
         owner.Loaded += (_, _) => _ = Refresh();
-        line.Children.Add(UtilityUi.Button("Refresh", () => _ = Refresh()));
-        line.Children.Add(UtilityUi.Button("Copy Endpoint", () =>
+        line.Children.Add(UtilityUi.Button(Dako.ShellStrings.Text("IslandCalendarRefresh"), () => _ = Refresh()));
+        line.Children.Add(UtilityUi.Button(Dako.ShellStrings.Text("UtilityPortManagerCopyEndpoint"), () =>
         {
             if (list.SelectedItem is ListeningPort port)
                 Clipboard.SetText(port.Endpoint);
         }));
-        line.Children.Add(UtilityUi.Button("Copy PID", () =>
+        line.Children.Add(UtilityUi.Button(Dako.ShellStrings.Text("UtilityPortManagerCopyPID"), () =>
         {
             if (list.SelectedItem is ListeningPort port)
                 Clipboard.SetText(port.Pid.ToString(System.Globalization.CultureInfo.InvariantCulture));
         }));
-        line.Children.Add(UtilityUi.Button("Copy Visible Endpoints", () =>
+        line.Children.Add(UtilityUi.Button(Dako.ShellStrings.Text("UtilityPortManagerCopyVisibleEndpoints"), () =>
         {
             if (list.Items.Count > 0)
                 Clipboard.SetText(string.Join(Environment.NewLine, list.Items.Cast<ListeningPort>().Select(port => port.Label)));
         }));
-        line.Children.Add(UtilityUi.Button("Stop Selected Process", () =>
+        line.Children.Add(UtilityUi.Button(Dako.ShellStrings.Text("UtilityPortManagerStopSelectedProcess"), () =>
         {
             if (list.SelectedItem is not ListeningPort { Pid: > 4 } port || port.Pid == Environment.ProcessId)
                 return;

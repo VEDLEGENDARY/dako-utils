@@ -8,7 +8,7 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
-using System.Windows.Media.Animation;
+using Dako.Motion;
 using System.Windows.Media.Imaging;
 using Dako.Icons;
 using Dako.Material;
@@ -29,7 +29,7 @@ internal sealed class CaptureThumbnails
         foreach (var window in windows) window.Close();
     }
 
-    internal void Show(BitmapSource image, string? path, Forms.Screen display, InputHookService? input, Action edit)
+    internal void Show(BitmapSource image, string? path, Forms.Screen display, InputHookService? input, Action edit, System.Drawing.Rectangle? origin = null)
     {
         if (cards.Count == 3) cards[^1].Window.Close();
         var window = OverlayHost.Create(ShellStrings.Text("CapturePreviewTitle"), false, 160, 100);
@@ -184,18 +184,15 @@ internal sealed class CaptureThumbnails
         };
         cards.Insert(0, (window, display));
         Arrange(display);
-        if ((Theme.Environment.Motion == Dako.Motion.MotionLevel.Full))
+        if (origin is null) MotionEffects.Enter(surface);
+        if (origin is null && Theme.Environment.Motion == MotionLevel.Full && !Theme.Environment.ContrastActive)
         {
-            var slide = new TranslateTransform();
-            surface.RenderTransform = slide;
-            slide.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(40, 0, TimeSpan.FromMilliseconds(250))
-            {
-                EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut },
-                FillBehavior = FillBehavior.Stop
-            });
+            var slide = Offset(surface);
+            MotionEffects.Apply(slide, TranslateTransform.XProperty, SpringAnimation.Bake(Tokens.Glide, 40, 0));
         }
         window.Show();
         Arrange(display);
+        if (origin is { } captured && !CaptureFlight.Play(image, captured, window, surface)) MotionEffects.Enter(surface);
         Resume();
 
         void OpenEditor()
@@ -232,6 +229,14 @@ internal sealed class CaptureThumbnails
         }
     }
 
+    private static TranslateTransform Offset(FrameworkElement surface)
+    {
+        if (surface.RenderTransform is TranslateTransform offset) return offset;
+        var created = new TranslateTransform();
+        surface.RenderTransform = created;
+        return created;
+    }
+
     private bool arranging;
 
     private void Arrange(Forms.Screen display)
@@ -246,9 +251,21 @@ internal sealed class CaptureThumbnails
                 if (screen.DeviceName != display.DeviceName) continue;
                 var work = display.WorkingArea;
                 var dpi = VisualTreeHelper.GetDpi(window);
+                var before = window.IsVisible && window.Content is FrameworkElement visible ? visible.PointToScreen(new Point()) : (Point?)null;
                 OverlayHost.Position(window, work, false,
                     center: work.Right - (int)Math.Round(96 * dpi.DpiScaleX),
                     gap: (int)Math.Round((16 + position * 108) * dpi.DpiScaleY));
+                if (before is { } origin && window.Content is FrameworkElement surface &&
+                    Theme.Environment.Motion == MotionLevel.Full && !Theme.Environment.ContrastActive)
+                {
+                    var after = surface.PointToScreen(new Point());
+                    double dy = (origin.Y - after.Y) / dpi.DpiScaleY;
+                    if (Math.Abs(dy) > .1)
+                    {
+                        var offset = Offset(surface);
+                        MotionEffects.Apply(offset, TranslateTransform.YProperty, SpringAnimation.Bake(Tokens.Glide, offset.Y + dy, 0));
+                    }
+                }
                 position++;
             }
         }
