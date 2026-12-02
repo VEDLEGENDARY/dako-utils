@@ -104,7 +104,7 @@ Each layout result is the median of seven Release samples after one warmup. Each
 
 ## Repeatable checks
 
-The Release build with clipboard deletion recovery and backup restoration reported zero warnings and zero errors on Windows x64. The portable target passed 20 test cases and the Windows target passed 57. The rollout previously published framework-dependent Release builds for x64 and ARM64.
+The Release build with clipboard deletion recovery and backup restoration reported zero warnings and zero errors on Windows x64. A Release test run at `8a7279e` passed 20 test cases on the portable target and 58 on the Windows target. The rollout previously published framework-dependent Release builds for x64 and ARM64.
 
 ### Scheduler and view-lifetime changes
 

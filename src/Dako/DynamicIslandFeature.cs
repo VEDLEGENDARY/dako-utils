@@ -106,8 +106,11 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
     private IReadOnlyList<IslandAgentTurn> liveAgentTurns = [];
     private (bool Codex, bool Copilot, bool Claude, bool OpenCode) liveAgentProviders;
     private int liveAgentRevision;
-    private Task? liveAgentRead;
+    private bool liveAgentReading;
+    private bool pendingLiveAgentRefresh;
+    private IDisposable? liveAgentRetry;
     private long nextLiveAgentRead;
+    private long nextWatcherAgentRead;
     private readonly IslandCalendarCountdownFeed calendarCountdownFeed = new();
     private IDisposable? calendarWatch;
     private IDisposable? calendarRetry;
@@ -360,9 +363,12 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
         compactAgent = null;
         liveAgentProviders = default;
         liveAgentRevision++;
-        liveAgentRead = null;
+        liveAgentRetry?.Dispose();
+        liveAgentRetry = null;
+        pendingLiveAgentRefresh = false;
         liveAgentTurns = [];
         nextLiveAgentRead = 0;
+        nextWatcherAgentRead = 0;
         calendarCountdownFeed.Clear();
         calendarReveal = null;
         heldCompactTrack = null;
@@ -928,7 +934,8 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
     private void RefreshLiveAgents(bool force)
     {
         var providers = LiveAgentProviders(readSettings());
-        if (providers != liveAgentProviders)
+        bool providersChanged = providers != liveAgentProviders;
+        if (providersChanged)
         {
             liveAgentProviders = providers;
             liveAgentJob?.Dispose();
@@ -943,15 +950,39 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
                 liveAgentJob = UiScheduler.Current.Every(host.Dispatcher, TimeSpan.FromSeconds(30), RefreshLiveAgents);
             }
             liveAgentRevision++;
-            liveAgentRead = null;
+            liveAgentRetry?.Dispose();
+            liveAgentRetry = null;
+            pendingLiveAgentRefresh = false;
             liveAgentTurns = [];
             nextLiveAgentRead = 0;
+            nextWatcherAgentRead = 0;
         }
-        if (providers == default || liveAgentRead is { IsCompleted: false } ||
-            !force && Environment.TickCount64 < nextLiveAgentRead)
+        if (providers == default || window is not { } island)
             return;
-        nextLiveAgentRead = Environment.TickCount64 + 5000;
-        liveAgentRead = ReadLiveAgents(liveAgentRevision, providers);
+        pendingLiveAgentRefresh |= force || providersChanged;
+        if (liveAgentReading)
+            return;
+
+        var now = Environment.TickCount64;
+        if (pendingLiveAgentRefresh && now < nextWatcherAgentRead)
+        {
+            liveAgentRetry ??= UiScheduler.Current.After(island.Dispatcher,
+                TimeSpan.FromMilliseconds(nextWatcherAgentRead - now), () =>
+                {
+                    liveAgentRetry = null;
+                    RefreshLiveAgents(force: true);
+                });
+            return;
+        }
+        if (!pendingLiveAgentRefresh && now < nextLiveAgentRead)
+            return;
+        liveAgentRetry?.Dispose();
+        liveAgentRetry = null;
+        pendingLiveAgentRefresh = false;
+        nextLiveAgentRead = now + 5000;
+        nextWatcherAgentRead = now + 1500;
+        liveAgentReading = true;
+        _ = ReadLiveAgents(liveAgentRevision, providers);
     }
 
     private async Task ReadLiveAgents(int revision, (bool Codex, bool Copilot, bool Claude, bool OpenCode) providers)
@@ -960,10 +991,14 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
         try { turns = await IslandAgents.ReadLiveAsync(providers.Codex, providers.Copilot, providers.Claude, providers.OpenCode); }
         catch (Exception error) when (error is System.ComponentModel.Win32Exception or IOException or UnauthorizedAccessException)
         { SettingsStore.Log(error); }
-        if (revision != liveAgentRevision)
-            return;
-        liveAgentTurns = turns;
-        RenderActivity();
+        finally { liveAgentReading = false; }
+        if (revision == liveAgentRevision)
+        {
+            liveAgentTurns = turns;
+            RenderActivity();
+        }
+        if (pendingLiveAgentRefresh)
+            RefreshLiveAgents();
     }
 
     private void RefreshCountdownChoices()
@@ -1704,7 +1739,10 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
             {
                 var revision = lifecycle;
                 if (mediaRead is { IsCompleted: false } current)
-                    await current;
+                {
+                    try { await current; }
+                    catch (Exception error) { SettingsStore.Log(error); }
+                }
                 if (revision == lifecycle && !suppressed && !mediaCommandPending && mediaRead is not { IsCompleted: false })
                     await (mediaRead = RefreshMediaAsync(revision));
             }
@@ -2315,24 +2353,30 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
 
     private void MarkDownloadsDirty() => Interlocked.Exchange(ref downloadsDirty, 1);
 
-    private void ScheduleDownloadEventScan()
+    private void ScheduleDownloadEventScan(bool retry = false)
     {
         if (window is not { } host || downloadEventScan is not null || downloadsBusy || Volatile.Read(ref downloadsDirty) == 0)
             return;
-        downloadEventScan = UiScheduler.Current.After(host.Dispatcher, TimeSpan.FromMilliseconds(300), () =>
+        downloadEventScan = UiScheduler.Current.After(host.Dispatcher, TimeSpan.FromMilliseconds(retry ? 1000 : 300), () =>
         {
             downloadEventScan = null;
-            _ = ScanPendingDownloadsAsync();
+            _ = ScanPendingDownloadsAsync(retry);
         });
     }
 
-    private async Task ScanPendingDownloadsAsync()
+    private async Task ScanPendingDownloadsAsync(bool retry)
     {
         if (window is null || downloadsBusy || Interlocked.Exchange(ref downloadsDirty, 0) == 0)
             return;
         try { await RefreshDownloadsAsync(lifecycle); }
-        catch (Exception error) { SettingsStore.Log(error); }
-        finally { ScheduleDownloadEventScan(); }
+        catch (Exception error)
+        {
+            SettingsStore.Log(error);
+            if (!retry)
+                ScheduleDownloadEventScan(retry: true);
+            return;
+        }
+        ScheduleDownloadEventScan();
     }
 
     private async Task RefreshDownloadsAsync(int revision)
@@ -2346,7 +2390,18 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
             var rebuild = rebuildDownloads;
             rebuildDownloads = false;
             var changed = downloadChanges.Keys.Where(path => downloadChanges.TryRemove(path, out _)).ToArray();
-            var scan = await Task.Run(() => downloadIndex.Update(folder, rebuild, changed, DateTime.UtcNow));
+            IslandDownloadScan scan;
+            try { scan = await Task.Run(() => downloadIndex.Update(folder, rebuild, changed, DateTime.UtcNow)); }
+            catch
+            {
+                if (revision != lifecycle || generation != downloadsFolderGeneration)
+                    return;
+                foreach (var path in changed)
+                    downloadChanges.TryAdd(path, 0);
+                rebuildDownloads |= rebuild;
+                MarkDownloadsDirty();
+                throw;
+            }
             if (revision != lifecycle || generation != downloadsFolderGeneration)
                 return;
             var previous = recentDownloads;

@@ -335,9 +335,20 @@ internal sealed class CaptureFeature(HotkeyService hotkeys, Func<IntPtr> lastApp
         buttons.Children.Add(automatic);
         buttons.Children.Add(UtilityUi.Button("Finish", async () =>
         {
-            var image = stitch.Render();
-            window.Close();
-            await PresentScreenshot(image, display, captureOptions.Destination);
+            try
+            {
+                var image = stitch.Render();
+                window.Close();
+                await PresentScreenshot(image, display, captureOptions.Destination);
+            }
+            catch (Exception error)
+            {
+                SettingsStore.Log(error);
+                if (scrolling == window)
+                    status.Text = error.Message;
+                else if (active)
+                    MessageBox.Show(error.Message, ShellStrings.Text("ScreenCapture"));
+            }
         }));
         buttons.Children.Add(UtilityUi.Button("Cancel", window.Close));
         bool IsOriginalWindow() => WindowService.Foreground == target && WindowService.ProcessId(target) == targetProcess;

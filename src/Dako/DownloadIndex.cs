@@ -42,18 +42,21 @@ internal sealed class DownloadIndex
                     var file = new FileInfo(path);
                     if (!string.Equals(file.DirectoryName, folder, StringComparison.OrdinalIgnoreCase))
                         continue;
-                    if (file.Exists)
-                        Read(file);
-                    else
-                        files.Remove(file.Name);
+                    Read(file);
                 }
             }
             return new(Rank(files.Values, utcNow), false);
         }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        catch (Exception error) when (error is DirectoryNotFoundException or PathTooLongException or
+            UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
             currentFolder = null;
             return new([], true);
+        }
+        catch (IOException)
+        {
+            currentFolder = null;
+            throw;
         }
     }
 

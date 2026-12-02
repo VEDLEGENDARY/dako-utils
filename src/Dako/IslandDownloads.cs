@@ -31,8 +31,11 @@ internal static class IslandDownloads
         finally { Marshal.FreeCoTaskMem(result); }
     }
 
-    internal static IslandDownloadScan Scan(string folder) =>
-        new DownloadIndex().Update(folder, true, [], DateTime.UtcNow);
+    internal static IslandDownloadScan Scan(string folder)
+    {
+        try { return new DownloadIndex().Update(folder, true, [], DateTime.UtcNow); }
+        catch (IOException) { return new([], true); }
+    }
 
     internal static bool SameVisibleRows(IReadOnlyList<IslandDownload>? previous, IReadOnlyList<IslandDownload> current)
     {
