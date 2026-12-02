@@ -1,0 +1,13 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:motion="clr-namespace:Dako.Motion">
+    <x:Static x:Key="Motion.Tap" Member="motion:Tokens.Tap"/>
+    <x:Static x:Key="Motion.Glide" Member="motion:Tokens.Glide"/>
+    <x:Static x:Key="Motion.Settle" Member="motion:Tokens.Settle"/>
+    <x:Static x:Key="Motion.Expand" Member="motion:Tokens.Expand"/>
+    <x:Static x:Key="Motion.Collapse" Member="motion:Tokens.Collapse"/>
+    <x:Static x:Key="Motion.Wobble" Member="motion:Tokens.Wobble"/>
+    <x:Static x:Key="Motion.SmallFade" Member="motion:Tokens.SmallFade"/>
+    <x:Static x:Key="Motion.MediumFade" Member="motion:Tokens.MediumFade"/>
+    <x:Static x:Key="Motion.PanelFade" Member="motion:Tokens.PanelFade"/>
+</ResourceDictionary>
