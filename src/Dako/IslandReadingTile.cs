@@ -32,7 +32,7 @@ internal class IslandReadingTile : Button
         circle.Background = fill.Brush;
         plain = (TextBlock)content.Children[1];
         labels = new StackPanel { Height = 28, Width = 68, Margin = new Thickness(0, 6, 0, 0) };
-        value = new TextBlock { FontSize = 11, FontWeight = FontWeights.SemiBold, Foreground = Brushes.White,
+        value = new TextBlock { FontSize = 11, FontWeight = FontWeights.SemiBold, Foreground = Dako.ThemeInk.Island,
             MaxWidth = 68 / .7, TextTrimming = TextTrimming.CharacterEllipsis,
             LineHeight = 13, LineStackingStrategy = LineStackingStrategy.BlockLineHeight };
         Typography.SetNumeralAlignment(value, FontNumeralAlignment.Tabular);
@@ -52,7 +52,7 @@ internal class IslandReadingTile : Button
         if (appearance != (symbol, active))
         {
             fill.Retarget(active ? Color.FromRgb(255, 159, 10) : Color.FromArgb(19, 255, 255, 255));
-            circle.Child = IslandControlTile.Icon(symbol, active ? Brushes.Black : new SolidColorBrush(Color.FromArgb(217, 255, 255, 255)));
+            circle.Child = IslandControlTile.Icon(symbol, active ? Dako.ThemeInk.Selected : new SolidColorBrush(Color.FromArgb(217, 255, 255, 255)));
             appearance = (symbol, active);
         }
         var old = Reading;
@@ -78,7 +78,7 @@ internal class IslandReadingTile : Button
         }
         var typeface = new Typeface(caption.FontFamily, caption.FontStyle, caption.FontWeight, caption.FontStretch);
         var measured = new FormattedText(title, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, typeface,
-            11, Brushes.White, VisualTreeHelper.GetDpi(this).PixelsPerDip).WidthIncludingTrailingWhitespace;
+            11, Dako.ThemeInk.Island, VisualTreeHelper.GetDpi(this).PixelsPerDip).WidthIncludingTrailingWhitespace;
         caption.Text = compactTitle is not null && measured > 68 / .85 ? compactTitle : title;
         AutomationProperties.SetName(this, title);
         ToolTip = title + (reading is null ? string.Empty : " · " + reading);

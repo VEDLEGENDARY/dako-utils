@@ -63,11 +63,67 @@ internal static class Program
         Environment.ExitCode = app.Run();
     }
 
+    private static async Task RunUtility(object registry, string id, string ready)
+    {
+        if (id is not ("cleanup" or "display-controls" or "disk-images" or "media-tools" or
+            "package-manager" or "scratchpad" or "file-shelf"))
+            throw new ArgumentException("The fixture only opens read-only utility views.");
+        var catalog = (System.Collections.IEnumerable)registry.GetType().GetProperty("Catalog", Members)!.GetValue(registry)!;
+        var item = catalog.Cast<object>().Single(entry => (string)entry.GetType().GetProperty("Id", Members)!.GetValue(entry)! == id);
+        var factory = (Delegate)item.GetType().GetProperty("Create", Members)!.GetValue(item)!;
+        using var feature = (IDisposable)factory.DynamicInvoke()!;
+        Call(feature, "Open");
+        await Task.Delay(700);
+        var window = Application.Current.Windows.Cast<Window>().Last(view => view.IsVisible && view.ShowActivated);
+        File.WriteAllText(ready, window.Title);
+        await Task.Delay(TimeSpan.FromSeconds(50));
+        if (window.IsVisible) window.Close();
+    }
+
+    private static async Task RecordSummons(object command, string path, int repetitions)
+    {
+        await Task.Delay(600);
+        var rows = new List<string> { "Sample,FocusMs,ShowMs,LoadedMs,ContentRenderedMs,ActivateMs" };
+        for (int i = 0; i < repetitions; i++)
+        {
+            long start = Stopwatch.GetTimestamp();
+            Call(command, "Open");
+            var overlay = (Window)Field(command, "overlay");
+            var search = (TextBox)Field(((Border)overlay.Content).Child, "Search");
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(4));
+            while ((!search.IsKeyboardFocused || search.ActualWidth <= 0) && !timeout.IsCancellationRequested && overlay.IsVisible)
+                await Task.Delay(5);
+            double focus = search.IsKeyboardFocused && search.ActualWidth > 0 ? Stopwatch.GetElapsedTime(start).TotalMilliseconds : double.NaN;
+            (double Show, double Loaded, double Rendered, double Activate) phases;
+            do
+            {
+                phases = (ValueTuple<double, double, double, double>)command.GetType().GetProperty("CommandPresentation", Members)!.GetValue(command)!;
+                if (!double.IsNaN(phases.Rendered)) break;
+                await Task.Delay(10);
+            } while (!timeout.IsCancellationRequested && overlay.IsVisible);
+            if (repetitions == 1 || i > 0)
+                rows.Add(FormattableString.Invariant($"{i + 1},{focus:F4},{phases.Show:F4},{phases.Loaded:F4},{phases.Rendered:F4},{phases.Activate:F4}"));
+            if (overlay.IsVisible) overlay.Close();
+            await Task.Delay(70);
+        }
+        File.WriteAllLines(path, rows);
+    }
+
     private static async Task Run(object tray, string scenario, string ready, string profile)
     {
         var registry = Field(tray, "features");
         object Feature(string name) => Call(registry, "Active", name)
             ?? throw new InvalidOperationException($"Feature {name} did not start.");
+        if (scenario.StartsWith("utility-", StringComparison.Ordinal))
+        {
+            await RunUtility(registry, scenario["utility-".Length..], ready);
+            return;
+        }
+        if (scenario is "command-cold" or "command-warm")
+        {
+            await RecordSummons(Feature("command-bar"), ready, scenario == "command-warm" ? 21 : 1);
+            return;
+        }
         var island = Feature("dynamic-island");
         await Task.Delay(750);
         var islandWindow = (Window)Field(island, "window");

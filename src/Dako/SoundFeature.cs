@@ -315,7 +315,7 @@ internal sealed class SoundFeature(HotkeyService hotkeys, Func<AppSettings> read
             var appRow = new DockPanel { Margin = new Thickness(0, 1, 0, 4) };
             var icon = System.IO.Path.IsPathFullyQualified(app.Id) ? WindowAppInfo.Icon(app.Id) : null;
             FrameworkElement leading = icon is null
-                ? new TextBlock { Text = "♪", Foreground = Brushes.White, FontSize = 20, TextAlignment = TextAlignment.Center,
+                ? new TextBlock { Text = "♪", Foreground = Dako.ThemeInk.Primary, FontSize = 20, TextAlignment = TextAlignment.Center,
                     VerticalAlignment = VerticalAlignment.Center }
                 : new Image { Source = icon, Width = 26, Height = 26 };
             var badge = new Border { Width = 32, Height = 32, Background = new SolidColorBrush(Color.FromRgb(55, 55, 60)),
@@ -469,7 +469,7 @@ internal sealed class SoundFeature(HotkeyService hotkeys, Func<AppSettings> read
 
     private static TextBlock Text(string value, double size = 12) => new()
     {
-        Text = value, FontSize = size, Foreground = Brushes.White, TextTrimming = TextTrimming.CharacterEllipsis
+        Text = value, FontSize = size, Foreground = Dako.ThemeInk.Primary, TextTrimming = TextTrimming.CharacterEllipsis
     };
 
     private static Button Button(string label, Action? action = null)

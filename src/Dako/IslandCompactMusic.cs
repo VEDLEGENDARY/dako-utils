@@ -20,9 +20,9 @@ internal sealed class IslandCompactMusic : Grid
     private const double InnerGap = 8;
     private readonly IslandCompactArtwork artwork = new();
     private readonly TextBlock title = new() { TextTrimming = TextTrimming.CharacterEllipsis, FontSize = 11,
-        FontWeight = FontWeights.SemiBold, Foreground = Brushes.White, TextAlignment = TextAlignment.Center };
+        FontWeight = FontWeights.SemiBold, Foreground = Dako.ThemeInk.Island, TextAlignment = TextAlignment.Center };
     private readonly TextBlock artist = new() { TextTrimming = TextTrimming.CharacterEllipsis, FontSize = 9,
-        FontWeight = FontWeights.Medium, Foreground = Brushes.White, Opacity = .62, TextAlignment = TextAlignment.Center };
+        FontWeight = FontWeights.Medium, Foreground = Dako.ThemeInk.Island, Opacity = .62, TextAlignment = TextAlignment.Center };
     private readonly Equalizer bars = new();
     private readonly Grid coverWing = new();
     private readonly Grid controls = new();
@@ -225,7 +225,7 @@ internal sealed class IslandCompactMusic : Grid
                 UpdateMotion();
             }
         }
-        private Brush ink = Brushes.White;
+        private Brush ink = Dako.ThemeInk.Island;
         private bool playing;
 
         internal Brush Ink { set { ink = value; InvalidateVisual(); } }
@@ -415,7 +415,7 @@ internal sealed class IslandCompactArtwork : Grid
     internal const double Side = 22;
     internal const double Radius = 5.88;
     private readonly Image artwork = new() { Stretch = Stretch.UniformToFill };
-    private readonly TextBlock fallback = new() { Text = "♫", FontSize = 12, Foreground = Brushes.Gray,
+    private readonly TextBlock fallback = new() { Text = "♫", FontSize = 12, Foreground = Dako.ThemeInk.Secondary,
         HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
 
     internal IslandCompactArtwork()

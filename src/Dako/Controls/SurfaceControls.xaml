@@ -301,4 +301,38 @@
             </Setter.Value>
         </Setter>
     </Style>
+    <Style x:Key="TrayUtilityTile" TargetType="Button" BasedOn="{StaticResource ShellButton}">
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="Plate" motion:StateSurface.Fill="{TemplateBinding Background}"
+                            motion:StateSurface.Stroke="{DynamicResource Separator}"
+                            BorderThickness="{DynamicResource Focus.Thickness}"
+                            CornerRadius="{DynamicResource Radius.Tile}" Padding="{TemplateBinding Padding}">
+                        <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Stretch"/>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="Tag" Value="Round">
+                            <Setter TargetName="Plate" Property="CornerRadius" Value="{DynamicResource Radius.Pill}"/>
+                        </Trigger>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Plate" Property="motion:StateSurface.Stroke" Value="{DynamicResource Focus.Stroke}"/>
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="Plate" Property="motion:StateSurface.Stroke" Value="{DynamicResource Focus.Stroke}"/>
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="Plate" Property="motion:StateSurface.Alpha" Value=".72"/>
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="Plate" Property="motion:StateSurface.Alpha" Value=".42"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <Style x:Key="TrayRoundTile" TargetType="Button" BasedOn="{StaticResource TrayUtilityTile}">
+        <Setter Property="Tag" Value="Round"/>
+    </Style>
 </ResourceDictionary>

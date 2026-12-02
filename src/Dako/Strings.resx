@@ -868,4 +868,64 @@
   <data name="UtilityShelfShowingItems" xml:space="preserve"><value>Showing {0} of {1} items</value></data>
   <data name="FirstRunMotionIntro" xml:space="preserve"><value>Compare the previews and choose your motion setting.</value></data>
   <data name="FirstRunReplay" xml:space="preserve"><value>Replay preview</value></data>
+  <data name="TrayReadingDisplays" xml:space="preserve"><value>Reading displays…</value></data>
+  <data name="TrayBrightnessUnavailable" xml:space="preserve"><value>No display reports brightness control.</value></data>
+  <data name="TraySoundOptions" xml:space="preserve"><value>Sound options</value></data>
+  <data name="TrayDisplayOptions" xml:space="preserve"><value>Display options</value></data>
+  <data name="TrayMixerNoApps" xml:space="preserve"><value>Play audio in an app to show it here.</value></data>
+  <data name="TrayAudioOutput" xml:space="preserve"><value>Audio output</value></data>
+  <data name="TrayAudioUnavailable" xml:space="preserve"><value>Audio output unavailable</value></data>
+  <data name="TrayMasterVolume" xml:space="preserve"><value>Master volume</value></data>
+  <data name="TrayMixerMute" xml:space="preserve"><value>Mute {0}</value></data>
+  <data name="TrayMixerUnmute" xml:space="preserve"><value>Unmute {0}</value></data>
+  <data name="MetricMemory" xml:space="preserve"><value>Memory</value></data>
+  <data name="MetricDisk" xml:space="preserve"><value>Disk activity</value></data>
+  <data name="LayoutHalves" xml:space="preserve"><value>Halves</value></data>
+  <data name="LayoutThirds" xml:space="preserve"><value>Thirds</value></data>
+  <data name="LayoutQuarterRows" xml:space="preserve"><value>Quarter Rows</value></data>
+  <data name="LayoutQuarterColumns" xml:space="preserve"><value>Quarter Columns</value></data>
+  <data name="LayoutSixths" xml:space="preserve"><value>Sixths</value></data>
+  <data name="LayoutCorners" xml:space="preserve"><value>Corners</value></data>
+  <data name="LayoutLeftHalf" xml:space="preserve"><value>Left Half</value></data>
+  <data name="LayoutRightHalf" xml:space="preserve"><value>Right Half</value></data>
+  <data name="LayoutTopHalf" xml:space="preserve"><value>Top Half</value></data>
+  <data name="LayoutBottomHalf" xml:space="preserve"><value>Bottom Half</value></data>
+  <data name="LayoutCenterHalf" xml:space="preserve"><value>Center Half</value></data>
+  <data name="LayoutLeftThird" xml:space="preserve"><value>Left Third</value></data>
+  <data name="LayoutCenterThird" xml:space="preserve"><value>Center Third</value></data>
+  <data name="LayoutRightThird" xml:space="preserve"><value>Right Third</value></data>
+  <data name="LayoutLeftTwoThirds" xml:space="preserve"><value>Left Two Thirds</value></data>
+  <data name="LayoutRightTwoThirds" xml:space="preserve"><value>Right Two Thirds</value></data>
+  <data name="LayoutCenterTwoThirds" xml:space="preserve"><value>Center Two Thirds</value></data>
+  <data name="LayoutTopThird" xml:space="preserve"><value>Top Third</value></data>
+  <data name="LayoutMiddleThird" xml:space="preserve"><value>Middle Third</value></data>
+  <data name="LayoutBottomThird" xml:space="preserve"><value>Bottom Third</value></data>
+  <data name="LayoutTopTwoThirds" xml:space="preserve"><value>Top Two Thirds</value></data>
+  <data name="LayoutBottomTwoThirds" xml:space="preserve"><value>Bottom Two Thirds</value></data>
+  <data name="LayoutTopQuarter" xml:space="preserve"><value>Top Quarter</value></data>
+  <data name="LayoutUpperMiddleQuarter" xml:space="preserve"><value>Upper Middle Quarter</value></data>
+  <data name="LayoutLowerMiddleQuarter" xml:space="preserve"><value>Lower Middle Quarter</value></data>
+  <data name="LayoutBottomQuarter" xml:space="preserve"><value>Bottom Quarter</value></data>
+  <data name="LayoutLeftQuarter" xml:space="preserve"><value>Left Quarter</value></data>
+  <data name="LayoutLeftMiddleQuarter" xml:space="preserve"><value>Left Middle Quarter</value></data>
+  <data name="LayoutRightMiddleQuarter" xml:space="preserve"><value>Right Middle Quarter</value></data>
+  <data name="LayoutRightQuarter" xml:space="preserve"><value>Right Quarter</value></data>
+  <data name="LayoutTopLeft" xml:space="preserve"><value>Top Left</value></data>
+  <data name="LayoutTopCenter" xml:space="preserve"><value>Top Center</value></data>
+  <data name="LayoutTopRight" xml:space="preserve"><value>Top Right</value></data>
+  <data name="LayoutBottomLeft" xml:space="preserve"><value>Bottom Left</value></data>
+  <data name="LayoutBottomCenter" xml:space="preserve"><value>Bottom Center</value></data>
+  <data name="LayoutBottomRight" xml:space="preserve"><value>Bottom Right</value></data>
+  <data name="LayoutOther" xml:space="preserve"><value>Other</value></data>
+  <data name="LayoutMaximize" xml:space="preserve"><value>Maximize</value></data>
+  <data name="LayoutMarginMaximize" xml:space="preserve"><value>Margin Maximize</value></data>
+  <data name="LayoutCenter" xml:space="preserve"><value>Center</value></data>
+  <data name="LayoutPreviousDisplay" xml:space="preserve"><value>Previous Display</value></data>
+  <data name="LayoutNextDisplay" xml:space="preserve"><value>Next Display</value></data>
+  <data name="LayoutRestore" xml:space="preserve"><value>Restore</value></data>
+  <data name="LayoutEdgeSnap" xml:space="preserve"><value>Snap at screen edges</value></data>
+  <data name="LayoutUnavailable" xml:space="preserve"><value>The selected action is unavailable for this window.</value></data>
+  <data name="UtilityCloseGlyph" xml:space="preserve"><value>×</value></data>
+  <data name="DisplayMapBrightness" xml:space="preserve"><value>Monitor brightness</value></data>
+  <data name="CaptureIncludeClickFeedback" xml:space="preserve"><value>Include click feedback in the recording</value></data>
 </root>

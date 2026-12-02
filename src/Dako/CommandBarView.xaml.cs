@@ -300,10 +300,10 @@ internal partial class CommandBarView : UserControl
         ResultPill.Move(bounds.IntersectsWith(new Rect(ResultArea.RenderSize)) ? bounds : Rect.Empty, snap);
     }
 
-    internal void Present(Window window, System.Drawing.Point cursor, IntPtr target, Rect? summonOrigin = null)
+    internal (double ShowMs, double ActivateMs) Present(Window window, System.Drawing.Point cursor, IntPtr target, Rect? summonOrigin = null)
     {
         lastHoverPosition = cursor;
         var screen = WindowService.IsApplicationWindow(target) ? Forms.Screen.FromHandle(target) : Forms.Screen.FromPoint(cursor);
-        CommandBarChrome.Present(window, this, screen, summonOrigin);
+        return CommandBarChrome.Present(window, this, screen, summonOrigin);
     }
 }

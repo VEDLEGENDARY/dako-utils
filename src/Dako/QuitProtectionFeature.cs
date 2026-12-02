@@ -247,7 +247,7 @@ internal sealed class QuitProtectionFeature(InputHookService input, Func<AppSett
             var panel = new StackPanel { Margin = new Thickness(0, 12, 0, 0) };
             panel.Children.Add(new TextBlock
             {
-                Text = "Quit and Close Protection", Foreground = Brushes.White, FontWeight = FontWeights.SemiBold
+                Text = "Quit and Close Protection", Foreground = Dako.ThemeInk.Primary, FontWeight = FontWeights.SemiBold
             });
             var list = new StackPanel();
             var modePicker = CreateModePicker("Default close confirmation method", false);
@@ -300,7 +300,7 @@ internal sealed class QuitProtectionFeature(InputHookService input, Func<AppSett
             {
                 Content = appName,
                 ToolTip = path,
-                Foreground = Brushes.White,
+                Foreground = Dako.ThemeInk.Primary,
                 IsChecked = settings.ProtectedApps.Contains(path, StringComparer.OrdinalIgnoreCase)
             };
             var methodPicker = CreateModePicker($"Close confirmation method for {appName}", true);

@@ -91,6 +91,9 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
     private IslandBody? capsule;
     private IslandMascot? mascot;
     private bool compactActivityOn;
+    private RecordingPresence? recordingPresence;
+    private CaptureFeature? recordingSource;
+    private DesktopRecording? shownRecording;
     private IslandExpandedView? details;
     private IslandArrival? arrival;
     private TextBlock? strip;
@@ -254,6 +257,7 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
             RefreshCalendarCountdown();
             RefreshLiveAgents();
             WatchKeepAwake(AvailableKeepAwake);
+            WatchRecording();
             RenderActivity();
         });
     }
@@ -347,6 +351,10 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
         window?.Close();
         window = null;
         placementQueued = false;
+        if (recordingSource is not null) recordingSource.StateChanged -= RenderActivity;
+        recordingSource = null;
+        recordingPresence = null;
+        shownRecording = null;
         capsule = null;
         mascot = null;
         compactActivityOn = false;
@@ -496,11 +504,11 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
         get
         {
             var block = new StackPanel { Margin = new Thickness(0, 10, 0, 0) };
-            block.Children.Add(new TextBlock { Text = "Dynamic Island", Foreground = Brushes.White, FontWeight = FontWeights.SemiBold });
+            block.Children.Add(new TextBlock { Text = "Dynamic Island", Foreground = Dako.ThemeInk.Island, FontWeight = FontWeights.SemiBold });
             var focus = UtilityUi.Button(Text("IslandFocus"), OpenFromKeyboard);
             focus.ToolTip = hotkeys.Describe(OpenShortcut);
             block.Children.Add(focus);
-            var displayLabel = new TextBlock { Text = Text("IslandDisplay"), Foreground = Brushes.White, Margin = new Thickness(0, 5, 0, 4) };
+            var displayLabel = new TextBlock { Text = Text("IslandDisplay"), Foreground = Dako.ThemeInk.Island, Margin = new Thickness(0, 5, 0, 4) };
             block.Children.Add(displayLabel);
             var displays = new ComboBox();
             AutomationProperties.SetLabeledBy(displays, displayLabel);
@@ -675,7 +683,7 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
         var body = new StackPanel();
         strip = new TextBlock
         {
-            Foreground = Brushes.White, FontSize = 12, FontWeight = FontWeights.SemiBold, MinHeight = 15,
+            Foreground = Dako.ThemeInk.Island, FontSize = 12, FontWeight = FontWeights.SemiBold, MinHeight = 15,
             Background = Brushes.Transparent,
             TextAlignment = TextAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis,
             Margin = new Thickness(12, 7, 12, 5), Cursor = Cursors.Hand, ToolTip = Text("IslandPinHint"),
@@ -709,6 +717,9 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
         }
         body.Children.Add(strip);
         body.Children.Add(BuildDownloadActivity());
+        recordingPresence = new RecordingPresence(() => { if (recordingSource is { } source) _ = source.ToggleRecordingAsync(); })
+            { Visibility = Visibility.Collapsed, MinHeight = CollapsedHeight };
+        body.Children.Add(recordingPresence);
         compactTimer = new IslandCompactTimer(CollapsedWidth, CollapsedHeight, CompactEdgeInset,
             DownloadStatusIcon(true, filled: true), () => OpenCompactActivity(IslandSection.Timer), OpenCompactCompanion);
         body.Children.Add(compactTimer);
@@ -817,7 +828,7 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
         downloadActivityName = new MiddleEllipsisText(string.Empty)
         {
             FontSize = 11, FontWeight = FontWeights.Medium,
-            Foreground = Brushes.White, VerticalAlignment = VerticalAlignment.Center
+            Foreground = Dako.ThemeInk.Island, VerticalAlignment = VerticalAlignment.Center
         };
         leading.Children.Add(downloadActivityName);
         content.Children.Add(leading);
@@ -1197,7 +1208,7 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
             if (selected)
             {
                 var marker = new TextBlock { Text = "\uE930", FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"),
-                    FontSize = 10, Foreground = Brushes.White, Opacity = .7,
+                    FontSize = 10, Foreground = Dako.ThemeInk.Island, Opacity = .7,
                     HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top,
                     Margin = new Thickness(7), IsHitTestVisible = false };
                 layers.Children.Add(marker);
@@ -1292,7 +1303,7 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
         double pixelsPerDip = VisualTreeHelper.GetDpi(title).PixelsPerDip;
         double widestWord = title.Text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)
             .Select(word => new FormattedText(word, CultureInfo.CurrentUICulture, title.FlowDirection,
-                typeface, 11, Brushes.White, pixelsPerDip).WidthIncludingTrailingWhitespace)
+                typeface, 11, Dako.ThemeInk.Island, pixelsPerDip).WidthIncludingTrailingWhitespace)
             .DefaultIfEmpty(0).Max();
         title.FontSize = widestWord <= title.ActualWidth ? 11 : Math.Clamp(11 * title.ActualWidth / widestWord, 9.35, 11);
     }
@@ -2116,7 +2127,7 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
         var typeface = new Typeface(elapsedPlayback.FontFamily, elapsedPlayback.FontStyle,
             elapsedPlayback.FontWeight, elapsedPlayback.FontStretch);
         double stableWidth = new FormattedText(PlaybackTime(progress.Duration), CultureInfo.CurrentCulture,
-            FlowDirection.LeftToRight, typeface, elapsedPlayback.FontSize, Brushes.White, VisualTreeHelper.GetDpi(elapsedPlayback).PixelsPerDip)
+            FlowDirection.LeftToRight, typeface, elapsedPlayback.FontSize, Dako.ThemeInk.Island, VisualTreeHelper.GetDpi(elapsedPlayback).PixelsPerDip)
             .WidthIncludingTrailingWhitespace;
         elapsedPlayback.MinWidth = Math.Ceiling(stableWidth);
         totalPlayback.MinWidth = Math.Ceiling(stableWidth + 8);
@@ -2506,13 +2517,13 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
 
     private static Image DownloadStatusIcon(bool active, bool filled = false)
     {
-        var color = active ? Brushes.White : new SolidColorBrush(Color.FromRgb(48, 209, 88));
+        var color = active ? Dako.ThemeInk.Island : new SolidColorBrush(Color.FromRgb(48, 209, 88));
         var drawing = new DrawingGroup();
         drawing.Children.Add(new GeometryDrawing(active && !filled ? null : color,
             active && !filled ? new Pen(color, 1.3) : null,
             new EllipseGeometry(new Point(8, 8), 7, 7)));
         var path = active ? Dako.Icons.IconRegistry.DownloadArrowMark : Dako.Icons.IconRegistry.DownloadCompleteMark;
-        drawing.Children.Add(new GeometryDrawing(null, new Pen(active && !filled ? color : Brushes.Black, 1.5)
+        drawing.Children.Add(new GeometryDrawing(null, new Pen(active && !filled ? color : Dako.ThemeInk.Selected, 1.5)
             { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round, LineJoin = PenLineJoin.Round }, path));
         drawing.Freeze();
         return new Image { Source = new DrawingImage(drawing), Width = 16, Height = 16,
@@ -2567,7 +2578,7 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
         double width = calendarHeading.MaxWidth;
         var measure = new FormattedText(full, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
             new Typeface(calendarHeading.FontFamily, calendarHeading.FontStyle, calendarHeading.FontWeight, calendarHeading.FontStretch),
-            calendarHeading.FontSize, Brushes.White, VisualTreeHelper.GetDpi(calendarHeading).PixelsPerDip);
+            calendarHeading.FontSize, Dako.ThemeInk.Island, VisualTreeHelper.GetDpi(calendarHeading).PixelsPerDip);
         calendarHeading.Content = measure.Width + 14 <= width ? full : calendarFocus.ToString("MMM yyyy", CultureInfo.CurrentUICulture);
         SetButtonLabel(calendarHeading, Text("IslandCalendarMonth") + ": " + full);
     }
@@ -2890,6 +2901,15 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
         RenderActivity();
     }
 
+    private void WatchRecording()
+    {
+        var next = capture?.Invoke();
+        if (ReferenceEquals(next, recordingSource)) return;
+        if (recordingSource is not null) recordingSource.StateChanged -= RenderActivity;
+        recordingSource = next;
+        if (recordingSource is not null) recordingSource.StateChanged += RenderActivity;
+    }
+
     private void RenderActivity()
     {
         if (strip is null)
@@ -2911,25 +2931,38 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
             preferredCompactActivity = preferredCompactCompanion = IslandCompactActivity.None;
         var (selected, companion) = ActivityArbiter.Resolve(available, preferredCompactActivity,
             preferredCompactCompanion, clock.Running);
-        bool showPicker = !expanded && !showCompletion && ActivityArbiter.Count(available) > 1 &&
+        WatchRecording();
+        var live = recordingSource?.LiveRecording;
+        bool showRecording = !expanded && live is not null && recordingPresence is not null;
+        if (recordingPresence is { } presence)
+        {
+            if (live is not null && !ReferenceEquals(live, shownRecording))
+            {
+                presence.Attach(() => live.Elapsed, live.MicrophoneTrack is { } mic ? () => mic.Peak : null);
+                shownRecording = live;
+            }
+            if (live is null) shownRecording = null;
+            presence.Visibility = showRecording ? Visibility.Visible : Visibility.Collapsed;
+        }
+        bool showPicker = !showRecording && !expanded && !showCompletion && ActivityArbiter.Count(available) > 1 &&
             (activityPickerHovered || activityCombinationMenuOpen) && activityPicker is not null;
         if (showPicker)
             sideRoom = Math.Min(sideRoom, Math.Max(0, Math.Floor((standaloneDisplayWidth - 24 - CollapsedWidth) / 2) - IslandActivityPicker.SideInset));
-        bool showDownload = !expanded && selected == IslandCompactActivity.Downloads && !showCompletion &&
+        bool showDownload = !showRecording && !expanded && selected == IslandCompactActivity.Downloads && !showCompletion &&
             sideRoom >= DownloadMinimumWing && downloadActivityButton is not null;
-        bool showTimer = !expanded && selected == IslandCompactActivity.Timer && sideRoom >= IslandCompactTimer.MinimumRoom && compactTimer is not null;
-        bool showCalendar = !expanded && selected == IslandCompactActivity.Calendar && !showCompletion && compactCalendar is not null;
-        bool showMusic = !expanded && selected == IslandCompactActivity.Music && !showCompletion && compactMusic is not null;
-        bool showAwake = !expanded && selected == IslandCompactActivity.KeepAwake && !showCompletion &&
+        bool showTimer = !showRecording && !expanded && selected == IslandCompactActivity.Timer && sideRoom >= IslandCompactTimer.MinimumRoom && compactTimer is not null;
+        bool showCalendar = !showRecording && !expanded && selected == IslandCompactActivity.Calendar && !showCompletion && compactCalendar is not null;
+        bool showMusic = !showRecording && !expanded && selected == IslandCompactActivity.Music && !showCompletion && compactMusic is not null;
+        bool showAwake = !showRecording && !expanded && selected == IslandCompactActivity.KeepAwake && !showCompletion &&
             sideRoom >= IslandCompactTimer.MinimumRoom && compactAwake is not null;
-        bool showAgent = !expanded && selected == IslandCompactActivity.Agents && !showCompletion &&
+        bool showAgent = !showRecording && !expanded && selected == IslandCompactActivity.Agents && !showCompletion &&
             sideRoom >= IslandCompactAgent.MinimumRoom && compactAgent is not null;
         var title = clock.Active ? (clock.Finished ? Text("IslandTimerFinished") : clock.Display)
             : showCompletion ? "✓  " + Text("IslandDownloadComplete")
             : expanded || !settings.IslandTopBar ? "Dynamic Island" : string.Empty;
         strip.Text = expanded || clock.Active ? string.Empty : title;
         strip.Margin = settings.IslandAttachedNotch ? new Thickness(12, 7, 12, 5) : new Thickness(12, 4, 12, 2);
-        bool showActivity = showDownload || showTimer || showMusic || showCalendar || showAwake || showAgent;
+        bool showActivity = showRecording || showDownload || showTimer || showMusic || showCalendar || showAwake || showAgent;
         strip.Visibility = expanded || showActivity || showPicker ? Visibility.Collapsed : Visibility.Visible;
         if (activityPickerHeaderSpace is not null)
             activityPickerHeaderSpace.Visibility = showPicker && !showActivity ? Visibility.Visible : Visibility.Collapsed;
@@ -3125,7 +3158,7 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
     private static Image IslandNavigationIcon(string symbol)
     {
         var drawing = new DrawingGroup();
-        var ink = symbol == "pin" ? Brushes.White : new SolidColorBrush(Color.FromArgb(140, 255, 255, 255));
+        var ink = symbol == "pin" ? Dako.ThemeInk.Island : new SolidColorBrush(Color.FromArgb(140, 255, 255, 255));
         var pen = new Pen(ink, 1.25) { LineJoin = PenLineJoin.Round, StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
         if (symbol == "sections")
         {
@@ -3168,7 +3201,7 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
 
     private static TextBlock Label(string title, double size, bool strong = false) => new()
     {
-        Text = title, Foreground = strong ? Brushes.White : Tint(194), FontSize = size,
+        Text = title, Foreground = strong ? Dako.ThemeInk.Island : Tint(194), FontSize = size,
         FontWeight = strong ? FontWeights.SemiBold : FontWeights.Normal, TextTrimming = TextTrimming.CharacterEllipsis
     };
 
@@ -3183,7 +3216,7 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
         var button = new Button
         {
             Content = name, Padding = new Thickness(7, 4, 7, 4), Margin = new Thickness(2, 0, 2, 3),
-            Background = Tint(33), Foreground = Brushes.White, BorderBrush = Tint(65), Cursor = Cursors.Hand,
+            Background = Tint(33), Foreground = Dako.ThemeInk.Island, BorderBrush = Tint(65), Cursor = Cursors.Hand,
             Style = OverlayHost.ShellStyle("ShellButton")
         };
         if (action is not null)

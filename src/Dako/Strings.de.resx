@@ -717,4 +717,170 @@
   <data name="NotificationClearAll" xml:space="preserve"><value>Alle löschen</value></data>
   <data name="FirstRunMotionIntro" xml:space="preserve"><value>Vergleiche die Vorschauen und wähle eine Bewegungseinstellung.</value></data>
   <data name="FirstRunReplay" xml:space="preserve"><value>Vorschau wiederholen</value></data>
+  <data name="TrayReadingDisplays" xml:space="preserve"><value>Monitore werden gelesen…</value></data>
+  <data name="TrayBrightnessUnavailable" xml:space="preserve"><value>Kein Monitor meldet eine Helligkeitssteuerung.</value></data>
+  <data name="TraySoundOptions" xml:space="preserve"><value>Soundoptionen</value></data>
+  <data name="TrayDisplayOptions" xml:space="preserve"><value>Anzeigeoptionen</value></data>
+  <data name="TrayMixerNoApps" xml:space="preserve"><value>Gib Audio in einer App wieder, damit sie hier erscheint.</value></data>
+  <data name="TrayAudioOutput" xml:space="preserve"><value>Audioausgabe</value></data>
+  <data name="TrayAudioUnavailable" xml:space="preserve"><value>Audioausgabe nicht verfügbar</value></data>
+  <data name="TrayMasterVolume" xml:space="preserve"><value>Gesamtlautstärke</value></data>
+  <data name="TrayMixerMute" xml:space="preserve"><value>{0} stummschalten</value></data>
+  <data name="TrayMixerUnmute" xml:space="preserve"><value>Ton für {0} einschalten</value></data>
+  <data name="MetricMemory" xml:space="preserve"><value>Arbeitsspeicher</value></data>
+  <data name="MetricDisk" xml:space="preserve"><value>Datenträgeraktivität</value></data>
+  <data name="UtilityCaptureAutomaticallyZoomAroundClicks" xml:space="preserve"><value>Mausklicks automatisch heranzoomen</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityCaptureBlurPartOfTheVideo" xml:space="preserve"><value>Teil des Videos weichzeichnen</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityCaptureCancelExport" xml:space="preserve"><value>Export abbrechen</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityCaptureCenterZoom" xml:space="preserve"><value>Zoom in der Mitte</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityCaptureColorPicker" xml:space="preserve"><value>Farbwähler</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityCaptureCopy" xml:space="preserve"><value>{0} kopieren</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityCaptureCopyCSSColorDeclaration" xml:space="preserve"><value>CSS-Farbdeklaration kopieren</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityCaptureCopyImage" xml:space="preserve"><value>Bild kopieren</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityCaptureCopyTextFromScreen" xml:space="preserve"><value>Text vom Bildschirm kopieren</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityCaptureCopyXAMLBrush" xml:space="preserve"><value>XAML-Pinsel kopieren</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityCaptureCreateQRCode" xml:space="preserve"><value>QR-Code erstellen</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityCaptureEndBlankForFullLength" xml:space="preserve"><value>Ende (leer für volle Länge)</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityCaptureFinish" xml:space="preserve"><value>Fertigstellen</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityCaptureGenerate" xml:space="preserve"><value>Erzeugen</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityCaptureGIFFrameRate" xml:space="preserve"><value>GIF-Bildrate</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityCaptureGrayscale" xml:space="preserve"><value>Graustufen</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityCaptureIncludeMicrophoneInMP" xml:space="preserve"><value>Mikrofon in MP4 aufnehmen</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityCaptureIncludeSystemAudioInMP" xml:space="preserve"><value>Systemton in MP4 aufnehmen</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityCaptureReadQRFromImage" xml:space="preserve"><value>QR-Code aus Bild lesen…</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityCaptureReadTextFromImage" xml:space="preserve"><value>Text aus Bild lesen…</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityCaptureRecordArea" xml:space="preserve"><value>Bereich aufnehmen</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityCaptureRecordDisplay" xml:space="preserve"><value>Bildschirm aufnehmen</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityCaptureRecording" xml:space="preserve"><value>● Aufnahme läuft</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityCaptureSavePNG" xml:space="preserve"><value>PNG speichern…</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityCaptureSaveText" xml:space="preserve"><value>Text speichern…</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityCaptureScreenRecorder" xml:space="preserve"><value>Bildschirmaufnahme</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityCaptureScrollDownALittleLeaving" xml:space="preserve"><value>Scrolle etwas nach unten, sodass ein Teil der vorherigen Ansicht sichtbar bleibt.</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityCaptureSoftenEntireVideoWithBlur" xml:space="preserve"><value>Gesamtes Video weichzeichnen</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityCaptureStartSeconds" xml:space="preserve"><value>Start (Sekunden)</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityCaptureTextOrLink" xml:space="preserve"><value>Text oder Link</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityCaptureTrackClicksForAutomaticZoom" xml:space="preserve"><value>Klicks für automatischen Zoom erfassen</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityCaptureUnpin" xml:space="preserve"><value>Lösen</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityCleaningModeOpenCleaningMode" xml:space="preserve"><value>Reinigungsmodus öffnen</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityCleaningModePauseKeyboardAndMouseInput" xml:space="preserve"><value>Tastatur und Maus kurz deaktivieren. Drücke Esc, um vorzeitig zu beenden.</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityCleaningModeStartSeconds" xml:space="preserve"><value>Für {0} Sekunden starten</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityCleanupCancelScan" xml:space="preserve"><value>Suche abbrechen</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityCleanupChooseDownloadsFolder" xml:space="preserve"><value>Downloadordner auswählen…</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityCleanupCopyAppDetails" xml:space="preserve"><value>App-Details kopieren</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityCleanupCopySelectedPaths" xml:space="preserve"><value>Ausgewählte Pfade kopieren</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityCleanupForgetSavedFolder" xml:space="preserve"><value>Gespeicherten Ordner entfernen</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityCleanupNoFilesSelected" xml:space="preserve"><value>Keine Dateien ausgewählt</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityCleanupOpenCleanerAndUninstaller" xml:space="preserve"><value>Bereinigung und Deinstallation öffnen</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityCleanupOpenInstalledApps" xml:space="preserve"><value>Installierte Apps öffnen</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityCleanupRecycleSelected" xml:space="preserve"><value>Auswahl in den Papierkorb verschieben</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityCleanupRunUninstaller" xml:space="preserve"><value>Deinstallation starten</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityCleanupSavedDownloadFolders" xml:space="preserve"><value>Gespeicherte Downloadordner</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityCleanupSaveLastFolderAndAge" xml:space="preserve"><value>Letzten Ordner und Dateialter speichern</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityCleanupScanBrowserCaches" xml:space="preserve"><value>Browser-Caches durchsuchen</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityCleanupScanDownloads" xml:space="preserve"><value>Downloads durchsuchen</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityCleanupScanSavedFolder" xml:space="preserve"><value>Gespeicherten Ordner durchsuchen</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityCleanupScanUserTemp" xml:space="preserve"><value>Temporäre Benutzerdateien suchen</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityCleanupScanWindowsTemp" xml:space="preserve"><value>Temporäre Windows-Dateien suchen</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityCleanupSelectVisibleFiles" xml:space="preserve"><value>Sichtbare Dateien auswählen</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityCommandShortcutsChooseFile" xml:space="preserve"><value>Datei auswählen…</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityCommandShortcutsFileFolderOrLink" xml:space="preserve"><value>Datei, Ordner oder Link</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityCommandShortcutsName" xml:space="preserve"><value>Name</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityCommandShortcutsRemove" xml:space="preserve"><value>Entfernen</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityDiskImageChooseAnISOVHDOr" xml:space="preserve"><value>Wähle eine ISO-, VHD- oder VHDX-Datei aus.</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityDiskImageChooseImage" xml:space="preserve"><value>Abbild auswählen…</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityDiskImageCopyImagePath" xml:space="preserve"><value>Abbildpfad kopieren</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityDiskImageCopyVolumePath" xml:space="preserve"><value>Volumepfad kopieren</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityDiskImageEject" xml:space="preserve"><value>Auswerfen</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityDiskImageMountReadOnly" xml:space="preserve"><value>Schreibgeschützt einbinden</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityDiskImageOpenDiskImages" xml:space="preserve"><value>Datenträgerabbilder öffnen</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityDiskImageOpenImageFolder" xml:space="preserve"><value>Abbildordner öffnen</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityDiskImageRun" xml:space="preserve"><value>{0} ausführen</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityDisplaysApplyBrightness" xml:space="preserve"><value>Helligkeit übernehmen</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityDisplaysApplyVolume" xml:space="preserve"><value>Lautstärke übernehmen</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityDisplaysBrightnessShortcutStep" xml:space="preserve"><value>Schrittweite der Helligkeitstasten</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityDisplaysChooseShortcutDisplayAutomatically" xml:space="preserve"><value>Monitor für Tastenkürzel automatisch wählen</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityDisplaysLabel" xml:space="preserve"><value>{0} %</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityDisplaysLookingForBrightnessControls" xml:space="preserve"><value>Helligkeitsregler werden gesucht…</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityDisplaysOpenDisplays" xml:space="preserve"><value>Monitore öffnen</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityDisplaysRefreshDisplays" xml:space="preserve"><value>Monitore aktualisieren</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityDisplaysSaveVolumeLimits" xml:space="preserve"><value>Lautstärkegrenzen speichern</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityDisplaysScanDisplays" xml:space="preserve"><value>Monitore suchen</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityDisplaysUseSelectedDisplayForShortcuts" xml:space="preserve"><value>Ausgewählten Monitor für Tastenkürzel verwenden</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityDisplaysVolumeDown" xml:space="preserve"><value>Leiser</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityDisplaysVolumeUp" xml:space="preserve"><value>Lauter</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityDisplaysWindowsDisplaySettings" xml:space="preserve"><value>Windows-Anzeigeeinstellungen</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityExplorerImageSaveClipboardImageInFile" xml:space="preserve"><value>Zwischenablagebild im Explorer speichern</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityInputRemoveApplication" xml:space="preserve"><value>{0} entfernen</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityMediaToolsChooseMedia" xml:space="preserve"><value>Mediendateien auswählen…</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityMediaToolsChooseOneOrMoreLocal" xml:space="preserve"><value>Wähle eine oder mehrere lokale Mediendateien.</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityMediaToolsChoosePNGWatermark" xml:space="preserve"><value>PNG-Wasserzeichen auswählen…</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityMediaToolsClearMediaSelection" xml:space="preserve"><value>Medienauswahl aufheben</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityMediaToolsClearWatermark" xml:space="preserve"><value>Wasserzeichen entfernen</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityMediaToolsMPQuality" xml:space="preserve"><value>MP4-Qualität</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityMediaToolsNoWatermark" xml:space="preserve"><value>Kein Wasserzeichen</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityMediaToolsOpenMediaTools" xml:space="preserve"><value>Medienwerkzeuge öffnen</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityMediaToolsOutputFormat" xml:space="preserve"><value>Ausgabeformat</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityPackagesAvailableVersions" xml:space="preserve"><value>Verfügbare Versionen</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityPackagesCancelQuery" xml:space="preserve"><value>Abfrage abbrechen</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityPackagesCheckUpdates" xml:space="preserve"><value>Nach Updates suchen</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityPackagesCopyOutput" xml:space="preserve"><value>Ausgabe kopieren</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityPackagesInstalledApps" xml:space="preserve"><value>Installierte Apps</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityPackagesListSources" xml:space="preserve"><value>Quellen auflisten</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityPackagesMicrosoftStoreUpdates" xml:space="preserve"><value>Microsoft Store-Updates</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityPackagesOpenAppUpdatesAndPackages" xml:space="preserve"><value>App-Updates und Pakete öffnen</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityPackagesPackageDetails" xml:space="preserve"><value>Paketdetails</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityPackagesSearchPackages" xml:space="preserve"><value>Pakete suchen</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityPortManagerCopyEndpoint" xml:space="preserve"><value>Endpunkt kopieren</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityPortManagerCopyPID" xml:space="preserve"><value>PID kopieren</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityPortManagerCopyVisibleEndpoints" xml:space="preserve"><value>Sichtbare Endpunkte kopieren</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityPortManagerOpenPortManager" xml:space="preserve"><value>Portverwaltung öffnen</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityPortManagerStopSelectedProcess" xml:space="preserve"><value>Ausgewählten Prozess beenden</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityProgramDakoComponentGallery" xml:space="preserve"><value>Dako-Komponentengalerie</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityQuickToolsCommandShortcuts" xml:space="preserve"><value>Befehlskürzel</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityQuickToolsManageRadialProfiles" xml:space="preserve"><value>Radialprofile verwalten</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityQuickToolsRadialProfiles" xml:space="preserve"><value>Radialprofile</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityQuitAppsAppsCanPromptYouTo" xml:space="preserve"><value>Apps können dich auffordern, deine Arbeit zu speichern.</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityQuitAppsCloseAllWindows" xml:space="preserve"><value>Alle Fenster schließen</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityQuitAppsCloseSelected" xml:space="preserve"><value>Auswahl schließen</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityQuitAppsKeepFrontApp" xml:space="preserve"><value>Aktive App geöffnet lassen</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityQuitAppsOpenQuitApps" xml:space="preserve"><value>App-Schließwerkzeug öffnen</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityRadialProfilesAdd" xml:space="preserve"><value>Hinzufügen</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityRadialProfilesSaveAndActivate" xml:space="preserve"><value>Speichern und aktivieren</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityRadialProfilesUseDefault" xml:space="preserve"><value>Standard verwenden</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityScratchpadDeleteNote" xml:space="preserve"><value>Notiz löschen</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityScratchpadDuplicateNote" xml:space="preserve"><value>Notiz duplizieren</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityScratchpadExportMarkdown" xml:space="preserve"><value>Markdown exportieren</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityScratchpadImportText" xml:space="preserve"><value>Text importieren…</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityScratchpadMarkdownPreview" xml:space="preserve"><value>Markdown-Vorschau</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityScratchpadNewNote" xml:space="preserve"><value>Neue Notiz</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityScratchpadNoteTitle" xml:space="preserve"><value>Notiztitel</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityScreenshotEditorCopyLink" xml:space="preserve"><value>Link kopieren</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityScreenshotEditorCrop" xml:space="preserve"><value>Zuschneiden</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityScreenshotEditorEraseInk" xml:space="preserve"><value>Zeichnung löschen</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityScreenshotEditorExpiringScreenshotLink" xml:space="preserve"><value>Befristeter Screenshot-Link</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityScreenshotEditorFlipHorizontal" xml:space="preserve"><value>Horizontal spiegeln</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityScreenshotEditorFlipVertical" xml:space="preserve"><value>Vertikal spiegeln</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityScreenshotEditorHighlighter" xml:space="preserve"><value>Textmarker</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityScreenshotEditorPen" xml:space="preserve"><value>Stift</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityScreenshotEditorPin" xml:space="preserve"><value>Anheften</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityScreenshotEditorRedact" xml:space="preserve"><value>Schwärzen</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityScreenshotEditorResetEdits" xml:space="preserve"><value>Bearbeitungen zurücksetzen</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityScreenshotEditorRotateLeft" xml:space="preserve"><value>Nach links drehen</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityScreenshotEditorRotateRight" xml:space="preserve"><value>Nach rechts drehen</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityScreenshotEditorSavePNG" xml:space="preserve"><value>PNG speichern</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityScreenshotEditorUndoEdit" xml:space="preserve"><value>Bearbeitung rückgängig machen</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityShelfAddClipboard" xml:space="preserve"><value>Zwischenablage hinzufügen</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityShelfAddFiles" xml:space="preserve"><value>Dateien hinzufügen…</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityShelfAddFolder" xml:space="preserve"><value>Ordner hinzufügen…</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityShelfDropFilesTextOrLinks" xml:space="preserve"><value>Dateien, Text oder Links hier ablegen</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityShelfOpenContainingFolder" xml:space="preserve"><value>Übergeordneten Ordner öffnen</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityShelfShowingItems" xml:space="preserve"><value>{0} von {1} Elementen werden angezeigt</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityShortcutSettingsRecord" xml:space="preserve"><value>Aufzeichnen…</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityShortcutSettingsResetAllShortcuts" xml:space="preserve"><value>Alle Tastenkürzel zurücksetzen</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilitySoundLowerVolumeWhenHeadphonesDisconnect" xml:space="preserve"><value>Lautstärke beim Trennen der Kopfhörer senken</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilitySystemMonitorCopyLocalIP" xml:space="preserve"><value>Lokale IP-Adresse kopieren</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilitySystemMonitorSystemAlerts" xml:space="preserve"><value>Systemwarnungen</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="CaptureIncludeClickFeedback" xml:space="preserve"><value>Klickanzeige in die Aufnahme einbinden</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="DisplayMapBrightness" xml:space="preserve"><value>Monitorhelligkeit</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="UtilityCloseGlyph" xml:space="preserve"><value>×</value><comment>Machine translation draft. Needs review.</comment></data>
 </root>

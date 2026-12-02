@@ -1,4 +1,6 @@
 using System.Globalization;
+using System.Reflection;
+using System.Windows.Controls.Primitives;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Interop;
@@ -27,13 +29,13 @@ internal static class MotionVisualChecks
         Dako.Theme.ThemeService.UseBlueAccent = true;
         try
         {
-            foreach (int palette in new[] { 1, 3 })
+            foreach (int palette in new[] { 1, 2, 3 })
             foreach (var mode in Enum.GetValues<MotionLevel>())
             {
                 theme.Preview(palette);
                 Dako.Theme.Environment.PreviewMotion(mode);
                 var image = RenderSamples();
-                var path = Path.Combine(output, $"{(palette == 1 ? "dark" : "contrast")}-{mode.ToString().ToLowerInvariant()}.png");
+                var path = Path.Combine(output, $"{(palette == 1 ? "dark" : palette == 2 ? "light" : "contrast")}-{mode.ToString().ToLowerInvariant()}.png");
                 if (update)
                 {
                     var png = new PngBitmapEncoder();
@@ -54,12 +56,12 @@ internal static class MotionVisualChecks
             theme.Preview(3);
             RenderOptions.ProcessRenderMode = rendering;
         }
-        VerifyBoundSprings();
+        VerifyBoundSprings(output, update);
     }
 
     private static RenderTargetBitmap RenderSamples()
     {
-        const int width = 400, height = 228;
+        const int width = 480, height = 960;
         var root = new System.Windows.Controls.Primitives.UniformGrid { Columns = 2, Rows = 3 };
         root.SetResourceReference(Panel.BackgroundProperty, "Glass.PlateSolid");
         for (int index = 0; index < 6; index++)
@@ -69,15 +71,43 @@ internal static class MotionVisualChecks
             controls.Children.Add(toggle);
             toggle.ApplyTemplate();
 
-            // Use the same template brush roles exercised by the interactive states.
-            if (toggle.Template.FindName("Fill", toggle) is Border track)
-            {
-                if (index == 1) track.SetResourceReference(StateSurface.StrokeProperty, "Focus.Stroke");
-                if (index == 2) track.SetResourceReference(StateSurface.FillProperty, "Fill.Pressed");
-                if (index == 5) track.SetResourceReference(StateSurface.StrokeProperty, "Selection.Stroke");
-            }
+            if (index == 1) Force(toggle, typeof(UIElement), UIElement.IsMouseOverProperty);
+            if (index == 2) Force(toggle, typeof(ButtonBase), ButtonBase.IsPressedProperty);
+            if (index == 5) Force(toggle, typeof(UIElement), UIElement.IsKeyboardFocusedProperty);
+
+            var button = new Button { Height = 16, IsEnabled = index != 4,
+                Style = ControlTheme.Get("SmallIconButtonStyle") };
+            if (index == 1) Force(button, typeof(UIElement), UIElement.IsMouseOverProperty);
+            if (index == 2) Force(button, typeof(ButtonBase), ButtonBase.IsPressedProperty);
+            if (index == 5) Force(button, typeof(UIElement), UIElement.IsKeyboardFocusedProperty);
+            controls.Children.Add(button);
             var slider = new ModuleSlider { Value = 12 + 15 * index, IsEnabled = index != 4 };
+            if (index == 1) Force(slider, typeof(UIElement), UIElement.IsMouseOverProperty);
+            if (index == 5) Force(slider, typeof(UIElement), UIElement.IsKeyboardFocusedProperty);
             controls.Children.Add(slider);
+
+            var segment = new SegmentedControl { Height = 26, IsEnabled = index != 4 };
+            segment.Items.Add(new ListBoxItem());
+            segment.Items.Add(new ListBoxItem());
+            segment.SelectedIndex = index == 3 ? 1 : 0;
+            controls.Children.Add(segment);
+            var popup = new PopUpButton { Height = 20, IsEnabled = index != 4 };
+            controls.Children.Add(popup);
+            var search = new SearchField("") { Height = 28, IsEnabled = index != 4 };
+            if (index == 5) Force(search.Editor, typeof(UIElement), UIElement.IsKeyboardFocusedProperty);
+            controls.Children.Add(search);
+            if (index == 1) Force(popup, typeof(UIElement), UIElement.IsMouseOverProperty);
+
+            var list = new ListBox { Height = 24, Style = OverlayHost.ShellStyle("ShellList"), IsEnabled = index != 4 };
+            var row = new ListBoxItem { IsSelected = index == 3 };
+            list.Items.Add(row);
+            if (index == 1) Force(row, typeof(UIElement), UIElement.IsMouseOverProperty);
+            controls.Children.Add(list);
+
+            var bar = new ProgressBar { Height = 8, Value = 60 };
+            bar.SetResourceReference(FrameworkElement.StyleProperty, "Surface.Progress");
+            controls.Children.Add(bar);
+            controls.Children.Add(FeaturePreview.Island(compact: index != 3, attached: index == 3, rounded: index != 4));
             root.Children.Add(controls);
         }
         root.Measure(new Size(width, height));
@@ -86,6 +116,16 @@ internal static class MotionVisualChecks
         var bitmap = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
         bitmap.Render(root);
         return bitmap;
+    }
+
+    private static void Force(DependencyObject element, Type owner, DependencyProperty property)
+    {
+        var key = owner.GetFields(BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public)
+            .Where(field => field.FieldType == typeof(DependencyPropertyKey))
+            .Select(field => (DependencyPropertyKey?)field.GetValue(null))
+            .Single(candidate => candidate?.DependencyProperty == property)!;
+        element.SetValue(key, true);
+        Assert.Equal(true, element.GetValue(property));
     }
 
     private static void Compare(BitmapSource expected, BitmapSource actual)
@@ -108,8 +148,10 @@ internal static class MotionVisualChecks
         }
     }
 
-    private static void VerifyBoundSprings()
+    private static void VerifyBoundSprings(string directory, bool update)
     {
+        var rows = new List<string> { "Spring,Frame,Value" };
+        int spring = 0;
         foreach (var (spec, reference) in new (SpringSpec Actual, SpringSpec Reference)[]
         {
             (Tokens.Tap, new(.18, .68)), (Tokens.Glide, new(.30, .80)), (Tokens.Settle, new(.38, .88)),
@@ -132,8 +174,18 @@ internal static class MotionVisualChecks
                 Assert.InRange(Math.Abs(scale.ScaleX - expected), 0, .007);
                 Assert.InRange(scale.ScaleX, -.005, 1 + reference.RestOvershoot + .004);
             }
+            if (spring < 3)
+                foreach (int frame in new[] { 0, 4, 8, 16 })
+                {
+                    clock.Controller.SeekAlignedToLastTick(TimeSpan.FromSeconds(frame / 60d), TimeSeekOrigin.BeginTime);
+                    rows.Add(FormattableString.Invariant($"{spring},{frame},{scale.ScaleX:F4}"));
+                }
+            spring++;
             clock.Controller.SeekAlignedToLastTick(animation.Duration.TimeSpan, TimeSeekOrigin.BeginTime);
             Assert.InRange(Math.Abs(scale.ScaleX - 1), 0, .001);
         }
+        var path = Path.Combine(directory, "spring-frames.csv");
+        if (update) File.WriteAllLines(path, rows);
+        else Assert.Equal(File.ReadAllLines(path), rows);
     }
 }

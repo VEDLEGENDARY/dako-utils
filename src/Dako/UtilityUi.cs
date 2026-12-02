@@ -53,7 +53,7 @@ internal static class UtilityUi
         var window = OverlayHost.Create(title, true, width, chrome ? height + 42 : height, showInTaskbar: showInTaskbar);
         if (chrome)
             Dako.Material.GlassHost.Apply(window, Dako.Material.GlassKind.Mica);
-        return Present(window, content, set, chrome ? UtilityFrame : null);
+        return Present(window, content, set, chrome ? UtilityWindow.Create : null);
     }
 
     internal static Window ShowDocument(string title, double width, double height, Func<Window, FrameworkElement> content,
@@ -111,24 +111,6 @@ internal static class UtilityUi
         resources[typeof(Button)] = OverlayHost.ShellStyle("ShellButton");
         resources[typeof(CheckBox)] = OverlayHost.ShellStyle("ShellCheck");
         resources[typeof(TabControl)] = OverlayHost.ShellStyle("ShellTabs");
-    }
-
-    private static FrameworkElement UtilityFrame(Window window, FrameworkElement body)
-    {
-        var header = new DockPanel { Background = Brushes.Transparent, Margin = new Thickness(15, 6, 11, 3), Height = 32 };
-        var close = Button("×", window.Close);
-        close.ToolTip = "Close (Esc)";
-        System.Windows.Automation.AutomationProperties.SetName(close, "Close " + window.Title);
-        DockPanel.SetDock(close, Dock.Right);
-        header.Children.Add(close);
-        header.Children.Add(new TextBlock { Text = window.Title, FontWeight = FontWeights.SemiBold, FontSize = 15,
-            VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis });
-        header.MouseLeftButtonDown += (_, args) =>
-        {
-            if (!close.IsMouseOver && args.ButtonState == MouseButtonState.Pressed)
-                window.DragMove();
-        };
-        return new UtilityWindow(header, body);
     }
 
     private static FrameworkElement DocumentFrame(Window window, FrameworkElement body)

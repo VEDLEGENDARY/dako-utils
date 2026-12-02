@@ -64,6 +64,7 @@ internal sealed class QuickToolsFeature(QuickSurface surface, HotkeyService hotk
 
     private Window? overlay;
     internal (double ConstructMs, double ConfigureMs, double PresentMs) CommandOpenTimings { get; private set; }
+    internal (double ShowMs, double LoadedMs, double ContentRenderedMs, double ActivateMs) CommandPresentation { get; private set; }
     private Window? shortcutEditor;
     private Window? radialEditor;
     private CommandIndex? commandIndex;
@@ -130,7 +131,13 @@ internal sealed class QuickToolsFeature(QuickSurface surface, HotkeyService hotk
             var configured = System.Diagnostics.Stopwatch.GetTimestamp();
             overlay = picker;
             picker.Closed += (_, _) => overlay = null;
-            view.Present(picker, cursor, target, summonOrigin?.Invoke());
+            CommandPresentation = (double.NaN, double.NaN, double.NaN, double.NaN);
+            picker.Loaded += (_, _) => CommandPresentation = CommandPresentation with
+            { LoadedMs = System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalMilliseconds };
+            picker.ContentRendered += (_, _) => CommandPresentation = CommandPresentation with
+            { ContentRenderedMs = System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalMilliseconds };
+            var (show, activate) = view.Present(picker, cursor, target, summonOrigin?.Invoke());
+            CommandPresentation = CommandPresentation with { ShowMs = show, ActivateMs = activate };
             CommandOpenTimings = (System.Diagnostics.Stopwatch.GetElapsedTime(start, constructed).TotalMilliseconds,
                 System.Diagnostics.Stopwatch.GetElapsedTime(constructed, configured).TotalMilliseconds,
                 System.Diagnostics.Stopwatch.GetElapsedTime(configured).TotalMilliseconds);

@@ -1,5 +1,7 @@
 using System;
 using System.Linq;
+using Dako.Motion;
+using Dako.Material;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -12,7 +14,6 @@ namespace Dako;
 
 internal sealed class IslandControlsEditor : Expander
 {
-    private const string DragFormat = "Dako.IslandControl";
     private readonly Func<AppSettings> read;
     private readonly Action<AppSettings> save;
     private readonly Func<string, bool> available;
@@ -26,7 +27,7 @@ internal sealed class IslandControlsEditor : Expander
         this.available = available;
         this.setup = setup;
         Header = Text("Controls");
-        Foreground = Brushes.White;
+        Foreground = Dako.ThemeInk.Island;
         Margin = new Thickness(0, 8, 0, 8);
         Content = body;
         Expanded += (_, _) => Render();
@@ -42,7 +43,7 @@ internal sealed class IslandControlsEditor : Expander
         foreach (var id in primary) primaryGrid.Children.Add(Card(id, primary.Any(item => !available(item)), reorder: false, focus));
         body.Children.Add(primaryGrid);
         body.Children.Add(new TextBlock { Text = Text("IslandControlShortcuts"), FontSize = 13, FontWeight = FontWeights.Medium,
-            Foreground = Brushes.White, Margin = new Thickness(0, 12, 0, 8) });
+            Foreground = Dako.ThemeInk.Island, Margin = new Thickness(0, 12, 0, 8) });
         var shortcutGrid = new CardGrid();
         foreach (var id in shortcuts) shortcutGrid.Children.Add(Card(id, shortcuts.Any(item => !available(item)), reorder: true, focus));
         body.Children.Add(shortcutGrid);
@@ -52,9 +53,9 @@ internal sealed class IslandControlsEditor : Expander
     {
         var title = IslandControls.Title(id);
         bool enabled = available(id);
-        var root = new Grid { Tag = id, AllowDrop = reorder, ToolTip = enabled ? title : Text("IslandControlUnavailable") };
+        var root = new Grid { Tag = id, ToolTip = enabled ? title : Text("IslandControlUnavailable") };
         var labels = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-        var icon = IslandControlTile.Icon(id switch { "keepAwake" => "awake", "commandBar" => "command", "scratchpad" => "note", _ => id }, Brushes.White);
+        var icon = IslandControlTile.Icon(id switch { "keepAwake" => "awake", "commandBar" => "command", "scratchpad" => "note", _ => id }, Dako.ThemeInk.Island);
         icon.Width = icon.Height = 20;
         labels.Children.Add(icon);
         labels.Children.Add(new TextBlock { Text = title, FontSize = 11, FontWeight = FontWeights.Medium,
@@ -70,7 +71,7 @@ internal sealed class IslandControlsEditor : Expander
         var frame = new Grid { MinHeight = 76 };
         frame.Children.Add(labels);
         var select = new Button { Content = frame, IsEnabled = enabled || setup is not null, Padding = new Thickness(10),
-            Style = OverlayHost.ShellStyle("IslandControlEditorBody"), Foreground = Brushes.White, Tag = id };
+            Style = OverlayHost.ShellStyle("IslandControlEditorBody"), Foreground = Dako.ThemeInk.Island, Tag = id };
         AutomationProperties.SetName(select, title);
         AutomationProperties.SetHelpText(select, enabled ? title : Text("IslandControlUnavailable"));
         root.Children.Add(select);
@@ -122,45 +123,31 @@ internal sealed class IslandControlsEditor : Expander
             foreach (var direction in new[] { -1, 1 })
             {
                 var item = new MenuItem { Header = Text(direction < 0 ? "IslandControlMoveUp" : "IslandControlMoveDown") };
-                item.Click += (_, _) => { save(IslandControls.Move(read(), id, direction)); Render(id); };
+                item.Click += (_, _) => { Reorder(root, id, () => IslandControls.Move(read(), id, direction)); };
                 menu.Items.Add(item);
             }
             root.ContextMenu = menu;
-            Point? start = null;
+            Point? press = null;
+            PaletteDrag? drag = null;
             root.PreviewMouseLeftButtonDown += (_, args) =>
             {
-                start = included.IsMouseOver ? null : args.GetPosition(root);
+                press = included.IsMouseOver ? null : args.GetPosition(root);
             };
-            root.PreviewMouseLeftButtonUp += (_, _) => start = null;
+            root.PreviewMouseLeftButtonUp += (_, _) => press = null;
             root.PreviewMouseMove += (_, args) =>
             {
-                if (start is not { } origin || args.LeftButton != MouseButtonState.Pressed) return;
-                var position = args.GetPosition(root);
-                if (Math.Abs(position.X - origin.X) < SystemParameters.MinimumHorizontalDragDistance &&
-                    Math.Abs(position.Y - origin.Y) < SystemParameters.MinimumVerticalDragDistance) return;
-                start = null;
+                if (press is not { } origin || args.LeftButton != MouseButtonState.Pressed || root.Parent is not CardGrid grid) return;
+                var point = args.GetPosition(root);
+                if ((point - origin).Length < SystemParameters.MinimumHorizontalDragDistance) return;
+                press = null;
                 dragging = true;
-                try { DragDrop.DoDragDrop(root, new DataObject(DragFormat, id), DragDropEffects.Move); }
-                finally
+                drag = new PaletteDrag(grid, root, args.GetPosition(grid), target =>
                 {
-                    select.ReleaseMouseCapture();
+                    if (target?.Tag is string destination && destination != id)
+                        Reorder(root, id, () => IslandControls.Place(read(), id, destination));
                     Dispatcher.InvokeAsync(() => dragging = false, System.Windows.Threading.DispatcherPriority.ContextIdle);
-                }
-            };
-            root.DragOver += (_, args) =>
-            {
-                args.Effects = args.Data.GetDataPresent(DragFormat) && args.Data.GetData(DragFormat) is string source &&
-                    IslandControls.Supported.Contains(source) && !IslandControls.IsPrimary(source)
-                    ? DragDropEffects.Move : DragDropEffects.None;
-                args.Handled = true;
-            };
-            root.Drop += (_, args) =>
-            {
-                if (args.Data.GetData(DragFormat) is string source)
-                {
-                    save(IslandControls.Place(read(), source, id));
-                    Render(id);
-                }
+                    drag = null;
+                });
                 args.Handled = true;
             };
         }
@@ -169,12 +156,121 @@ internal sealed class IslandControlsEditor : Expander
         return root;
     }
 
+    private void Reorder(FrameworkElement from, string id, Func<AppSettings> update)
+    {
+        if (from.Parent is not Panel previous) return;
+        var old = previous.Children.OfType<FrameworkElement>().ToDictionary(child => (string)child.Tag,
+            child => child.TranslatePoint(new Point(), body));
+        save(update());
+        Render(id);
+        if (Theme.Environment.Motion == MotionLevel.Off) return;
+        body.UpdateLayout();
+        if (body.Children[^1] is not Panel next) return;
+        foreach (var child in next.Children.OfType<FrameworkElement>())
+        {
+            if (!old.TryGetValue((string)child.Tag, out var start)) continue;
+            var displacement = start - child.TranslatePoint(new Point(), body);
+            if (displacement.LengthSquared < 1) continue;
+            Move(child, displacement, new Vector(), Tokens.Settle);
+            if (Theme.Environment.Motion == MotionLevel.Calm) MotionEffects.Enter(child);
+        }
+    }
+
+    private static void Move(FrameworkElement child, Vector from, Vector to, Dako.Core.SpringSpec spring)
+    {
+        if (Theme.Environment.Motion != MotionLevel.Full || Theme.Environment.ContrastActive) return;
+        var shift = child.RenderTransform as TranslateTransform ?? new TranslateTransform();
+        child.RenderTransform = shift;
+        shift.X = to.X;
+        shift.Y = to.Y;
+        MotionEffects.Apply(shift, TranslateTransform.XProperty, SpringAnimation.Bake(spring, from.X, to.X));
+        MotionEffects.Apply(shift, TranslateTransform.YProperty, SpringAnimation.Bake(spring, from.Y, to.Y));
+    }
+
+    private sealed class PaletteDrag
+    {
+        private readonly CardGrid parent;
+        private readonly FrameworkElement lifted;
+        private readonly Point origin;
+        private readonly Action<FrameworkElement?> finish;
+        private readonly FrameworkElement[] children;
+        private readonly Rect[] slot;
+        private readonly TranslateTransform position = new();
+        private readonly ScaleTransform scale = new(1, 1);
+        private readonly int source;
+        private int target;
+        private bool ended;
+
+        internal PaletteDrag(CardGrid parent, FrameworkElement lifted, Point origin, Action<FrameworkElement?> finish)
+        {
+            this.parent = parent; this.lifted = lifted; this.origin = origin; this.finish = finish;
+            children = parent.Children.OfType<FrameworkElement>().ToArray();
+            slot = children.Select(child => new Rect(child.TranslatePoint(new Point(), parent), child.RenderSize)).ToArray();
+            source = target = Array.IndexOf(children, lifted);
+            var transforms = new TransformGroup();
+            transforms.Children.Add(scale);
+            transforms.Children.Add(position);
+            lifted.RenderTransform = transforms;
+            lifted.RenderTransformOrigin = new Point(.5, .5);
+            Panel.SetZIndex(lifted, 2);
+            if (Theme.Environment.Motion == MotionLevel.Full && !Theme.Environment.ContrastActive)
+            {
+                scale.ScaleX = scale.ScaleY = 1.05;
+                var raise = SpringAnimation.Bake(Tokens.Glide, 1, 1.05);
+                MotionEffects.Apply(scale, ScaleTransform.ScaleXProperty, raise);
+                MotionEffects.Apply(scale, ScaleTransform.ScaleYProperty, raise);
+            }
+            parent.PreviewMouseMove += Follow;
+            parent.PreviewMouseLeftButtonUp += Release;
+            parent.LostMouseCapture += Lost;
+            if (!Mouse.Capture(parent)) End(false);
+        }
+
+        private void Follow(object sender, MouseEventArgs e)
+        {
+            var p = e.GetPosition(parent);
+            if (Theme.Environment.Motion == MotionLevel.Full && !Theme.Environment.ContrastActive)
+            {
+                position.X = p.X - origin.X;
+                position.Y = p.Y - origin.Y;
+            }
+            int next = Array.FindIndex(slot, cell => cell.Contains(p));
+            if (next < 0 || next == target) return;
+            target = next;
+            for (int i = 0; i < children.Length; i++)
+            {
+                if (i == source) continue;
+                int destination = i > source && i <= target ? i - 1 : i < source && i >= target ? i + 1 : i;
+                var from = children[i].RenderTransform is TranslateTransform shift ? new Vector(shift.X, shift.Y) : default;
+                Move(children[i], from, slot[destination].TopLeft - slot[i].TopLeft, Tokens.Glide);
+            }
+            e.Handled = true;
+        }
+
+        private void Lost(object sender, MouseEventArgs e) { if (ReferenceEquals(e.OriginalSource, parent)) End(false); }
+        private void Release(object sender, MouseButtonEventArgs e) { e.Handled = true; End(true); }
+
+        private void End(bool commit)
+        {
+            if (ended) return;
+            ended = true;
+            parent.PreviewMouseMove -= Follow;
+            parent.PreviewMouseLeftButtonUp -= Release;
+            parent.LostMouseCapture -= Lost;
+            if (Mouse.Captured == parent) Mouse.Capture(null);
+            Panel.SetZIndex(lifted, 0);
+            if (!commit || source == target)
+                foreach (var child in children) child.RenderTransform = Transform.Identity;
+            finish(commit ? children[target] : null);
+        }
+    }
+
     private static Image InclusionMark(bool included, bool available, Brush ink, bool setup)
     {
         var pen = new Pen(ink, 1.2) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round, LineJoin = PenLineJoin.Round };
         var drawing = new DrawingGroup();
         drawing.Children.Add(new GeometryDrawing(included && available ? ink : null, pen, new EllipseGeometry(new Point(7.5, 7.5), 6, 6)));
-        var mark = included && available ? new Pen(Brushes.White, 1.25) : pen;
+        var mark = included && available ? new Pen(Dako.ThemeInk.Island, 1.25) : pen;
         drawing.Children.Add(new GeometryDrawing(null, mark, included && available ? Dako.Icons.IconRegistry.EditorCheckedMark
             : available ? Dako.Icons.IconRegistry.EditorPlusMark : setup ? Dako.Icons.IconRegistry.EditorExternalMark : Dako.Icons.IconRegistry.EditorMinusMark));
         drawing.Freeze();

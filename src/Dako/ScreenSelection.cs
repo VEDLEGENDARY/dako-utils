@@ -36,7 +36,7 @@ internal static class ScreenSelection
         var label = new TextBlock
         {
             Text = pointOnly ? "Click a pixel · Esc cancels" : "Drag to select · Esc cancels",
-            Foreground = Brushes.White, Background = Brushes.Black, Padding = new Thickness(8),
+            Foreground = Dako.ThemeInk.Primary, Background = Dako.ThemeInk.Plate, Padding = new Thickness(8),
             Margin = new Thickness(10), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top,
             IsHitTestVisible = false
         };
@@ -122,22 +122,22 @@ internal static class ScreenSelection
         const int radius = 5;
         const int zoom = 10;
         const int gridSize = (radius * 2 + 1) * zoom;
-        var panel = new StackPanel { Background = Brushes.Black, Visibility = Visibility.Hidden };
+        var panel = new StackPanel { Background = Dako.ThemeInk.Plate, Visibility = Visibility.Hidden };
         var grid = new Canvas { Width = gridSize, Height = gridSize, ClipToBounds = true };
         var pixels = new Image { Stretch = Stretch.Fill };
         RenderOptions.SetBitmapScalingMode(pixels, BitmapScalingMode.NearestNeighbor);
         grid.Children.Add(pixels);
         for (int i = zoom; i < gridSize; i += zoom)
         {
-            grid.Children.Add(new Line { X1 = i, X2 = i, Y2 = gridSize, Stroke = Brushes.White, Opacity = .24 });
-            grid.Children.Add(new Line { Y1 = i, Y2 = i, X2 = gridSize, Stroke = Brushes.White, Opacity = .24 });
+            grid.Children.Add(new Line { X1 = i, X2 = i, Y2 = gridSize, Stroke = Dako.ThemeInk.Primary, Opacity = .24 });
+            grid.Children.Add(new Line { Y1 = i, Y2 = i, X2 = gridSize, Stroke = Dako.ThemeInk.Primary, Opacity = .24 });
         }
-        var center = new Rectangle { Width = zoom, Height = zoom, Stroke = Brushes.White, StrokeThickness = 1.5 };
+        var center = new Rectangle { Width = zoom, Height = zoom, Stroke = Dako.ThemeInk.Primary, StrokeThickness = 1.5 };
         Canvas.SetLeft(center, radius * zoom);
         Canvas.SetTop(center, radius * zoom);
         grid.Children.Add(center);
         panel.Children.Add(grid);
-        var value = new TextBlock { Foreground = Brushes.White, TextAlignment = TextAlignment.Center };
+        var value = new TextBlock { Foreground = Dako.ThemeInk.Primary, TextAlignment = TextAlignment.Center };
         panel.Children.Add(value);
         parent.Children.Add(panel);
         var source = new FormatConvertedBitmap(screenshot, PixelFormats.Bgr32, null, 0);

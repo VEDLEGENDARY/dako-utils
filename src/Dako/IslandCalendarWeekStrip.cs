@@ -60,12 +60,12 @@ internal sealed class IslandCalendarWeekStrip : Grid
                 FontSize = 9, FontWeight = FontWeights.Medium, TextAlignment = TextAlignment.Center,
                 Foreground = new SolidColorBrush(Color.FromArgb(115, 255, 255, 255)), Margin = new Thickness(0, 0, 0, 2) });
             content.Children.Add(new Border { Width = 26, Height = 26, CornerRadius = new CornerRadius(13),
-                Background = today ? new SolidColorBrush(Color.FromRgb(255, 92, 99)) : chosen ? Brushes.White : Brushes.Transparent,
+                Background = today ? new SolidColorBrush(Color.FromRgb(255, 92, 99)) : chosen ? Dako.ThemeInk.Island : Brushes.Transparent,
                 BorderBrush = chosen && today ? new SolidColorBrush(Color.FromArgb(204, 255, 255, 255)) : Brushes.Transparent,
                 BorderThickness = new Thickness(chosen && today ? 1.5 : 0), Margin = new Thickness(0, 0, 0, 2),
                 Child = new TextBlock { Text = date.Day.ToString(CultureInfo.CurrentCulture), FontSize = 12,
                     FontWeight = today || chosen ? FontWeights.Bold : FontWeights.Medium,
-                    Foreground = chosen && !today ? Brushes.Black : Brushes.White,
+                    Foreground = chosen && !today ? Dako.ThemeInk.Selected : Dako.ThemeInk.Island,
                     HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center } });
             var dots = new StackPanel { Orientation = Orientation.Horizontal, Height = 3, HorizontalAlignment = HorizontalAlignment.Center };
             for (int color = 0; color < colors.Length; color++)

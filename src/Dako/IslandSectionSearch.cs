@@ -13,8 +13,8 @@ namespace Dako;
 
 internal sealed class IslandSectionSearch : Border
 {
-    private readonly TextBox editor = new() { FontSize = 12, Foreground = Brushes.White,
-        CaretBrush = Brushes.White, Background = Brushes.Transparent, BorderThickness = new Thickness(0),
+    private readonly TextBox editor = new() { FontSize = 12, Foreground = Dako.ThemeInk.Island,
+        CaretBrush = Dako.ThemeInk.Island, Background = Brushes.Transparent, BorderThickness = new Thickness(0),
         Padding = new Thickness(0), Width = 1, Opacity = 0, VerticalContentAlignment = VerticalAlignment.Center,
         Style = OverlayHost.ShellStyle("IslandSearchTextBox") };
     private readonly TextBlock prompt = new() { FontSize = 12, Foreground = new SolidColorBrush(Color.FromArgb(128, 255, 255, 255)),
@@ -169,7 +169,7 @@ internal sealed class IslandSectionSearch : Border
     {
         var circle = new EllipseGeometry(new Point(6, 6), 6, 6);
         var cross = Dako.Icons.IconRegistry.SearchCloseMark
-            .GetWidenedPathGeometry(new Pen(Brushes.Black, 1.1) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round });
+            .GetWidenedPathGeometry(new Pen(Dako.ThemeInk.Selected, 1.1) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round });
         var cutout = new CombinedGeometry(GeometryCombineMode.Exclude, circle, cross);
         var drawing = new DrawingImage(new GeometryDrawing(new SolidColorBrush(Color.FromArgb(153, 255, 255, 255)), null, cutout));
         drawing.Freeze();
@@ -181,7 +181,7 @@ internal sealed class IslandSectionSearch : Border
         prompt.Visibility = Query.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
         bool Fits(string text) => new FormattedText(text, CultureInfo.CurrentUICulture, FlowDirection,
             new Typeface(editor.FontFamily, editor.FontStyle, editor.FontWeight, editor.FontStretch), 12,
-            Brushes.White, VisualTreeHelper.GetDpi(this).PixelsPerDip).Width + 6 <= editor.ActualWidth;
+            Dako.ThemeInk.Island, VisualTreeHelper.GetDpi(this).PixelsPerDip).Width + 6 <= editor.ActualWidth;
         string full = ShellStrings.Text("IslandSectionSearch");
         string shortPrompt = ShellStrings.Text("IslandSearch");
         prompt.Text = Fits(full) ? full : Fits(shortPrompt) ? shortPrompt : string.Empty;
@@ -213,7 +213,7 @@ internal sealed class IslandSectionSearch : Border
     internal static Image Magnifier()
     {
         var drawing = new DrawingGroup();
-        var pen = new Pen(Brushes.White, 1.3) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
+        var pen = new Pen(Dako.ThemeInk.Island, 1.3) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
         drawing.Children.Add(new GeometryDrawing(null, pen, new EllipseGeometry(new Point(4.7, 4.7), 3.6, 3.6)));
         drawing.Children.Add(new GeometryDrawing(null, pen, Dako.Icons.IconRegistry.SearchHandleMark));
         drawing.Freeze();

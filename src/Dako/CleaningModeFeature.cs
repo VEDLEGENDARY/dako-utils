@@ -74,7 +74,7 @@ internal sealed class CleaningModeFeature(InputHookService hooks) : IFeature
         status = UtilityUi.Text(string.Empty, 18);
         status.HorizontalAlignment = HorizontalAlignment.Center;
         status.VerticalAlignment = VerticalAlignment.Center;
-        window.Background = Brushes.Black;
+        window.Background = Dako.ThemeInk.Plate;
         window.Content = status;
         timer.Start();
         Tick(this, EventArgs.Empty);

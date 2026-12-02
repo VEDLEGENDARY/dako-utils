@@ -9,6 +9,7 @@ using Dako.Controls;
 using Dako.Icons;
 using Dako.Material;
 using Dako.Menus;
+using Dako.Motion;
 using Forms = System.Windows.Forms;
 
 namespace Dako;
@@ -18,7 +19,7 @@ internal enum CaptureDestination { Pictures, Desktop, Documents, Clipboard }
 
 internal sealed record CaptureOptions(CaptureToolbarMode Mode = CaptureToolbarMode.Area, int Delay = 0,
     CaptureDestination Destination = CaptureDestination.Pictures, bool ShowPointer = false, bool Microphone = false,
-    bool SystemAudio = true, bool ClickZoom = false);
+    bool SystemAudio = true, bool ClickZoom = false, bool IncludeClickRipple = false);
 
 internal static class CaptureToolbar
 {
@@ -46,13 +47,25 @@ internal static class CaptureToolbar
             Padding = new Thickness(7, 0, 7, 0)
         };
 
-        AddMode(CaptureToolbarMode.Screen, "CaptureEntireScreen", Icon.Display);
-        AddMode(CaptureToolbarMode.Window, "CaptureWindowMode", Icon.Window);
-        AddMode(CaptureToolbarMode.Area, "CaptureSelectionMode", Icon.Region);
-        AddSeparator();
-        AddMode(CaptureToolbarMode.RecordScreen, "CaptureRecordScreen", Icon.Video);
-        AddMode(CaptureToolbarMode.RecordArea, "CaptureRecordSelection", Icon.Record);
-        AddSeparator();
+        var modes = new SegmentedControl { Width = 155, Margin = new Thickness(0, 0, 5, 0) };
+        var symbols = new[] { Icon.Display, Icon.Window, Icon.Region, Icon.Video, Icon.Record };
+        var keys = new[] { "CaptureEntireScreen", "CaptureWindowMode", "CaptureSelectionMode", "CaptureRecordScreen", "CaptureRecordSelection" };
+        for (int i = 0; i < symbols.Length; i++)
+        {
+            var glyph = new IconMorph { Symbol = symbols[i], Width = 18, Height = 18 };
+            glyph.SetResourceReference(IconMorph.InkProperty, "Label.Primary");
+            var item = new ListBoxItem { Content = glyph, ToolTip = ShellStrings.Text(keys[i]) };
+            AutomationProperties.SetName(item, (string)item.ToolTip);
+            modes.Items.Add(item);
+        }
+        modes.SelectedIndex = (int)current.Mode;
+        modes.SelectionChanged += (_, e) =>
+        {
+            if (e.OriginalSource != modes || modes.SelectedIndex < 0) return;
+            current = current with { Mode = (CaptureToolbarMode)modes.SelectedIndex };
+            UpdateRun();
+        };
+        layout.Children.Add(modes);
 
         var options = new PopUpButton { Label = ShellStrings.Text("CaptureOptions"), MinWidth = 70, Margin = new Thickness(3, 0, 5, 0) };
         AutomationProperties.SetName(options, ShellStrings.Text("CaptureOptionsAutomation"));
@@ -63,8 +76,8 @@ internal static class CaptureToolbar
         };
         layout.Children.Add(options);
 
-        run.SetResourceReference(Control.BackgroundProperty, "Accent");
-        run.SetResourceReference(Control.ForegroundProperty, "Accent.Text");
+        run.SetResourceReference(StateSurface.FillProperty, "Accent");
+        run.SetResourceReference(StateSurface.InkProperty, "Accent.Text");
         run.Click += (_, _) => capture(window, current);
         layout.Children.Add(run);
         var unbounded = new Size(double.PositiveInfinity, double.PositiveInfinity);
@@ -99,43 +112,6 @@ internal static class CaptureToolbar
         void Place() => OverlayHost.Position(window, display.WorkingArea, false,
             gap: (int)Math.Round(20 * VisualTreeHelper.GetDpi(window).DpiScaleY));
 
-        void AddMode(CaptureToolbarMode mode, string labelKey, Icon icon)
-        {
-            var label = ShellStrings.Text(labelKey);
-            var regularGlyph = IconRegistry.Create(icon, 20);
-            var selectedGlyph = IconRegistry.Create(icon, 20, "Selection.Text");
-            var disabledGlyph = IconRegistry.Create(icon, 20, "Label.Disabled");
-            var button = new RadioButton
-            {
-                GroupName = "CaptureMode",
-                IsChecked = current.Mode == mode,
-                Style = OverlayHost.ShellStyle("CaptureModeStyle"),
-                ToolTip = label
-            };
-            AutomationProperties.SetName(button, label);
-            button.Checked += (_, _) =>
-            {
-                UpdateGlyph();
-                current = current with { Mode = mode };
-                UpdateRun();
-            };
-            button.Unchecked += (_, _) => UpdateGlyph();
-            button.IsEnabledChanged += (_, _) => UpdateGlyph();
-            UpdateGlyph();
-            layout.Children.Add(button);
-
-            void UpdateGlyph() => button.Content = !button.IsEnabled ? disabledGlyph :
-                button.IsChecked == true ? selectedGlyph : regularGlyph;
-        }
-
-        void AddSeparator()
-        {
-            var separator = new Border { Width = 1, Height = 24, Margin = new Thickness(4, 0, 4, 0),
-                VerticalAlignment = VerticalAlignment.Center };
-            separator.SetResourceReference(Border.BackgroundProperty, "Separator");
-            layout.Children.Add(separator);
-        }
-
         void UpdateRun() => run.Content = current.Mode is CaptureToolbarMode.RecordArea or CaptureToolbarMode.RecordScreen
             ? ShellStrings.Text("CaptureRecordAction") : ShellStrings.Text("CaptureAction");
 
@@ -165,6 +141,9 @@ internal static class CaptureToolbar
             if (input is not null)
                 entries.Add(new(ShellStrings.Text("CaptureTrackClicks"), MenuKind.Check, Checked: current.ClickZoom,
                     Invoke: () => current = current with { ClickZoom = !current.ClickZoom }));
+            if (input is not null)
+                entries.Add(new(ShellStrings.Text("CaptureIncludeClickFeedback"), MenuKind.Check, Checked: current.IncludeClickRipple,
+                    Invoke: () => current = current with { IncludeClickRipple = !current.IncludeClickRipple }));
             entries.Add(MenuEntry.Separator);
             entries.Add(new(ShellStrings.Text("CaptureMoreTools"), Invoke: moreTools));
             return entries;

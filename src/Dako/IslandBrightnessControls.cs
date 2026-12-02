@@ -47,13 +47,13 @@ internal sealed class IslandBrightnessControls : Grid
         Height = 28;
         ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(24) });
         ColumnDefinitions.Add(new ColumnDefinition());
-        var sun = IslandControlTile.Icon("brightness", Brushes.White);
+        var sun = IslandControlTile.Icon("brightness", Dako.ThemeInk.Island);
         sun.Width = sun.Height = 12;
         sun.HorizontalAlignment = HorizontalAlignment.Left;
         sun.Margin = new Thickness(3, 0, 0, 0);
         Children.Add(sun);
         name = new TextBlock { Text = Text("IslandBrightness"), FontSize = 12, FontWeight = FontWeights.SemiBold,
-            Foreground = Brushes.White, VerticalAlignment = VerticalAlignment.Center };
+            Foreground = Dako.ThemeInk.Island, VerticalAlignment = VerticalAlignment.Center };
         setup.Children.Add(name);
         settingsLabel = new TextBlock { Text = Text("Settings"), FontSize = 11, TextTrimming = TextTrimming.CharacterEllipsis };
         settingsButton = new Button { Content = settingsLabel, Height = 28, Style = OverlayHost.ShellStyle("IslandMusicTitleButton"),
@@ -66,7 +66,7 @@ internal sealed class IslandBrightnessControls : Grid
         controls.ColumnDefinitions.Add(new ColumnDefinition());
         controls.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         level = new Slider { Minimum = 0, Maximum = 100, SmallChange = 1, LargeChange = 10, Height = 24,
-            VerticalAlignment = VerticalAlignment.Center, Style = OverlayHost.ShellStyle("IslandLevelSlider"), Foreground = Brushes.White };
+            VerticalAlignment = VerticalAlignment.Center, Style = OverlayHost.ShellStyle("IslandLevelSlider"), Foreground = Dako.ThemeInk.Island };
         AutomationProperties.SetName(level, Text("IslandBrightness"));
         level.ValueChanged += (_, args) =>
         {
@@ -83,7 +83,7 @@ internal sealed class IslandBrightnessControls : Grid
             VerticalAlignment = VerticalAlignment.Center };
         controls.Children.Add(unavailable);
         picker = new Button { Width = 16, Height = 24, Margin = new Thickness(6, 0, 0, 0),
-            Content = new System.Windows.Shapes.Path { Data = Dako.Icons.IconRegistry.BrightnessChevronMark, Stroke = Brushes.White,
+            Content = new System.Windows.Shapes.Path { Data = Dako.Icons.IconRegistry.BrightnessChevronMark, Stroke = Dako.ThemeInk.Island,
                 StrokeThickness = 1, Width = 9, Height = 9, Stretch = Stretch.Uniform },
             Style = OverlayHost.ShellStyle("IslandIconButton") };
         AutomationProperties.SetName(picker, Text("IslandBrightnessDisplay"));
@@ -206,7 +206,7 @@ internal sealed class IslandBrightnessControls : Grid
     private void FitSetup()
     {
         double WidthOf(TextBlock text) => new FormattedText(text.Text, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
-            new Typeface(text.FontFamily, text.FontStyle, text.FontWeight, text.FontStretch), text.FontSize, Brushes.White,
+            new Typeface(text.FontFamily, text.FontStyle, text.FontWeight, text.FontStretch), text.FontSize, Dako.ThemeInk.Island,
             VisualTreeHelper.GetDpi(this).PixelsPerDip).WidthIncludingTrailingWhitespace;
         // The wide source row has three 8-point gaps and a four-point spacer.
         // Measure strings directly: a collapsed TextBlock reports zero desired size.

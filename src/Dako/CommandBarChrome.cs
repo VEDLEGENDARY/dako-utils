@@ -13,7 +13,7 @@ namespace Dako;
 
 internal static class CommandBarChrome
 {
-    internal static void Present(Window window, FrameworkElement content, Forms.Screen screen, Rect? summonOrigin)
+    internal static (double ShowMs, double ActivateMs) Present(Window window, FrameworkElement content, Forms.Screen screen, Rect? summonOrigin)
     {
         GlassHost.Apply(window, GlassKind.Acrylic, CornerTier.Region, 20);
         var surface = new GlassSurface { Child = content };
@@ -72,8 +72,12 @@ internal static class CommandBarChrome
             reveal.To(1);
         };
         window.Deactivated += (_, _) => { if (window.IsVisible) window.Close(); };
+        long show = System.Diagnostics.Stopwatch.GetTimestamp();
         window.Show();
+        long activate = System.Diagnostics.Stopwatch.GetTimestamp();
         window.Activate();
+        return (System.Diagnostics.Stopwatch.GetElapsedTime(show, activate).TotalMilliseconds,
+            System.Diagnostics.Stopwatch.GetElapsedTime(activate).TotalMilliseconds);
     }
 
     internal static StackPanel Hints()

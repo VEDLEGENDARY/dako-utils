@@ -41,7 +41,7 @@ internal sealed class RollingText : Grid
         this.fontSize = fontSize;
         this.lineHeight = lineHeight;
         this.weight = weight ?? FontWeights.SemiBold;
-        this.foreground = foreground ?? Brushes.White;
+        this.foreground = foreground ?? Dako.ThemeInk.Primary;
         Height = lineHeight;
         FlowDirection = FlowDirection.LeftToRight;
         ClipToBounds = true;

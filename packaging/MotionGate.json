@@ -3,5 +3,7 @@
   "music": { "WpfP95ms": 31.54 },
   "switcher": { "WpfP95ms": 38.60, "ThumbnailMaxLagFrames": 1 },
   "command": { "CommandFocusReadyMs": 100 },
+  "command-cold": { "Samples": 20, "CommandFocusP95Ms": 125 },
+  "command-warm": { "Samples": 20, "CommandFocusP95Ms": 100 },
   "radial": { "RadialDispatchToHighlightMs": 8.33 }
 }

@@ -44,7 +44,7 @@ internal sealed class BluetoothSleepFeature(Func<AppSettings> read, Action<AppSe
         {
             var panel = new StackPanel();
             var status = UtilityUi.Text(enabled ? "Bluetooth sleep handling is enabled." : "Bluetooth sleep handling is off.");
-            var toggle = new CheckBox { Content = "Turn Bluetooth off during sleep", IsChecked = enabled, Foreground = System.Windows.Media.Brushes.White };
+            var toggle = new CheckBox { Content = "Turn Bluetooth off during sleep", IsChecked = enabled, Foreground = Dako.ThemeInk.Primary };
             toggle.Click += async (_, _) =>
             {
                 var turnOff = toggle.IsChecked == true;

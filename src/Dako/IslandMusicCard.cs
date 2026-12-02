@@ -29,7 +29,7 @@ internal sealed class IslandMusicCard : Border
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(56) });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var coverLayers = new Grid { Width = 56, Height = 56, Background = Brushes.Black,
+        var coverLayers = new Grid { Width = 56, Height = 56, Background = Dako.ThemeInk.Plate,
             Clip = new RectangleGeometry(new Rect(0, 0, 56, 56), 10.64, 10.64) };
         var note = new System.Windows.Shapes.Path { Data = Dako.Icons.IconRegistry.ArtworkNoteMark,
             Fill = new SolidColorBrush(Color.FromArgb(115, 255, 255, 255)), Width = 17, Height = 17,
@@ -45,7 +45,7 @@ internal sealed class IslandMusicCard : Border
         glow.Margin = new Thickness(-16, 0, -16, 0);
         row.Children.Add(glow);
         row.Children.Add(cover);
-        title = new TextBlock { FontSize = 13, FontWeight = FontWeights.SemiBold, Foreground = Brushes.White,
+        title = new TextBlock { FontSize = 13, FontWeight = FontWeights.SemiBold, Foreground = Dako.ThemeInk.Island,
             TextTrimming = TextTrimming.CharacterEllipsis };
         artist = new TextBlock { FontSize = 11, Foreground = new SolidColorBrush(Color.FromArgb(153, 255, 255, 255)),
             Margin = new Thickness(0, 2, 0, 0), TextTrimming = TextTrimming.CharacterEllipsis };
@@ -84,7 +84,7 @@ internal sealed class IslandMusicCard : Border
     {
         title.Text = snapshot?.Title ?? Text("IslandNoMedia");
         artist.Text = failed ? Text("IslandPlaybackFailed") : snapshot?.Artist ?? Text("IslandMusicHint");
-        artist.Foreground = failed ? Brushes.Orange : new SolidColorBrush(Color.FromArgb(153, 255, 255, 255));
+        artist.Foreground = failed ? Dako.ThemeInk.Warning : new SolidColorBrush(Color.FromArgb(153, 255, 255, 255));
         SetLabel(titles, title.Text + (artist.Text.Length > 0 ? " · " + artist.Text : string.Empty));
         artwork.Source = snapshot?.Artwork;
         glow.SetTint(snapshot?.Artwork is null ? null : snapshot.Tint);
@@ -121,7 +121,7 @@ internal sealed class IslandMusicCard : Border
             _ => Dako.Icons.IconRegistry.TransportPlay
         };
         var size = action is "play" or "pause" or "toggle" ? (compact ? 22 : 28) : (compact ? 16 : 19);
-        return new System.Windows.Shapes.Path { Data = path, Fill = Brushes.White,
+        return new System.Windows.Shapes.Path { Data = path, Fill = Dako.ThemeInk.Island,
             Stretch = Stretch.Uniform, Width = size, Height = size, IsHitTestVisible = false };
     }
 

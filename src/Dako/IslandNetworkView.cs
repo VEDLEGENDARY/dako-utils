@@ -82,5 +82,5 @@ internal sealed class IslandNetworkView : StackPanel
     private static Border Card(UIElement child) => new() { Child = child, Padding = new Thickness(12), CornerRadius = new CornerRadius(18),
         Background = new SolidColorBrush(Color.FromArgb(19, 255, 255, 255)), Margin = new Thickness(0, 0, 0, 10) };
     private static TextBlock Label(string text, double size, FontWeight? weight = null) => new()
-        { Text = text, FontSize = size, FontWeight = weight ?? FontWeights.Normal, Foreground = Brushes.White };
+        { Text = text, FontSize = size, FontWeight = weight ?? FontWeights.Normal, Foreground = Dako.ThemeInk.Island };
 }

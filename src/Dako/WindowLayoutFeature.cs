@@ -7,6 +7,10 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Media;
+using Dako.Controls;
+using Dako.Icons;
+using Dako.Motion;
+using static Dako.ShellStrings;
 using Screen = System.Windows.Forms.Screen;
 
 namespace Dako;
@@ -20,6 +24,8 @@ internal sealed class WindowLayoutFeature(HotkeyService hotkeys, Func<IntPtr> pa
     private WindowEvents? windowEvents;
     private WindowEvents? moveEvents;
     private Rectangle beforeDrag;
+    private readonly WindowTilingMotion motion = new();
+    private Action<TimeSpan>? dragTick;
     private IntPtr draggedWindow;
     private WindowService.WindowPlacement dragPlacement;
     private const uint ControlAlt = 0x0003;
@@ -67,12 +73,14 @@ internal sealed class WindowLayoutFeature(HotkeyService hotkeys, Func<IntPtr> pa
         moveEvents?.Dispose();
         moveEvents = null;
         draggedWindow = IntPtr.Zero;
+        EndPreview();
+        motion.Dispose();
         previous.Clear();
     }
 
     private void Register(Tile tile, Action action)
     {
-        try { shortcuts.Add(hotkeys.Register("layout." + tile.Key, "Window Layout · " + tile.Label, ControlAlt, tile.Key, action)); }
+        try { shortcuts.Add(hotkeys.Register("layout." + tile.Key, Text("FeatureWindowLayout") + " · " + LayoutText(tile.Label), ControlAlt, tile.Key, action)); }
         catch (Win32Exception error) { SettingsStore.Log(error); }
     }
 
@@ -81,24 +89,35 @@ internal sealed class WindowLayoutFeature(HotkeyService hotkeys, Func<IntPtr> pa
         get
         {
             var content = new StackPanel();
-            var status = new TextBlock { Foreground = Brushes.White, TextWrapping = TextWrapping.Wrap };
+            var status = UtilityUi.Text(string.Empty);
             content.Children.Add(new TextBlock
             {
-                Text = "Window Layout", Foreground = Brushes.White, FontWeight = FontWeights.SemiBold,
+                Text = Text("FeatureWindowLayout"), FontWeight = FontWeights.SemiBold,
                 FontSize = 15
             });
-            var edgeSnap = new CheckBox
+            var edgeSnap = new Toggle
             {
-                Content = "Snap at screen edges", IsChecked = readSettings().WindowEdgeSnap, Foreground = Brushes.White
+                Content = Text("LayoutEdgeSnap"), IsChecked = readSettings().WindowEdgeSnap
             };
             edgeSnap.Click += (_, _) => save(readSettings() with { WindowEdgeSnap = edgeSnap.IsChecked == true });
             content.Children.Add(edgeSnap);
-            foreach (var (group, tiles) in Groups)
+            var selector = new SegmentedControl
             {
-                var grid = AddGroup(content, group);
-                foreach (var tile in tiles)
-                    AddButton(grid, status, tile.Label, window => Apply(window, tile), tile.Key);
+                ItemsSource = Groups.Select(group => LayoutText(group.Group)).ToArray(),
+                SelectedIndex = 0
+            };
+            content.Children.Add(selector);
+            var layouts = new UniformGrid { Columns = 2 };
+            content.Children.Add(layouts);
+            void Populate()
+            {
+                if (selector.SelectedIndex < 0) return;
+                layouts.Children.Clear();
+                foreach (var tile in Groups[selector.SelectedIndex].Tiles)
+                    AddButton(layouts, status, tile.Label, window => Apply(window, tile), tile.Key, tile);
             }
+            selector.SelectionChanged += (_, _) => Populate();
+            Populate();
 
             var other = AddGroup(content, "Other");
             AddButton(other, status, "Maximize", window => SavePosition(window, () => WindowService.Maximize(window)));
@@ -121,54 +140,104 @@ internal sealed class WindowLayoutFeature(HotkeyService hotkeys, Func<IntPtr> pa
                 return;
             draggedWindow = WindowService.TryGetPlacement(window, out dragPlacement) ? window : IntPtr.Zero;
             beforeDrag = WindowService.Bounds(window);
+            if (draggedWindow != IntPtr.Zero && !WindowService.IsFullscreen(window) && Theme.Environment.Motion != MotionLevel.Off)
+            {
+                EndPreview();
+                dragTick = _ => PreviewDrag();
+                MotionClock.Current.Start(dragTick);
+            }
             return;
         }
 
         var matchingDrag = draggedWindow == window;
         draggedWindow = IntPtr.Zero;
+        EndPreview();
         if (!matchingDrag || !readSettings().WindowEdgeSnap || !WindowService.IsApplicationWindow(window)
             || WindowService.IsFullscreen(window))
             return;
         var frame = WindowService.Bounds(window);
         if (frame.IsEmpty || beforeDrag.IsEmpty || beforeDrag.Size != frame.Size || beforeDrag.Location == frame.Location)
             return;
+        var (target, maximize) = SnapDestination(System.Windows.Forms.Cursor.Position);
+        bool changed = maximize ? WindowService.Maximize(window) : !target.IsEmpty && motion.Place(window, target);
+        if (changed) previous.TryAdd(window, dragPlacement);
+    }
+
+    private void PreviewDrag()
+    {
+        if (draggedWindow == IntPtr.Zero || !readSettings().WindowEdgeSnap ||
+            Theme.Environment.Motion == MotionLevel.Off || !WindowService.IsApplicationWindow(draggedWindow))
+        {
+            EndPreview();
+            return;
+        }
         var pointer = System.Windows.Forms.Cursor.Position;
+        var (target, _) = SnapDestination(pointer);
+        motion.Outline(target, pointer);
+    }
+
+    private void EndPreview()
+    {
+        if (dragTick is not null) MotionClock.Current.Stop(dragTick);
+        dragTick = null;
+        motion.HideOutline();
+    }
+
+    private static (Rectangle Target, bool Maximize) SnapDestination(System.Drawing.Point pointer)
+    {
         var screen = Screen.FromPoint(pointer);
         var display = screen.Bounds;
         const int threshold = 5;
-        var left = pointer.X <= display.Left + threshold;
-        var right = pointer.X >= display.Right - threshold;
-        var top = pointer.Y <= display.Top + threshold;
-        var bottom = pointer.Y >= display.Bottom - threshold;
+        bool left = pointer.X <= display.Left + threshold;
+        bool right = pointer.X >= display.Right - threshold;
+        bool top = pointer.Y <= display.Top + threshold;
+        bool bottom = pointer.Y >= display.Bottom - threshold;
         var tile = (left || right) && (top || bottom)
             ? Groups[5].Tiles[(bottom ? 2 : 0) + (right ? 1 : 0)]
             : left || right ? Groups[0].Tiles[right ? 1 : 0]
             : bottom ? Groups[0].Tiles[3] : null;
-        var changed = tile is not null ? WindowService.Place(window, tile.Within(screen.WorkingArea), true)
-            : top && WindowService.Maximize(window);
-        if (changed)
-            previous.TryAdd(window, dragPlacement);
+        return tile is not null ? (tile.Within(screen.WorkingArea), false)
+            : top ? (screen.WorkingArea, true) : (Rectangle.Empty, false);
     }
+
+    private static string LayoutText(string key) => Text("Layout" + key.Replace(" ", "", StringComparison.Ordinal));
 
     private static UniformGrid AddGroup(StackPanel content, string title)
     {
         content.Children.Add(new TextBlock
         {
-            Text = title, Foreground = Brushes.White, Margin = new Thickness(0, 10, 0, 3)
+            Text = LayoutText(title), Margin = new Thickness(0, 10, 0, 3)
         });
         var grid = new UniformGrid { Columns = 2 };
         content.Children.Add(grid);
         return grid;
     }
 
-    private void AddButton(UniformGrid grid, TextBlock status, string text, Func<IntPtr, bool> action, uint key = 0)
+    private void AddButton(UniformGrid grid, TextBlock status, string text, Func<IntPtr, bool> action, uint key = 0, Tile? shape = null)
     {
-        var button = new Button { Content = text, Padding = new Thickness(4), Margin = new Thickness(0, 0, 4, 4) };
+        var title = LayoutText(text);
+        var button = UtilityUi.Button(title, () => { });
+        if (shape is not null)
+        {
+            var row = new StackPanel { Orientation = Orientation.Horizontal };
+            var tile = new Canvas { Width = 22, Height = 17, Margin = new Thickness(0, 0, 7, 0) };
+            tile.SetResourceReference(Panel.BackgroundProperty, "Fill.Control");
+            var place = shape.Within(new Rectangle(0, 0, 22, 17));
+            var mark = new Border { Width = place.Width, Height = place.Height };
+            mark.SetResourceReference(Border.BackgroundProperty, "Accent");
+            Canvas.SetLeft(mark, place.X);
+            Canvas.SetTop(mark, place.Y);
+            tile.Children.Add(mark);
+            row.Children.Add(tile);
+            row.Children.Add(new TextBlock { Text = title });
+            button.Content = row;
+            System.Windows.Automation.AutomationProperties.SetName(button, title);
+        }
         if (key != 0)
             button.ToolTip = hotkeys.Describe("layout." + key);
         button.Click += (_, _) =>
         {
-            status.Text = action(panelTarget()) ? string.Empty : "The selected action is unavailable for this window.";
+            status.Text = action(panelTarget()) ? string.Empty : Text("LayoutUnavailable");
             if (status.Text.Length > 0)
                 status.BringIntoView();
         };
@@ -178,7 +247,7 @@ internal sealed class WindowLayoutFeature(HotkeyService hotkeys, Func<IntPtr> pa
     private bool Apply(IntPtr window, Tile tile) => Resize(window, tile.Within);
 
     private bool Resize(IntPtr window, Func<Rectangle, Rectangle> target) =>
-        SavePosition(window, () => WindowService.Place(window, target(Screen.FromHandle(window).WorkingArea), true));
+        SavePosition(window, () => motion.Place(window, target(Screen.FromHandle(window).WorkingArea)));
 
     private bool SavePosition(IntPtr window, Func<bool> change)
     {

@@ -25,6 +25,22 @@ internal sealed class WindowPreview : Border, IDisposable
 
     internal WindowPreview() { }
 
+    internal bool StartTile(IntPtr destination, IntPtr source, System.Drawing.Size pixels)
+    {
+        Dispose();
+        return destination != IntPtr.Zero && DwmRegisterThumbnail(destination, source, out thumbnail) >= 0 && UpdateTile(pixels);
+    }
+
+    internal bool UpdateTile(System.Drawing.Size pixels)
+    {
+        if (thumbnail == IntPtr.Zero || pixels.Width < 1 || pixels.Height < 1) return false;
+        var properties = new ThumbnailProperties
+        {
+            Flags = 1 | 4 | 8, Destination = new(0, 0, pixels.Width, pixels.Height), Opacity = 255, Visible = true
+        };
+        return DwmUpdateThumbnailProperties(thumbnail, ref properties) >= 0;
+    }
+
     internal bool Show(Window destination, FrameworkElement area, IntPtr handle)
     {
         Dispose();

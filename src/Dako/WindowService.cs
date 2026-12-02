@@ -137,6 +137,8 @@ internal static class WindowService
         return Rectangle.Empty;
     }
 
+    internal static bool CanResize(IntPtr window) => ((uint)GetWindowLong(window, -16) & ThickFrame) != 0;
+
     internal static bool Place(IntPtr window, Rectangle target, bool resize)
     {
         if (!IsApplicationWindow(window) || ((uint)GetWindowLong(window, -16) & ThickFrame) == 0 && resize)

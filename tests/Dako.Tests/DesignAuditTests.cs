@@ -59,6 +59,10 @@ public sealed class DesignAuditTests(ITestOutputHelper output)
         RegexOptions.CultureInvariant);
 
     [Fact]
+    public void PaletteBrushesStayInTheThemeAndPixelCompositing()
+        => Audit(new Regex(@"\bBrushes\.(White|Black|Gray|Red|Orange)\b"), "LegacyInkLiterals.txt", false);
+
+    [Fact]
     public void UtilityLabelsUseResources()
         => Audit(UtilityLiterals, "LegacyUtilityLiterals.txt", false);
 
@@ -107,6 +111,23 @@ public sealed class DesignAuditTests(ITestOutputHelper output)
                 double a = Luminance(text), b = Luminance(backing);
                 Assert.True((Math.Max(a, b) + .05) / (Math.Min(a, b) + .05) >= 4.5, role);
             }
+        }
+    }
+
+    [Theory]
+    [InlineData("Dark")]
+    [InlineData("Light")]
+    public void GraphPaletteIsReadable(string theme)
+    {
+        var file = XDocument.Load(Path.Combine(Repository(), "src", "Dako", "Theme", $"Tokens.{theme}.xaml"));
+        var colors = file.Root!.Elements().Where(node => node.Attribute("Color") is not null)
+            .ToDictionary(node => node.Attributes().Single(attribute => attribute.Name.LocalName == "Key").Value,
+                node => Parse(node.Attribute("Color")!.Value));
+        var background = Luminance(colors["Glass.PlateSolid"]);
+        foreach (var key in new[] { "Data.Cpu", "Data.Gpu", "Data.Memory", "Data.Network", "Data.Disk" })
+        {
+            double foreground = Luminance(colors[key]);
+            Assert.True((Math.Max(foreground, background) + .05) / (Math.Min(foreground, background) + .05) >= 3, key);
         }
     }
 

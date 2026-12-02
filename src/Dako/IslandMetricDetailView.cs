@@ -135,5 +135,5 @@ internal sealed class IslandMetricDetailView : StackPanel
 
     private static Border Card(UIElement child) => new() { Child = child, Padding = new Thickness(12), CornerRadius = new CornerRadius(18),
         Background = new SolidColorBrush(Color.FromArgb(17, 255, 255, 255)), Margin = new Thickness(0, 0, 0, 10) };
-    private static TextBlock Label(string text, double size) => new() { Text = text, FontSize = size, Foreground = Brushes.White, TextWrapping = TextWrapping.Wrap };
+    private static TextBlock Label(string text, double size) => new() { Text = text, FontSize = size, Foreground = Dako.ThemeInk.Island, TextWrapping = TextWrapping.Wrap };
 }

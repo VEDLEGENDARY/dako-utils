@@ -93,6 +93,13 @@ internal sealed class DisplaysFeature(Func<AppSettings> read, Action<AppSettings
         var root = new StackPanel { Margin = new Thickness(10) };
         var status = new TextBlock { Text = "Scan displays for DDC/CI speaker volume controls.", TextWrapping = TextWrapping.Wrap };
         var list = new ComboBox { DisplayMemberPath = nameof(MonitorAudioTarget.Label), Margin = new Thickness(0, 5, 0, 5) };
+        var map = new DisplayMap(device =>
+        {
+            if (list.ItemsSource is IEnumerable<MonitorAudioTarget> items &&
+                items.FirstOrDefault(item => StringComparer.OrdinalIgnoreCase.Equals(item.Device, device)) is { } choice)
+                list.SelectedItem = choice;
+        });
+        root.Children.Add(map);
         root.Children.Add(status);
         root.Children.Add(list);
         var absolute = new Slider { Minimum = 0, Maximum = 100, TickFrequency = 1, IsSnapToTickEnabled = true, IsEnabled = false,
@@ -103,6 +110,7 @@ internal sealed class DisplaysFeature(Func<AppSettings> read, Action<AppSettings
         {
             if (list.SelectedItem is MonitorAudioTarget selected)
             {
+                map.SetSelection(selected.Device);
                 absolute.Value = selected.Level;
                 status.Text = $"Monitor volume: {selected.Level}%";
             }
@@ -118,6 +126,7 @@ internal sealed class DisplaysFeature(Func<AppSettings> read, Action<AppSettings
             try
             {
                 var items = await Task.Run(MonitorVolume.Read);
+                map.Refresh();
                 var previous = list.SelectedItem as MonitorAudioTarget;
                 list.ItemsSource = items;
                 list.SelectedItem = items.FirstOrDefault(item => previous is not null && item.Device == previous.Device && item.Index == previous.Index)
@@ -144,6 +153,7 @@ internal sealed class DisplaysFeature(Func<AppSettings> read, Action<AppSettings
                 var updated = target with { Level = level };
                 list.ItemsSource = items.Select(item => item == target ? updated : item).ToArray();
                 list.SelectedItem = updated;
+                map.Pulse();
             }
             catch (Exception error) { status.Text = error.Message; }
             finally { busy = false; }
@@ -195,16 +205,32 @@ internal sealed class DisplaysFeature(Func<AppSettings> read, Action<AppSettings
         var status = UtilityUi.Text(Dako.ShellStrings.Text("UtilityDisplaysLookingForBrightnessControls"));
         root.Children.Add(status);
         var list = new ComboBox { DisplayMemberPath = nameof(BrightnessTarget.Label) };
+        var map = new DisplayMap(SelectOnMap);
+        root.Children.Add(map);
+
+        void SelectOnMap(string device)
+        {
+            if (list.ItemsSource is IEnumerable<BrightnessTarget> values &&
+                values.FirstOrDefault(value => StringComparer.OrdinalIgnoreCase.Equals(value.Screen?.DeviceName, device)) is { } choice)
+                list.SelectedItem = choice;
+        }
         System.Windows.Automation.AutomationProperties.SetName(list, "Brightness display");
         root.Children.Add(list);
         var slider = new Slider { Minimum = 0, Maximum = 100, TickFrequency = 1, IsSnapToTickEnabled = true,
             Style = OverlayHost.ShellStyle("MixerSlider"), IsEnabled = false };
         System.Windows.Automation.AutomationProperties.SetName(slider, "Brightness");
+        map.CommitBrightness = (device, amount) =>
+        {
+            SelectOnMap(device);
+            if (list.SelectedItem is BrightnessTarget target &&
+                StringComparer.OrdinalIgnoreCase.Equals(target.Screen?.DeviceName, device)) _ = Set(amount);
+        };
         root.Children.Add(slider);
         list.SelectionChanged += (_, _) =>
         {
             if (list.SelectedItem is BrightnessTarget selected)
             {
+                if (selected.Screen is { } screen) map.SetSelection(screen.DeviceName);
                 slider.Value = selected.Level;
                 status.Text = $"Brightness: {selected.Level}%";
             }
@@ -225,6 +251,9 @@ internal sealed class DisplaysFeature(Func<AppSettings> read, Action<AppSettings
             try
             {
                 var monitors = await Task.Run(DisplayBrightness.Read);
+                map.Refresh();
+                foreach (var item in monitors)
+                    if (item.Screen is { } screen) map.SetBrightness(screen.DeviceName, item.Level);
                 list.ItemsSource = monitors;
                 var preferred = read().PreferredBrightnessDisplay;
                 list.SelectedItem = SelectBrightnessTarget(monitors, previous ?? preferred);
@@ -245,6 +274,8 @@ internal sealed class DisplaysFeature(Func<AppSettings> read, Action<AppSettings
             var values = monitors.Select(item => item.Id == updated.Id ? updated : item).ToArray();
             list.ItemsSource = values;
             list.SelectedItem = values.FirstOrDefault(item => item.Id == selectedId);
+            if (updated.Screen is { } screen) map.SetBrightness(screen.DeviceName, updated.Level);
+            map.Pulse();
         }
         brightnessChanged = UpdateDisplayed;
 

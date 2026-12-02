@@ -25,10 +25,10 @@ internal sealed class IslandCompactCalendar : Grid
     private readonly Image download;
     private readonly Path agentMark;
     private readonly IslandCompactArtwork music = new();
-    private readonly TextBlock title = new() { FontSize = 11, FontWeight = FontWeights.SemiBold, Foreground = Brushes.White,
+    private readonly TextBlock title = new() { FontSize = 11, FontWeight = FontWeights.SemiBold, Foreground = Dako.ThemeInk.Island,
         TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
     private readonly Dako.Controls.RollingText clock = new(fontSize: 13, lineHeight: 17, weight: FontWeights.Medium);
-    private readonly TextBlock eventTime = new() { FontSize = 11, FontWeight = FontWeights.Medium, Foreground = Brushes.White,
+    private readonly TextBlock eventTime = new() { FontSize = 11, FontWeight = FontWeights.Medium, Foreground = Dako.ThemeInk.Island,
         Opacity = .55, Margin = new Thickness(4, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
     private IslandCompactActivity shownCompanion;
     internal IslandCalendarCountdown? Countdown { get; private set; }
@@ -79,7 +79,7 @@ internal sealed class IslandCompactCalendar : Grid
         StrokeThickness = .5, Margin = new Thickness(0, 0, gap, 0)
     };
 
-    internal static Brush ClockInk(bool ongoing) => ongoing ? Mint : Brushes.White;
+    internal static Brush ClockInk(bool ongoing) => ongoing ? Mint : Dako.ThemeInk.Island;
 
     internal static string ClockValue(IslandCalendarCountdown countdown, DateTime now)
     {
@@ -166,6 +166,6 @@ internal sealed class IslandCompactCalendar : Grid
     }
 
     private double Measure(string text, double size, FontWeight weight) => new FormattedText(text, CultureInfo.CurrentUICulture,
-        FlowDirection, new Typeface(right.FontFamily, right.FontStyle, weight, right.FontStretch), size, Brushes.White,
+        FlowDirection, new Typeface(right.FontFamily, right.FontStyle, weight, right.FontStretch), size, Dako.ThemeInk.Island,
         VisualTreeHelper.GetDpi(this).PixelsPerDip).WidthIncludingTrailingWhitespace;
 }

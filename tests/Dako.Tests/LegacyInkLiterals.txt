@@ -1,0 +1,2 @@
+# Screenshot editor bitmap redaction and ink over arbitrary source imagery.
+2 ScreenshotEditor.cs

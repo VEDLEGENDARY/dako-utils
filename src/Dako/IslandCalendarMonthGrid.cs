@@ -83,10 +83,10 @@ internal sealed class IslandCalendarMonthGrid : Grid
             }
             else
             {
-                dateBadge.Background = today ? new SolidColorBrush(Color.FromRgb(255, 92, 99)) : chosen ? Brushes.White : Brushes.Transparent;
+                dateBadge.Background = today ? new SolidColorBrush(Color.FromRgb(255, 92, 99)) : chosen ? Dako.ThemeInk.Island : Brushes.Transparent;
                 dateBadge.BorderBrush = chosen && today ? new SolidColorBrush(Color.FromArgb(204, 255, 255, 255)) : Brushes.Transparent;
                 dateBadge.BorderThickness = new Thickness(chosen && today ? 1.5 : 0);
-                number.Foreground = chosen && !today ? Brushes.Black :
+                number.Foreground = chosen && !today ? Dako.ThemeInk.Selected :
                     new SolidColorBrush(Color.FromArgb(today || inMonth ? (byte)255 : (byte)102, 255, 255, 255));
             }
             content.Children.Add(dateBadge);

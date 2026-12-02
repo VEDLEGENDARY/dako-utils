@@ -89,6 +89,8 @@ internal sealed class DesktopRecording : IDisposable
     private bool disposed;
     private string VideoPath => Path.Combine(work, "video.mp4");
     internal string? AudioWarning { get; private set; }
+    internal AudioTrack? MicrophoneTrack { get; private set; }
+    internal TimeSpan Elapsed => videoClock.Elapsed;
 
     internal DesktopRecording(Rectangle area, bool systemAudio, bool microphone, InputHookService? zoomInput = null,
         string[]? hardware = null)
@@ -119,7 +121,10 @@ internal sealed class DesktopRecording : IDisposable
             if (systemAudio)
                 tracks.Add(new(new WasapiLoopbackCapture(), Path.Combine(work, "system.wav"), "System audio"));
             if (microphone)
-                tracks.Add(new(new WasapiCapture(), Path.Combine(work, "microphone.wav"), "Microphone"));
+            {
+                MicrophoneTrack = new(new WasapiCapture(), Path.Combine(work, "microphone.wav"), "Microphone", meter: true);
+                tracks.Add(MicrophoneTrack);
+            }
         }
         catch
         {
@@ -270,13 +275,16 @@ internal sealed class DesktopRecording : IDisposable
         private bool stopping;
         private int writerClosed;
         private bool hasData;
+        private float peak;
+        private long lastMeterAt;
+        internal float Peak => Stopwatch.GetElapsedTime(Interlocked.Read(ref lastMeterAt)) < TimeSpan.FromSeconds(.3) ? Volatile.Read(ref peak) : 0;
 
         internal string Path { get; }
         internal string Name { get; }
         internal Task<Exception?> Stopped => stopped.Task;
         internal bool Usable => Stopped.IsCompletedSuccessfully && Stopped.Result is null && hasData;
 
-        internal AudioTrack(IWaveIn capture, string file, string name)
+        internal AudioTrack(IWaveIn capture, string file, string name, bool meter = false)
         {
             this.capture = capture;
             Path = file;
@@ -289,6 +297,11 @@ internal sealed class DesktopRecording : IDisposable
                     if (args.BytesRecorded <= 0)
                         return;
                     writer.Write(args.Buffer, 0, args.BytesRecorded);
+                    if (meter)
+                    {
+                        Volatile.Write(ref peak, ReadPeak(args.Buffer.AsSpan(0, args.BytesRecorded), capture.WaveFormat));
+                        Interlocked.Exchange(ref lastMeterAt, Stopwatch.GetTimestamp());
+                    }
                     hasData = true;
                 };
                 capture.RecordingStopped += (_, args) =>
@@ -306,6 +319,29 @@ internal sealed class DesktopRecording : IDisposable
                 capture.Dispose();
                 throw;
             }
+        }
+
+        private static float ReadPeak(ReadOnlySpan<byte> sample, WaveFormat format)
+        {
+            int bytes = format.BitsPerSample / 8;
+            if (bytes < 2 || bytes > 4) return 0;
+            bool floating = format.Encoding == WaveFormatEncoding.IeeeFloat ||
+                format is WaveFormatExtensible extensible && extensible.SubFormat == new Guid("00000003-0000-0010-8000-00aa00389b71");
+            float peak = 0;
+            for (int offset = 0; offset <= sample.Length - bytes; offset += bytes)
+            {
+                var value = sample[offset..];
+                float level = bytes switch
+                {
+                    2 => BitConverter.ToInt16(value) / 32768f,
+                    3 => ((value[0] << 8) | (value[1] << 16) | (value[2] << 24)) / 2147483648f,
+                    4 when floating => BitConverter.ToSingle(value),
+                    4 => BitConverter.ToInt32(value) / 2147483648f,
+                    _ => 0
+                };
+                if (float.IsFinite(level)) peak = Math.Max(peak, Math.Abs(level));
+            }
+            return Math.Min(peak, 1);
         }
 
         internal void Stop()

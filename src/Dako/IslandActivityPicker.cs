@@ -7,6 +7,7 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Media;
+using Dako.Motion;
 using static Dako.ShellStrings;
 using static Dako.ActivityArbiter;
 
@@ -23,9 +24,11 @@ internal sealed class IslandActivityPicker : StackPanel
     private readonly Dictionary<IslandCompactActivity, (Border Fill, Button Button)> buttons = new();
     private readonly Button combine;
     private readonly Dictionary<(IslandCompactActivity Primary, IslandCompactActivity Companion), MenuItem> pairs = new();
-    private readonly TextBlock combineLabel = new() { Foreground = Brushes.White };
-    private readonly Border highlight = new() { Background = Brushes.White, CornerRadius = new CornerRadius(8), IsHitTestVisible = false };
+    private readonly TextBlock combineLabel = new() { Foreground = Dako.ThemeInk.Island };
+    private readonly Border highlight = new() { Background = Dako.ThemeInk.Island, CornerRadius = new CornerRadius(8), IsHitTestVisible = false };
     private readonly TranslateTransform translate = new();
+    private readonly SpringDriver horizontal;
+    private readonly SpringDriver vertical;
     private IslandCompactActivity displayed;
     private int columns;
     private int rows;
@@ -44,6 +47,10 @@ internal sealed class IslandActivityPicker : StackPanel
             choices.Children.Add(fill);
             buttons.Add(activity, (fill, Choice(activity, () => select(activity))));
         }
+        horizontal = new SpringDriver(0, Tokens.Glide, x => translate.X = x, .05);
+        vertical = new SpringDriver(0, Tokens.Glide, y => translate.Y = y, .05);
+        IsVisibleChanged += (_, _) => { if (!IsVisible) { horizontal.SnapTo(0); vertical.SnapTo(0); } };
+        highlight.SetResourceReference(Border.BackgroundProperty, "Island.PickerPlate");
         highlight.RenderTransform = translate;
         choices.Children.Add(highlight);
         foreach (var activity in Choices(All))
@@ -122,14 +129,18 @@ internal sealed class IslandActivityPicker : StackPanel
             double previousY = translate.Y;
             Grid.SetColumn(highlight, column);
             Grid.SetRow(highlight, row);
-            translate.BeginAnimation(TranslateTransform.XProperty, null);
-            translate.BeginAnimation(TranslateTransform.YProperty, null);
+            double vx = horizontal.Velocity, vy = vertical.Velocity;
+            horizontal.SnapTo(0);
+            vertical.SnapTo(0);
             if (!changed && !paired && wasVisible && (Theme.Environment.Motion == Dako.Motion.MotionLevel.Full))
             {
                 double stride = buttons[selected].Button.ActualWidth + Gap;
-                Slide(TranslateTransform.XProperty, previousX + (previousColumn - column) / 2d * stride);
-                Slide(TranslateTransform.YProperty, previousY + (previousRow - row) / 2d * (ChoiceHeight + Gap));
+                horizontal.SnapTo(previousX + (previousColumn - column) / 2d * stride);
+                vertical.SnapTo(previousY + (previousRow - row) / 2d * (ChoiceHeight + Gap));
+                horizontal.To(0, velocity: vx);
+                vertical.To(0, velocity: vy);
             }
+            else if (!changed && !paired && wasVisible && Theme.Environment.Motion == MotionLevel.Calm) MotionEffects.Enter(highlight);
         }
 
         string selectedStatus = Text("IslandTimerModeSelected");
@@ -137,7 +148,7 @@ internal sealed class IslandActivityPicker : StackPanel
         {
             var button = buttons[activity].Button;
             bool chosen = !paired && activity == selected;
-            button.Foreground = chosen ? Brushes.Black : Brushes.White;
+            button.SetResourceReference(StateSurface.InkProperty, chosen ? "Island.PickerInk" : "Island.Label");
             AutomationProperties.SetItemStatus(button, chosen ? selectedStatus : "");
         }
 
@@ -159,9 +170,6 @@ internal sealed class IslandActivityPicker : StackPanel
             CloseMenu();
 
     }
-
-    private void Slide(DependencyProperty property, double distance) =>
-        translate.BeginAnimation(property, IslandTiming.Smooth(distance, 0, Dako.Motion.Tokens.Glide));
 
     private static string PairTitle(IslandCompactActivity primary, IslandCompactActivity companion) => Title(primary) + " + " + Title(companion);
 
@@ -201,7 +209,7 @@ internal sealed class IslandActivityPicker : StackPanel
         double dpi = VisualTreeHelper.GetDpi(this).PixelsPerDip;
         double widest = Choices(displayed)
             .Max(activity => new FormattedText(Title(activity), CultureInfo.CurrentUICulture,
-                FlowDirection, face, 12, Brushes.White, dpi).WidthIncludingTrailingWhitespace);
+                FlowDirection, face, 12, Dako.ThemeInk.Island, dpi).WidthIncludingTrailingWhitespace);
         return columns * (widest + 48) + (columns - 1) * Gap + 2 * SideInset;
     }
 }

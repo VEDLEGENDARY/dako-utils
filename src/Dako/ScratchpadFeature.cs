@@ -71,7 +71,7 @@ internal sealed class ScratchpadFeature(HotkeyService hotkeys, Func<AppSettings>
         System.Windows.Automation.AutomationProperties.SetName(text, "Note text");
         var preview = new FlowDocumentScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             Background = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(34, 34, 37)),
-            Foreground = System.Windows.Media.Brushes.White, Margin = new Thickness(6, 0, 0, 0) };
+            Foreground = Dako.ThemeInk.Primary, Margin = new Thickness(6, 0, 0, 0) };
         System.Windows.Automation.AutomationProperties.SetName(preview, "Markdown preview");
         var splitter = new GridSplitter { Width = 5, Background = System.Windows.Media.Brushes.DimGray,
             HorizontalAlignment = HorizontalAlignment.Stretch, ResizeDirection = GridResizeDirection.Columns };

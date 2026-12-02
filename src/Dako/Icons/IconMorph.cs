@@ -10,7 +10,7 @@ public sealed class IconMorph : FrameworkElement
     public static readonly DependencyProperty SymbolProperty = DependencyProperty.Register(nameof(Symbol), typeof(Icon),
         typeof(IconMorph), new FrameworkPropertyMetadata(Icon.Search, SymbolChanged));
     public static readonly DependencyProperty InkProperty = DependencyProperty.Register(nameof(Ink), typeof(Brush), typeof(IconMorph),
-        new FrameworkPropertyMetadata(Brushes.White, FrameworkPropertyMetadataOptions.AffectsRender));
+        new FrameworkPropertyMetadata(SystemColors.ControlTextBrush, FrameworkPropertyMetadataOptions.AffectsRender));
 
     private readonly SpringDriver progress;
     private readonly PathGeometry speaker = new();

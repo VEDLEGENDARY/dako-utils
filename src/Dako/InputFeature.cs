@@ -345,7 +345,7 @@ internal sealed class InputFeature : IFeature
 
     private static TextBlock Label(string value, bool header = false) => new()
     {
-        Text = value, Foreground = Brushes.White, Margin = new Thickness(0, 4, 0, 4),
+        Text = value, Foreground = Dako.ThemeInk.Primary, Margin = new Thickness(0, 4, 0, 4),
         FontWeight = header ? FontWeights.SemiBold : FontWeights.Normal, TextWrapping = TextWrapping.Wrap
     };
 

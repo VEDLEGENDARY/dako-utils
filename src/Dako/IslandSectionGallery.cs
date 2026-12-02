@@ -78,7 +78,7 @@ internal sealed class IslandSectionGallery : Grid
                 int destination = page;
                 var dot = new PageDot { Style = OverlayHost.ShellStyle("IslandPlainIconButton"),
                     Margin = new Thickness(0, page == 0 ? 0 : 5, 0, 0),
-                    Content = new System.Windows.Shapes.Ellipse { Width = 6, Height = 6, Fill = Brushes.White } };
+                    Content = new System.Windows.Shapes.Ellipse { Width = 6, Height = 6, Fill = Dako.ThemeInk.Island } };
                 var shape = (FrameworkElement)dot.Content;
                 var stretch = new ScaleTransform(1, 1);
                 shape.RenderTransform = stretch;

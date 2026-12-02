@@ -49,4 +49,13 @@
         <GradientStop Color="#B3FFFFFF" Offset="0"/>
         <GradientStop Color="#33FFFFFF" Offset="1"/>
     </LinearGradientBrush>
+    <SolidColorBrush x:Key="Data.Cpu" Color="#225875"/>
+    <SolidColorBrush x:Key="Data.Gpu" Color="#653E89"/>
+    <SolidColorBrush x:Key="Data.Memory" Color="#235D3C"/>
+    <SolidColorBrush x:Key="Data.Network" Color="#665010"/>
+    <SolidColorBrush x:Key="Data.Disk" Color="#883B17"/>
+    <SolidColorBrush x:Key="Recording.Signal" Color="#FFB82025"/>
+    <SolidColorBrush x:Key="Island.PickerPlate" Color="#FFDFE6F8"/>
+    <SolidColorBrush x:Key="Island.PickerInk" Color="#FF20243A"/>
+    <SolidColorBrush x:Key="Status.Warning" Color="#FF75420A"/>
 </ResourceDictionary>

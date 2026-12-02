@@ -37,7 +37,7 @@ internal sealed class IslandSpeedTestCard : Border
         busy.Children.Add(new TextBlock { Text = Text("SpeedTestTesting"), FontSize = 11,
             Foreground = new SolidColorBrush(Color.FromArgb(153, 255, 255, 255)) });
         row.Children.Add(busy);
-        result = new TextBlock { FontSize = 11, FontWeight = FontWeights.SemiBold, Foreground = Brushes.White,
+        result = new TextBlock { FontSize = 11, FontWeight = FontWeights.SemiBold, Foreground = Dako.ThemeInk.Island,
             HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center,
             Margin = new Thickness(8, 0, 0, 0) };
         Typography.SetNumeralAlignment(result, FontNumeralAlignment.Tabular);
@@ -57,7 +57,7 @@ internal sealed class IslandSpeedTestCard : Border
     {
         var title = Text(speed.Download is null ? "SpeedTestRun" : "SpeedTestAgain");
         var caption = new StackPanel { Orientation = Orientation.Horizontal };
-        var icon = IslandControlTile.Icon("speedTest", Brushes.White);
+        var icon = IslandControlTile.Icon("speedTest", Dako.ThemeInk.Island);
         icon.Width = icon.Height = 11;
         icon.Margin = new Thickness(0, 0, 4, 0);
         caption.Children.Add(icon);

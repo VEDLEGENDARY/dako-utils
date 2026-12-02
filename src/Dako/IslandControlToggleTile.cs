@@ -27,7 +27,7 @@ internal class IslandControlToggleTile : Button
             fill ??= new Dako.Motion.ColorSpring(this, (circle.Background as SolidColorBrush)?.Color ?? Colors.Transparent);
             circle.Background = fill.Brush;
             fill.Retarget(to);
-            var ink = active ? whiteInk ? Brushes.White : Brushes.Black : new SolidColorBrush(Color.FromArgb(217, 255, 255, 255));
+            var ink = active ? whiteInk ? Dako.ThemeInk.Island : Dako.ThemeInk.Selected : new SolidColorBrush(Color.FromArgb(217, 255, 255, 255));
             if (symbol is not null) image.Symbol = IconRegistry.ForIsland(symbol);
             if (!active || Theme.Environment.ContrastActive)
                 image.SetResourceReference(IconMorph.InkProperty, "Island.Label");

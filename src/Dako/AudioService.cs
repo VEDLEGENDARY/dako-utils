@@ -8,7 +8,7 @@ using NAudio.CoreAudioApi.Interfaces;
 namespace Dako;
 
 internal sealed record AudioEndpoint(string Id, string Name, float Volume, bool Muted, bool Headphones = false);
-internal sealed record AudioApp(string Id, string Name, float Volume, bool Muted);
+internal sealed record AudioApp(string Id, string Name, float Volume, bool Muted, string Sessions = "");
 internal sealed record AppRoute(string? Endpoint, bool Mixed);
 internal sealed record AudioSnapshot(AudioEndpoint[] Outputs, AudioEndpoint[] Inputs, string? DefaultOutput,
     string? DefaultInput, AudioApp[] Apps)
@@ -29,10 +29,14 @@ internal sealed class AudioService : IDisposable
         VisitSessions(outputs, (session, id, name) =>
         {
             var volume = session.SimpleAudioVolume;
-            sessions.Add(new(id, name, volume.Volume, volume.Mute));
+            sessions.Add(new(id, name, volume.Volume, volume.Mute, session.GetSessionInstanceIdentifier));
         });
         var apps = sessions.GroupBy(item => item.Id, StringComparer.OrdinalIgnoreCase)
-            .Select(group => group.First() with { Muted = group.All(item => item.Muted) })
+            .Select(group => group.First() with
+            {
+                Muted = group.All(item => item.Muted),
+                Sessions = string.Join("\n", group.Select(item => item.Sessions).Order(StringComparer.Ordinal))
+            })
             .OrderBy(item => item.Name, StringComparer.CurrentCultureIgnoreCase)
             .ToArray();
         return new(outputs, inputs, Default(DataFlow.Render), Default(DataFlow.Capture), apps);
@@ -217,6 +221,47 @@ internal sealed class AudioService : IDisposable
                 }
             }
             catch (System.Runtime.InteropServices.COMException) { }
+        }
+    }
+
+    internal AudioPeakRoster OpenPeaks(AudioEndpoint[] endpoints, string? defaultOutput)
+    {
+        var roster = new AudioPeakRoster();
+        try
+        {
+            if (defaultOutput is not null)
+            {
+                using var device = devices.GetDevice(defaultOutput);
+                roster.AddMaster(device.AudioMeterInformation);
+            }
+        }
+        catch (System.Runtime.InteropServices.COMException) { }
+        VisitSessions(endpoints, (session, app, _) => roster.Add(app, session.AudioMeterInformation));
+        return roster;
+    }
+
+    internal sealed class AudioPeakRoster
+    {
+        private readonly Dictionary<string, List<AudioMeterInformation>> meters = new(StringComparer.OrdinalIgnoreCase);
+
+        internal void AddMaster(AudioMeterInformation meter) => Add("", meter);
+
+        internal void Add(string key, AudioMeterInformation meter)
+        {
+            if (!meters.TryGetValue(key, out var list)) meters.Add(key, list = []);
+            list.Add(meter);
+        }
+
+        internal float Read(string key)
+        {
+            if (!meters.TryGetValue(key, out var list)) return 0;
+            float highest = 0;
+            foreach (var meter in list)
+            {
+                try { highest = Math.Max(highest, meter.MasterPeakValue); }
+                catch (System.Runtime.InteropServices.COMException) { }
+            }
+            return highest;
         }
     }
 

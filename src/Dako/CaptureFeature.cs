@@ -33,12 +33,14 @@ internal sealed class CaptureFeature(HotkeyService hotkeys, Func<IntPtr> lastApp
     private bool recordingLive;
     private bool recordingFinishing;
     private Action? stopRecording;
+    private RecordingClickFeedback? clickFeedback;
     private CaptureOptions captureOptions = new();
     private readonly CaptureThumbnails thumbnails = new();
     private IslandCaptureState? publishedState;
     private bool CaptureBusy => operation is not null || recordingFinishing;
     internal IslandCaptureState? State => active ? new(recordingLive, CaptureBusy) : null;
     internal event Action? StateChanged;
+    internal DesktopRecording? LiveRecording => recordingLive ? recording : null;
     internal Task CaptureScreenshotAsync() => Run(CaptureAction.Area, null);
     internal async Task ToggleRecordingAsync()
     {
@@ -51,7 +53,8 @@ internal sealed class CaptureFeature(HotkeyService hotkeys, Func<IntPtr> lastApp
     public void Start(FeatureContext context)
     {
         active = true;
-        context.Own(hotkeys.Register("capture.open", ShellStrings.Text("CaptureOpenToolbar"), 3, 0x53, Open));
+        context.Own(hotkeys.Register("capture.open", ShellStrings.Text("CaptureOpenToolbar"), 3, 0x53,
+            () => { if (recordingLive) stopRecording?.Invoke(); else Open(); }));
         PublishState();
     }
 
@@ -64,6 +67,8 @@ internal sealed class CaptureFeature(HotkeyService hotkeys, Func<IntPtr> lastApp
         pinned?.Close();
         regionWatch?.Close();
         recorder?.Close();
+        clickFeedback?.Dispose();
+        clickFeedback = null;
         recording?.Dispose();
         recording = null;
         recordingLive = recordingFinishing = false;
@@ -141,8 +146,8 @@ internal sealed class CaptureFeature(HotkeyService hotkeys, Func<IntPtr> lastApp
         panel.Children.Add(UtilityUi.Button(Dako.ShellStrings.Text("UtilityCaptureReadQRFromImage"), () => ReadQrFile(window)));
         panel.Children.Add(UtilityUi.Button(Dako.ShellStrings.Text("UtilityCaptureCreateQRCode"), OpenQrCreator));
         Add("Color Picker", CaptureAction.Color);
-        var systemAudio = new CheckBox { Content = "Record system audio", Foreground = Brushes.White, IsChecked = true };
-        var microphone = new CheckBox { Content = "Record microphone", Foreground = Brushes.White };
+        var systemAudio = new CheckBox { Content = "Record system audio", Foreground = Dako.ThemeInk.Primary, IsChecked = true };
+        var microphone = new CheckBox { Content = "Record microphone", Foreground = Dako.ThemeInk.Primary };
         var clickZoom = UtilityUi.Toggle(Dako.ShellStrings.Text("UtilityCaptureTrackClicksForAutomaticZoom"), false, _ => { });
         panel.Children.Add(systemAudio);
         panel.Children.Add(microphone);
@@ -191,7 +196,8 @@ internal sealed class CaptureFeature(HotkeyService hotkeys, Func<IntPtr> lastApp
 
             if (action == CaptureAction.RecordDisplay)
             {
-                await StartRecording(display.Bounds, systemAudio, microphone, trackClicks, cancellation.Token);
+                await StartRecording(display.Bounds, systemAudio, microphone, trackClicks, cancellation.Token,
+                    includeClickRipple: toolbarOptions?.IncludeClickRipple == true);
                 return;
             }
 
@@ -244,7 +250,8 @@ internal sealed class CaptureFeature(HotkeyService hotkeys, Func<IntPtr> lastApp
                 case CaptureAction.RecordArea:
                     await Task.Delay(170, cancellation.Token);
                     if (active)
-                        await StartRecording(selection.Pixels, systemAudio, microphone, trackClicks, cancellation.Token);
+                        await StartRecording(selection.Pixels, systemAudio, microphone, trackClicks, cancellation.Token,
+                            includeClickRipple: toolbarOptions?.IncludeClickRipple == true);
                     break;
             }
         }
@@ -664,13 +671,15 @@ internal sealed class CaptureFeature(HotkeyService hotkeys, Func<IntPtr> lastApp
         }, window => regionWatch = window);
     }
 
-    private async Task StartRecording(Drawing.Rectangle area, bool systemAudio, bool microphone, bool trackClicks, CancellationToken cancellation)
+    private async Task StartRecording(Drawing.Rectangle area, bool systemAudio, bool microphone, bool trackClicks, CancellationToken cancellation,
+        bool includeClickRipple = false)
     {
         if (recorder is not null)
         {
             recorder.Activate();
             return;
         }
+        await RecordingPresence.Countdown(Forms.Screen.FromRectangle(area), cancellation);
         var hardware = await RecordingBackend.TryHardwareAsync(area, cancellation);
         cancellation.ThrowIfCancellationRequested();
         var take = new DesktopRecording(area, systemAudio, microphone, trackClicks ? input : null, hardware);
@@ -687,6 +696,7 @@ internal sealed class CaptureFeature(HotkeyService hotkeys, Func<IntPtr> lastApp
             take.Dispose();
             throw;
         }
+        clickFeedback = new RecordingClickFeedback(input, System.Windows.Threading.Dispatcher.CurrentDispatcher, includeClickRipple);
         recording = take;
         recordingLive = true;
         recordingFinishing = false;
@@ -700,7 +710,7 @@ internal sealed class CaptureFeature(HotkeyService hotkeys, Func<IntPtr> lastApp
             void RenderElapsed() => status.Text = $"● Recording   {watch.Elapsed:mm\\:ss}";
             void UpdateClock()
             {
-                if (window.IsVisible && window.WindowState != WindowState.Minimized && watch.IsRunning)
+                if (window.IsVisible && status.IsVisible && window.WindowState != WindowState.Minimized && watch.IsRunning)
                 {
                     RenderElapsed();
                     clock ??= UiScheduler.Current.Every(window.Dispatcher, TimeSpan.FromSeconds(1), RenderElapsed);
@@ -717,9 +727,15 @@ internal sealed class CaptureFeature(HotkeyService hotkeys, Func<IntPtr> lastApp
             bool exported = false;
             var save = new Button { Content = "Stop Recording", Margin = new Thickness(3), Padding = new Thickness(8) };
             stopRecording = () => { if (!ready && save.IsEnabled) save.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); };
+            var presence = new RecordingPresence(() => stopRecording?.Invoke());
+            presence.Attach(() => take.Elapsed, take.MicrophoneTrack is { } microphoneTrack ? () => microphoneTrack.Peak : null);
+            root.Children.Add(presence);
             root.Children.Add(status);
+            status.Visibility = Visibility.Collapsed;
             var trim = new RecordingTrimFields();
+            trim.Panel.Visibility = Visibility.Collapsed;
             root.Children.Add(trim.Panel);
+            window.Height = 88;
             var options = new StackPanel { Visibility = Visibility.Collapsed };
             var zoom = new ComboBox { ItemsSource = new[] { "100%", "125%", "150%", "200%" }, SelectedIndex = 0 };
             var clickZoom = UtilityUi.Toggle(Dako.ShellStrings.Text("UtilityCaptureAutomaticallyZoomAroundClicks"), trackClicks, enabled => zoom.IsEnabled = !enabled);
@@ -783,6 +799,8 @@ internal sealed class CaptureFeature(HotkeyService hotkeys, Func<IntPtr> lastApp
                 clock?.Dispose();
                 clock = null;
                 export?.Cancel();
+                        clickFeedback?.Dispose();
+                clickFeedback = null;
                 recording?.Dispose();
                 recording = null;
                 recordingLive = recordingFinishing = false;
@@ -796,6 +814,8 @@ internal sealed class CaptureFeature(HotkeyService hotkeys, Func<IntPtr> lastApp
                 {
                     if (!ready)
                     {
+                        clickFeedback?.Dispose();
+                        clickFeedback = null;
                         recordingFinishing = true;
                         watch.Stop();
                         UpdateClock();
@@ -807,6 +827,10 @@ internal sealed class CaptureFeature(HotkeyService hotkeys, Func<IntPtr> lastApp
                         window.Height = 490 + (systemAudio ? 26 : 0) + (microphone ? 26 : 0) + (trackClicks ? 26 : 0);
                         trim.Panel.Visibility = Visibility.Visible;
                         options.Visibility = Visibility.Visible;
+                        presence.Visibility = Visibility.Collapsed;
+                        status.Visibility = Visibility.Visible;
+                        trim.Panel.Visibility = Visibility.Visible;
+                        window.Height = 212;
                         status.Text = $"Recording ready · {watch.Elapsed:h\\:mm\\:ss}";
                         if (take.AudioWarning is { } warning)
                             status.Text += $"\n{warning}";

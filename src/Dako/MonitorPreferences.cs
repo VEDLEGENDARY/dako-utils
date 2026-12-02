@@ -23,7 +23,7 @@ internal sealed class MonitorPreferences : StackPanel
         var row = new Grid();
         row.ColumnDefinitions.Add(new ColumnDefinition());
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var title = new TextBlock { Text = Text("NetworkSpeedUnit"), Foreground = Brushes.White, FontSize = 12,
+        var title = new TextBlock { Text = Text("NetworkSpeedUnit"), Foreground = Dako.ThemeInk.Primary, FontSize = 12,
             TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 12, 0) };
         row.Children.Add(title);
         var segments = new UniformGrid { Rows = 1 };
@@ -38,7 +38,7 @@ internal sealed class MonitorPreferences : StackPanel
         var scaleRow = new Grid { Margin = new Thickness(0, 10, 0, 0) };
         scaleRow.ColumnDefinitions.Add(new ColumnDefinition());
         scaleRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        scaleRow.Children.Add(new TextBlock { Text = Text("MonitorGraphScale"), FontSize = 12, Foreground = Brushes.White,
+        scaleRow.Children.Add(new TextBlock { Text = Text("MonitorGraphScale"), FontSize = 12, Foreground = Dako.ThemeInk.Primary,
             TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 12, 0) });
         Grid.SetColumn(scale, 1); scaleRow.Children.Add(scale); Children.Add(scaleRow);
         void Choose(NetworkSpeedUnit unit)

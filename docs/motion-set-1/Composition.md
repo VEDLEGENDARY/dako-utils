@@ -16,4 +16,8 @@ A body-only migration would need one composition target per Island window, DPI-a
 
 The local Windows Performance Recorder exposes both the GPU and DesktopComposition profiles. On December 2, 2026, the GPU profile failed to enable system performance profiling policy (`0xc5585011`) and DesktopComposition returned access denied (`0x80070005`). This session could not collect the system-wide DWM events required to report displayed frame intervals or composition cost. The three displayed-frame percentiles remain unavailable. [Windows Performance Recorder command-line options](https://learn.microsoft.com/en-us/windows-hardware/test/wpt/wpr-command-line-options)
 
+## Set 3 follow-up
+
+A new attempt to start Windows Performance Recorder with DesktopComposition in this session returned access denied, `0x80070005`. The session could not collect the DWM events needed to report displayed-frame percentiles or composition cost for the WPF Island, composition prototype, and switcher. The thumbnail-lag result stays unavailable. Keep the Island on WPF while these metrics are unavailable.
+
 Run `packaging/Measure-Composition.ps1` with the PresentMon console executable and the Release build of `packaging/MotionBench`. The recorded summary is in the `composition` folder.

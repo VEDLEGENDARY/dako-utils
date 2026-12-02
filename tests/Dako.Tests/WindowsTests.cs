@@ -69,6 +69,8 @@ public sealed class WindowsTests(ITestOutputHelper output)
                     Assert.Equal(32, choice.MinHeight);
                     CheckMotionModes(gallery);
                     MotionVisualChecks.Verify(theme);
+                    CheckDisplayProjection();
+                    CheckCommandHighContrast();
                     CheckKeyedPresentation();
                     CheckDesktopSettings(theme);
                     CheckFirstRunChoices();
@@ -139,6 +141,36 @@ public sealed class WindowsTests(ITestOutputHelper output)
             animated.Dispose();
             Dako.Theme.Environment.PreviewMotion(null);
         }
+    }
+
+    private static void CheckCommandHighContrast()
+    {
+        var view = new CommandBarView(false);
+        view.Measure(new Size(560, 420));
+        view.Arrange(new Rect(0, 0, 560, 420));
+        view.Search.ApplyTemplate();
+        var ink = Assert.IsType<SolidColorBrush>(view.Search.Foreground);
+        Assert.Equal(Colors.White, ink.Color);
+        var focusRing = Assert.IsType<SolidColorBrush>(view.TryFindResource("Focus.Stroke"));
+        Assert.Equal(Colors.White, focusRing.Color);
+        Assert.Equal(Colors.Yellow, Assert.IsType<SolidColorBrush>(view.TryFindResource("ShellSelection")).Color);
+    }
+
+    private static void CheckDisplayProjection()
+    {
+        var landscape = new System.Drawing.Rectangle(0, 0, 1920, 1080);
+        var rotated = new System.Drawing.Rectangle(-1080, -840, 1080, 1920);
+        var above = new System.Drawing.Rectangle(0, -900, 1600, 900);
+        var extent = System.Drawing.Rectangle.Union(System.Drawing.Rectangle.Union(landscape, rotated), above);
+        Size available = new(360, 145);
+        Rect main = DisplayMap.Project(landscape, extent, available);
+        Rect left = DisplayMap.Project(rotated, extent, available);
+        Rect top = DisplayMap.Project(above, extent, available);
+        Assert.True(left.Left < main.Left);
+        Assert.True(left.Height > left.Width);
+        Assert.InRange(Math.Abs(top.Bottom - main.Top), 0, .0001);
+        Assert.Equal(rotated, WindowTilingMotion.Between(rotated, landscape, -1));
+        Assert.Equal(landscape, WindowTilingMotion.Between(rotated, landscape, 2));
     }
 
     private static void CheckKeyedPresentation()

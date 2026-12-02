@@ -267,11 +267,11 @@ internal sealed class SystemMonitorFeature(Func<AppSettings> readSettings, Actio
             root.Children.Add(preferences);
             var status = Text("Collecting system readings…");
             root.Children.Add(status);
-            var cpu = new MonitorGraph("CPU", Color.FromRgb(119, 205, 255));
-            var gpu = new MonitorGraph("GPU", Color.FromRgb(193, 152, 255));
-            var memory = new MonitorGraph("Memory", Color.FromRgb(141, 235, 175));
-            var network = new MonitorGraph("Network", Color.FromRgb(247, 209, 124));
-            var diskGraph = new MonitorGraph("Disk activity", Color.FromRgb(255, 170, 112));
+            var cpu = new MonitorGraph("CPU", "Data.Cpu");
+            var gpu = new MonitorGraph("GPU", "Data.Gpu");
+            var memory = new MonitorGraph(ShellStrings.Text("MetricMemory"), "Data.Memory");
+            var network = new MonitorGraph(ShellStrings.Text("IslandNetwork"), "Data.Network");
+            var diskGraph = new MonitorGraph(ShellStrings.Text("MetricDisk"), "Data.Disk");
             var diskText = Text("Disk");
             var networkDetails = Text("");
             var battery = Text("Power");
@@ -488,7 +488,7 @@ internal sealed class SystemMonitorFeature(Func<AppSettings> readSettings, Actio
 
     private static TextBlock Text(string value, double size = 12) => new()
     {
-        Text = value, Foreground = Brushes.White, FontSize = size, Margin = new Thickness(0, 2, 0, 3),
+        Text = value, Foreground = Dako.ThemeInk.Primary, FontSize = size, Margin = new Thickness(0, 2, 0, 3),
         TextWrapping = TextWrapping.Wrap
     };
 

@@ -31,13 +31,13 @@ internal static class IslandControlTile
         content.Children.Add(new Border { Width = 40, Height = 40, CornerRadius = new CornerRadius(20),
             Background = new SolidColorBrush(Color.FromArgb(19, 255, 255, 255)),
             Child = Glyph(symbol) });
-        var label = new TextBlock { Text = title, Foreground = Brushes.White, FontSize = 11,
+        var label = new TextBlock { Text = title, Foreground = Dako.ThemeInk.Island, FontSize = 11,
             FontWeight = FontWeights.Medium, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center,
             Width = 68, Height = 28, Margin = new Thickness(0, 6, 0, 0) };
         var typeface = new Typeface(label.FontFamily, label.FontStyle, label.FontWeight, label.FontStretch);
         var longestWord = title.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Select(word =>
             new FormattedText(word, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
-                typeface, 11, Brushes.White, 1).WidthIncludingTrailingWhitespace).DefaultIfEmpty(0).Max();
+                typeface, 11, Dako.ThemeInk.Island, 1).WidthIncludingTrailingWhitespace).DefaultIfEmpty(0).Max();
         // Leave room for WPF's pixel rounding at the wrapped-line boundary.
         if (longestWord > 64) label.FontSize = 11 * Math.Max(.85, 64 / longestWord);
         content.Children.Add(label);
@@ -59,13 +59,13 @@ internal static class IslandControlTile
             var typeface = new Typeface(label.FontFamily, label.FontStyle, FontWeights.Medium, label.FontStretch);
             double font = 11;
             var longest = title.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Select(word =>
-                new FormattedText(word, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, typeface, 11, Brushes.White,
+                new FormattedText(word, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, typeface, 11, Dako.ThemeInk.Island,
                     VisualTreeHelper.GetDpi(button).PixelsPerDip).WidthIncludingTrailingWhitespace).DefaultIfEmpty(0).Max();
             if (longest > 64) font = 11 * Math.Max(.85, 64 / longest);
             while (font > 9.35)
             {
                 var formatted = new FormattedText(title, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, typeface,
-                    font, Brushes.White, VisualTreeHelper.GetDpi(button).PixelsPerDip)
+                    font, Dako.ThemeInk.Island, VisualTreeHelper.GetDpi(button).PixelsPerDip)
                     { MaxTextWidth = 68, LineHeight = 13 * font / 11 };
                 if (formatted.Height <= 28) break;
                 font = Math.Max(9.35, font - .25);

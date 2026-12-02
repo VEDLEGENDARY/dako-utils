@@ -53,7 +53,7 @@ internal sealed class IslandCompactAgent : Button
 
     internal static Path CreateMark(Func<double, double, double> inset) => new()
     {
-        Width = GlyphSize, Height = GlyphSize, Stretch = Stretch.Uniform, Stroke = Brushes.White,
+        Width = GlyphSize, Height = GlyphSize, Stretch = Stretch.Uniform, Stroke = Dako.ThemeInk.Island,
         StrokeThickness = 1.25, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round,
         StrokeLineJoin = PenLineJoin.Round, Data = Dako.Icons.IconRegistry.TerminalMark,
         Margin = new Thickness(inset(GlyphSize + 4, (GlyphSize + 4) / 2), 0, 0, 0), HorizontalAlignment = HorizontalAlignment.Left
@@ -75,7 +75,7 @@ internal sealed class IslandCompactAgent : Button
         string sample = string.Concat(value.Select(character => char.IsDigit(character) ? '0' : character));
         var face = new Typeface(FontFamily, FontStyle, FontWeights.Medium, FontStretch);
         double width = new FormattedText(sample, culture, FlowDirection, face, 15,
-            Brushes.White, dpi).WidthIncludingTrailingWhitespace;
+            Dako.ThemeInk.Island, dpi).WidthIncludingTrailingWhitespace;
         preferredWidth = Math.Clamp(Math.Ceiling(Math.Max(width + readingInset, markWidth + Math.Max(0, active.Count - 1) * 15) + CameraPadding), MinimumRoom, 80);
         return preferredWidth;
     }

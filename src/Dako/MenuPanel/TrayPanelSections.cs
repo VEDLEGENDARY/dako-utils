@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using Dako.Motion;
 using System.Globalization;
 using System.Linq;
 using System.Runtime.InteropServices;
@@ -19,8 +21,6 @@ namespace Dako.MenuPanel;
 
 internal static class TrayPanelSections
 {
-    private static readonly ControlTemplate UtilityTileTemplate = CreateTileTemplate(14);
-    private static readonly ControlTemplate ToggleTileTemplate = CreateTileTemplate(32);
 
     internal static FrameworkElement Awake(KeepAwakeFeature feature, Func<AppSettings> settings)
     {
@@ -111,10 +111,11 @@ internal static class TrayPanelSections
     {
         var body = new StackPanel();
         var values = new StackPanel();
-        var status = Label("Reading displays…");
+        var status = Label(Text("TrayReadingDisplays"));
+        var controls = new Dictionary<string, BrightnessRow>(StringComparer.OrdinalIgnoreCase);
         body.Children.Add(status);
         body.Children.Add(values);
-        body.Children.Add(Button("Display options", feature.Open));
+        body.Children.Add(Button(Text("TrayDisplayOptions"), feature.Open));
         bool loading = false;
         async Task Read()
         {
@@ -124,32 +125,23 @@ internal static class TrayPanelSections
             {
                 var targets = await Task.Run(DisplayBrightness.Read);
                 if (!body.IsVisible) return;
-                values.Children.Clear();
-                status.Text = targets.Count == 0 ? "No display reports brightness control." : "";
-                foreach (var target in targets)
+                var ids = targets.Select(target => target.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                foreach (var key in controls.Keys.Where(key => !ids.Contains(key)).ToArray())
                 {
-                    var slider = Slider(target.Level, target.Label, Icon.Brightness);
-                    values.Children.Add(Label(target.Label));
-                    values.Children.Add(slider);
-                    int? pending = null;
-                    bool writing = false;
-                    slider.ValueChanged += async (_, args) =>
+                    values.Children.Remove(controls[key].Panel);
+                    controls.Remove(key);
+                }
+                status.Text = targets.Count == 0 ? Text("TrayBrightnessUnavailable") : "";
+                for (int i = 0; i < targets.Count; i++)
+                {
+                    var target = targets[i];
+                    if (!controls.TryGetValue(target.Id, out var row))
                     {
-                        pending = (int)Math.Round(args.NewValue);
-                        if (writing) return;
-                        writing = true;
-                        try
-                        {
-                            while (pending is int value)
-                            {
-                                pending = null;
-                                await Task.Run(() => DisplayBrightness.Set(target, value));
-                            }
-                            status.Text = "";
-                        }
-                        catch (Exception error) { Report(status, error); }
-                        finally { writing = false; }
-                    };
+                        row = new BrightnessRow(target, status);
+                        controls.Add(target.Id, row);
+                    }
+                    row.Update(target);
+                    Place(values, row.Panel, i);
                 }
             }
             catch (Exception error) { Report(status, error); }
@@ -160,18 +152,82 @@ internal static class TrayPanelSections
         return body;
     }
 
+    private sealed class BrightnessRow
+    {
+        private BrightnessTarget target;
+        private readonly ModuleSlider slider;
+        private readonly TextBlock name;
+        private bool restoring;
+        private int? pending;
+        private bool writing;
+
+        internal StackPanel Panel { get; } = new();
+
+        internal BrightnessRow(BrightnessTarget target, TextBlock status)
+        {
+            this.target = target;
+            name = Label(target.Label);
+            slider = Slider(target.Level, target.Label, Icon.Brightness);
+            Panel.Children.Add(name);
+            Panel.Children.Add(slider);
+            slider.ValueChanged += async (_, args) =>
+            {
+                if (restoring) return;
+                pending = (int)Math.Round(args.NewValue);
+                if (writing) return;
+                writing = true;
+                try
+                {
+                    while (pending is int value)
+                    {
+                        pending = null;
+                        var device = this.target;
+                        await Task.Run(() => DisplayBrightness.Set(device, value));
+                    }
+                    status.Text = "";
+                }
+                catch (Exception error) { Report(status, error); }
+                finally { writing = false; }
+            };
+        }
+
+        internal void Update(BrightnessTarget next)
+        {
+            target = next;
+            name.Text = next.Label;
+            if (writing || slider.IsMouseCaptureWithin) return;
+            restoring = true;
+            slider.Value = next.Level;
+            restoring = false;
+        }
+    }
+
+    private static void Place(StackPanel panel, UIElement item, int index)
+    {
+        int before = panel.Children.IndexOf(item);
+        if (before == index) return;
+        if (before >= 0) panel.Children.RemoveAt(before);
+        panel.Children.Insert(index, item);
+    }
+
     internal static FrameworkElement Mixer(AudioService audio, InputHookService input, Action showSettings)
     {
         var body = new StackPanel();
         var status = Label("");
         var output = new PopUpButton { HorizontalAlignment = HorizontalAlignment.Stretch, Margin = new Thickness(0, 0, 0, 4) };
-        AutomationProperties.SetName(output, "Audio output");
+        AutomationProperties.SetName(output, Text("TrayAudioOutput"));
         body.Children.Add(output);
         body.Children.Add(status);
         var rows = new StackPanel();
         body.Children.Add(rows);
-        body.Children.Add(Button("Sound options", showSettings));
+        body.Children.Add(Button(Text("TraySoundOptions"), showSettings));
         AudioSnapshot? state = null;
+        var appRows = new Dictionary<string, MixerRow>(StringComparer.OrdinalIgnoreCase);
+        var order = new List<MixerRow>();
+        var empty = Label(Text("TrayMixerNoApps"));
+        AudioService.AudioPeakRoster? peaks = null;
+        TimeSpan lastSort = default;
+        string? outputId = null;
         output.SetMenu(() => state is { } current
             ? current.Outputs.Select(device => new MenuEntry(device.Name, MenuKind.Radio,
                 Checked: AudioService.SameEndpoint(device.Id, current.DefaultOutput),
@@ -183,21 +239,50 @@ internal static class TrayPanelSections
             if (!body.IsVisible) return;
             try
             {
+                var before = state;
                 state = AudioModel.Current;
                 if (state is null) return;
-                rows.Children.Clear();
                 var master = state.Outputs.FirstOrDefault(device => AudioService.SameEndpoint(device.Id, state.DefaultOutput));
                 output.IsEnabled = state.Outputs.Length > 0;
-                output.Label = master?.Name ?? "Audio output unavailable";
+                output.Label = master?.Name ?? Text("TrayAudioUnavailable");
+                var ids = state.Apps.Select(app => app.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                if (master is not null) ids.Add("");
+                bool topology = peaks is null || before is null || !before.Apps.Select(app => app.Sessions).SequenceEqual(state.Apps.Select(app => app.Sessions)) ||
+                    !AudioService.SameEndpoint(outputId, state.DefaultOutput) || !ids.SetEquals(appRows.Keys);
+                foreach (var key in appRows.Keys.Where(key => !ids.Contains(key)).ToArray())
+                {
+                    var stale = appRows[key];
+                    rows.Children.Remove(stale.Panel);
+                    order.Remove(stale);
+                    appRows.Remove(key);
+                }
                 if (master is not null)
-                    rows.Children.Add(VolumeRow("Master volume", master.Volume, master.Muted, null,
-                        level => Apply(() => audio.SetEndpoint(master.Id, volume: level)),
-                        mute => Apply(() => audio.SetEndpoint(master.Id, mute: mute)), master: true));
+                {
+                    var endpoint = master.Id;
+                    if (!AudioService.SameEndpoint(outputId, endpoint) && appRows.Remove("", out var previous))
+                    {
+                        rows.Children.Remove(previous.Panel);
+                        order.Remove(previous);
+                    }
+                    var row = Row("", Text("TrayMasterVolume"), null, level => Apply(() => audio.SetEndpoint(endpoint, volume: level)),
+                        muted => Apply(() => audio.SetEndpoint(endpoint, mute: muted)));
+                    row.Set(master.Volume, master.Muted);
+                }
                 foreach (var app in state.Apps)
-                    rows.Children.Add(VolumeRow(app.Name, app.Volume, app.Muted, WindowAppInfo.Icon(app.Id),
-                        level => Apply(() => audio.SetApp(app.Id, level, null)),
-                        mute => Apply(() => audio.SetApp(app.Id, null, mute))));
-                if (state.Apps.Length == 0) rows.Children.Add(Label("Play audio in an app to show it here."));
+                {
+                    var id = app.Id;
+                    var row = Row(id, app.Name, appRows.ContainsKey(id) ? null : WindowAppInfo.Icon(id), level => Apply(() => audio.SetApp(id, level, null)),
+                        muted => Apply(() => audio.SetApp(id, null, muted)));
+                    row.Set(app.Volume, app.Muted);
+                }
+                if (topology)
+                {
+                    outputId = state.DefaultOutput;
+                    peaks = audio.OpenPeaks(state.Outputs, state.DefaultOutput);
+                    Arrange();
+                }
+                if (state.Apps.Length == 0) Place(rows, empty, rows.Children.Count - (rows.Children.Contains(empty) ? 1 : 0));
+                else rows.Children.Remove(empty);
                 status.Text = "";
             }
             catch (Exception error) { Report(status, error); }
@@ -217,8 +302,11 @@ internal static class TrayPanelSections
             }
         }
         IDisposable? watch = null;
+        Action<TimeSpan> frame = Tick;
         void Stop()
         {
+            MotionClock.Current.Stop(frame);
+            peaks = null;
             watch?.Dispose();
             watch = null;
         }
@@ -234,6 +322,7 @@ internal static class TrayPanelSections
                 if (!body.IsMouseCaptureWithin && !body.IsKeyboardFocusWithin) Read();
             });
             Read();
+            MotionClock.Current.Start(frame);
         }
         body.Loaded += (_, _) => Watch();
         body.IsVisibleChanged += (_, _) => Watch();
@@ -243,6 +332,51 @@ internal static class TrayPanelSections
             if (watch is not null && !body.IsMouseCaptureWithin) Read();
         });
         return body;
+
+        MixerRow Row(string key, string title, ImageSource? icon, Action<float> volume, Func<bool, bool> mute)
+        {
+            if (appRows.TryGetValue(key, out var row)) return row;
+            row = new MixerRow(key, title, icon, volume, mute);
+            appRows.Add(key, row);
+            order.Add(row);
+            return row;
+        }
+
+        void Tick(TimeSpan time)
+        {
+            if (peaks is null) return;
+            bool audible = false;
+            foreach (var row in order)
+            {
+                row.Peak = peaks.Read(row.Key);
+                row.Meter.Set(row.Peak);
+                audible |= row.Peak >= .02f;
+            }
+            if (!audible || time - lastSort < Tokens.PanelFade.TimeSpan * 3 || rows.IsKeyboardFocusWithin || rows.IsMouseCaptureWithin) return;
+            lastSort = time;
+            Arrange();
+        }
+
+        void Arrange()
+        {
+            order.Sort(MixerRow.Compare);
+            if (order.Select((row, index) => rows.Children.IndexOf(row.Panel) == index).All(same => same)) return;
+            bool animated = rows.IsLoaded && rows.IsVisible && Theme.Environment.Motion == MotionLevel.Full &&
+                !Theme.Environment.ContrastActive;
+            var before = animated ? order.Where(row => rows.Children.Contains(row.Panel)).ToDictionary(row => row,
+                row => row.Panel.TranslatePoint(new Point(), rows).Y) : null;
+            for (int i = 0; i < order.Count; i++) Place(rows, order[i].Panel, i);
+            if (before is null) return;
+            rows.UpdateLayout();
+            foreach (var (row, y) in before)
+            {
+                double distance = y - row.Panel.TranslatePoint(new Point(), rows).Y;
+                if (Math.Abs(distance) < .1) continue;
+                var shift = row.Panel.RenderTransform as TranslateTransform ?? new TranslateTransform();
+                row.Panel.RenderTransform = shift;
+                MotionEffects.Apply(shift, TranslateTransform.YProperty, SpringAnimation.Bake(Tokens.Glide, distance, 0));
+            }
+        }
     }
 
     internal static FrameworkElement Toggles()
@@ -326,8 +460,7 @@ internal static class TrayPanelSections
 
     internal static Button Tile(string label, Icon icon, Action? action, bool round = false)
     {
-        var button = new Button { Style = ControlTheme.Get("SmallIconButtonStyle"),
-            Template = round ? ToggleTileTemplate : UtilityTileTemplate };
+        var button = new Button { Style = OverlayHost.ShellStyle(round ? "TrayRoundTile" : "TrayUtilityTile") };
         var image = IconRegistry.Create(icon, 20, foregroundSource: button);
         var layout = new StackPanel();
         layout.Children.Add(image);
@@ -350,82 +483,82 @@ internal static class TrayPanelSections
         return button;
     }
 
-    private static ControlTemplate CreateTileTemplate(double radius)
+    private sealed class MixerRow
     {
-        var plate = new FrameworkElementFactory(typeof(Border));
-        plate.Name = "Plate";
-        plate.SetValue(Border.CornerRadiusProperty, new CornerRadius(radius));
-        plate.SetValue(Border.BorderThicknessProperty, new Thickness(1));
-        plate.SetValue(Border.PaddingProperty, new TemplateBindingExtension(Control.PaddingProperty));
-        plate.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(Control.BackgroundProperty));
-        plate.SetResourceReference(Border.BorderBrushProperty, "Separator");
-        var content = new FrameworkElementFactory(typeof(ContentPresenter));
-        content.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
-        plate.AppendChild(content);
-        var template = new ControlTemplate(typeof(Button)) { VisualTree = plate };
-        foreach (var property in new[] { UIElement.IsMouseOverProperty, UIElement.IsKeyboardFocusedProperty })
-        {
-            var state = new Trigger { Property = property, Value = true };
-            state.Setters.Add(new Setter(Border.BorderBrushProperty, new DynamicResourceExtension("Focus.Stroke"), "Plate"));
-            if (property == UIElement.IsKeyboardFocusedProperty)
-                state.Setters.Add(new Setter(Border.BorderThicknessProperty, new DynamicResourceExtension("Focus.Thickness"), "Plate"));
-            template.Triggers.Add(state);
-        }
-        var disabled = new Trigger { Property = UIElement.IsEnabledProperty, Value = false };
-        disabled.Setters.Add(new Setter(UIElement.OpacityProperty, .42, "Plate"));
-        template.Triggers.Add(disabled);
-        var pressed = new Trigger { Property = ButtonBase.IsPressedProperty, Value = true };
-        pressed.Setters.Add(new Setter(UIElement.OpacityProperty, .72, "Plate"));
-        template.Triggers.Add(pressed);
-        return template;
-    }
+        private readonly ModuleSlider slider;
+        private readonly IconMorph glyph;
+        private readonly Button mute;
+        private readonly string name;
+        private bool muted;
+        private bool restoring;
+        internal string Key { get; }
+        internal float Peak { get; set; }
+        internal StackPanel Panel { get; } = new() { Margin = new Thickness(0, 2, 0, 2) };
+        internal PeakMeter Meter { get; } = new();
 
-    private static DockPanel VolumeRow(string name, float level, bool muted, ImageSource? icon,
-        Action<float> setVolume, Func<bool, bool> setMute, bool master = false)
-    {
-        var row = new DockPanel { Margin = new Thickness(0, 2, 0, 2) };
-        var slider = Slider(level * 100, name, master ? Icon.Sound : null);
-        slider.Width = master ? 136 : 96;
-        slider.ValueChanged += (_, args) => setVolume((float)(args.NewValue / 100));
-        var mute = TrayPanelView.IconButton("Mute " + name, muted ? Icon.Mute : Icon.Sound, () => { }, 24);
-        void UpdateMute()
+        internal MixerRow(string key, string name, ImageSource? icon, Action<float> setVolume, Func<bool, bool> setMute)
         {
-            string label = (muted ? "Unmute " : "Mute ") + name;
-            mute.Content = IconRegistry.Create(muted ? Icon.Mute : Icon.Sound, 14);
-            mute.ToolTip = label;
-            AutomationProperties.SetName(mute, label);
+            Key = key;
+            this.name = name;
+            var row = new DockPanel();
+            bool master = key.Length == 0;
+            slider = Slider(0, name, master ? Icon.Sound : null);
+            slider.Width = master ? 136 : 96;
+            slider.ValueChanged += (_, args) => { if (!restoring) setVolume((float)(args.NewValue / 100)); };
+            mute = TrayPanelView.IconButton(name, Icon.Sound, () => { }, 24);
+            glyph = new IconMorph { Width = 14, Height = 14, Symbol = Icon.Sound };
+            glyph.SetResourceReference(IconMorph.InkProperty, "Label.Primary");
+            mute.Content = glyph;
+            mute.Click += (_, _) => { if (setMute(!muted)) Set((float)(slider.Value / 100), !muted); };
+            DockPanel.SetDock(mute, Dock.Right);
+            DockPanel.SetDock(slider, Dock.Right);
+            row.Children.Add(mute);
+            row.Children.Add(slider);
+            if (!master)
+            {
+                var app = icon is null ? IconRegistry.Create(Icon.Apps, 20) :
+                    (FrameworkElement)new Image { Source = icon, Width = 20, Height = 20 };
+                app.Margin = new Thickness(0, 0, 5, 0);
+                DockPanel.SetDock(app, Dock.Left);
+                row.Children.Add(app);
+            }
+            var title = Label(name);
+            title.TextTrimming = TextTrimming.CharacterEllipsis;
+            title.VerticalAlignment = VerticalAlignment.Center;
+            title.ToolTip = name;
+            row.Children.Add(title);
+            Panel.Children.Add(row);
+            Panel.Children.Add(Meter);
         }
-        UpdateMute();
-        mute.Click += (_, _) =>
+
+        internal void Set(float value, bool muted)
         {
-            if (!setMute(!muted)) return;
-            muted = !muted;
-            UpdateMute();
-        };
-        DockPanel.SetDock(mute, Dock.Right);
-        DockPanel.SetDock(slider, Dock.Right);
-        row.Children.Add(mute);
-        row.Children.Add(slider);
-        if (!master)
-        {
-            var app = icon is null ? IconRegistry.Create(Icon.Apps, 20) :
-                (FrameworkElement)new Image { Source = icon, Width = 20, Height = 20 };
-            app.Margin = new Thickness(0, 0, 5, 0);
-            DockPanel.SetDock(app, Dock.Left);
-            row.Children.Add(app);
+            if (!slider.IsMouseCaptureWithin)
+            {
+                restoring = true;
+                slider.Value = value * 100;
+                restoring = false;
+            }
+            this.muted = muted;
+            glyph.Symbol = muted ? Icon.Mute : Icon.Sound;
+            string title = string.Format(Text(muted ? "TrayMixerUnmute" : "TrayMixerMute"), name);
+            mute.ToolTip = title;
+            AutomationProperties.SetName(mute, title);
         }
-        var title = Label(name);
-        title.TextTrimming = TextTrimming.CharacterEllipsis;
-        title.VerticalAlignment = VerticalAlignment.Center;
-        title.ToolTip = name;
-        row.Children.Add(title);
-        return row;
+
+        internal static int Compare(MixerRow left, MixerRow right)
+        {
+            if (left.Key.Length == 0) return right.Key.Length == 0 ? 0 : -1;
+            if (right.Key.Length == 0) return 1;
+            int byPeak = MathF.Round(right.Peak * 10).CompareTo(MathF.Round(left.Peak * 10));
+            return byPeak != 0 ? byPeak : StringComparer.CurrentCultureIgnoreCase.Compare(left.name, right.name);
+        }
     }
 
     private static void SetActive(Button button, bool active)
     {
-        button.SetResourceReference(Control.BackgroundProperty, active ? "ShellSelection" : "Fill.Control");
-        button.SetResourceReference(Control.ForegroundProperty, active ? "Selection.Text" : "Label.Primary");
+        button.SetResourceReference(StateSurface.FillProperty, active ? "ShellSelection" : "Fill.Control");
+        button.SetResourceReference(StateSurface.InkProperty, active ? "Selection.Text" : "Label.Primary");
     }
 
     private static ModuleSlider Slider(double value, string name, Icon? icon)

@@ -46,7 +46,7 @@ internal sealed class IslandVolumeControls : Grid
         ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(16) });
         mute = new Button { Width = 18, Height = 18, Style = OverlayHost.ShellStyle("IslandIconButton"),
-            Foreground = Brushes.White };
+            Foreground = Dako.ThemeInk.Island };
         mute.Click += (_, _) =>
         {
             Refresh();
@@ -56,7 +56,7 @@ internal sealed class IslandVolumeControls : Grid
         Children.Add(mute);
         level = new Slider { Minimum = 0, Maximum = 1, SmallChange = .01, LargeChange = .05,
             Height = 24, Margin = new Thickness(6, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center,
-            Foreground = Brushes.White, Style = OverlayHost.ShellStyle("IslandLevelSlider") };
+            Foreground = Dako.ThemeInk.Island, Style = OverlayHost.ShellStyle("IslandLevelSlider") };
         AutomationProperties.SetName(level, Text("IslandOutputVolume"));
         level.ValueChanged += (_, args) =>
         {
@@ -66,7 +66,7 @@ internal sealed class IslandVolumeControls : Grid
         SetColumn(level, 1);
         Children.Add(level);
         picker = new Button { Width = 16, Height = 24, Style = OverlayHost.ShellStyle("IslandIconButton"),
-            Content = Icon("chevron", Brushes.White, 9) };
+            Content = Icon("chevron", Dako.ThemeInk.Island, 9) };
         picker.Click += (_, _) => OpenPicker();
         SetColumn(picker, 2);
         Children.Add(picker);
