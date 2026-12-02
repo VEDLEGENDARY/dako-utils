@@ -1,4 +1,7 @@
 using System;
+using System.Linq;
+using Dako.Controls;
+using Dako.Motion;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -19,7 +22,16 @@ internal sealed class CaptureRegion
     private readonly RectangleGeometry full = new();
     private readonly RectangleGeometry cutout = new();
     private readonly Rectangle[] handles = new Rectangle[8];
-    private readonly TextBlock size = new() { FontSize = 12, Padding = new Thickness(7, 3, 7, 3) };
+    private readonly RollingText dimensions = new(fontSize: 12, lineHeight: 17, announceChanges: false);
+    private readonly Border size = new() { Padding = new Thickness(7, 3, 7, 3) };
+    private readonly Action<Point, double, double>? loupe;
+    private readonly SpringDriver[] cutoutMotion;
+    private readonly SpringDriver bubbleX;
+    private readonly SpringDriver bubbleY;
+    private readonly TranslateTransform bubble = new();
+    private System.Drawing.Rectangle[] windowBounds = [];
+    private Point pointer;
+    private bool snapped;
     private readonly Button capture;
     private Rect current = Rect.Empty;
     private Rect initial = Rect.Empty;
@@ -27,13 +39,22 @@ internal sealed class CaptureRegion
     private int operation;
     private bool pan;
 
-    internal CaptureRegion(Grid root, Canvas guide, Rectangle box, System.Drawing.Rectangle physical, Action<Rect> done)
+    internal CaptureRegion(Grid root, Canvas guide, Rectangle box, System.Drawing.Rectangle physical, Action<Rect> done, Action<Point, double, double>? loupe = null)
     {
         this.root = root;
         this.guide = guide;
         this.box = box;
         this.physical = physical;
         this.done = done;
+        this.loupe = loupe;
+        cutoutMotion = Enumerable.Range(0, 4).Select(_ => new SpringDriver(0, Tokens.Tap, _ => DrawCutout(), .15)).ToArray();
+        bubbleX = new SpringDriver(0, Tokens.Glide, value => bubble.X = value, .2);
+        bubbleY = new SpringDriver(0, Tokens.Glide, value => bubble.Y = value, .2);
+        root.Unloaded += (_, _) =>
+        {
+            foreach (var axis in cutoutMotion) axis.Dispose();
+            bubbleX.Dispose(); bubbleY.Dispose();
+        };
 
         box.Fill = Brushes.Transparent;
         box.SetResourceReference(Shape.StrokeProperty, "Focus.Stroke");
@@ -53,8 +74,11 @@ internal sealed class CaptureRegion
             handles[i] = handle;
             guide.Children.Add(handle);
         }
-        size.SetResourceReference(TextBlock.ForegroundProperty, "Label.Primary");
-        size.SetResourceReference(TextBlock.BackgroundProperty, "Glass.PlateSolid");
+        size.Child = dimensions;
+        size.RenderTransform = bubble;
+        size.SetResourceReference(Border.BackgroundProperty, "Glass.PlateSolid");
+        size.SetResourceReference(Border.CornerRadiusProperty, "Radius.Control");
+        if (root.TryFindResource("Label.Primary") is Brush ink) dimensions.Ink = ink;
         guide.Children.Add(size);
         capture = new Button
         {
@@ -116,8 +140,11 @@ internal sealed class CaptureRegion
             return;
         }
         operation = OperationAt(point);
-        origin = point;
+        origin = pointer = point;
         initial = current;
+        snapped = false;
+        windowBounds = WindowCatalog.Snapshot().Select(window => WindowService.Bounds(window.Handle))
+            .Where(bounds => !bounds.IsEmpty && physical.IntersectsWith(bounds)).ToArray();
         root.Focus();
         root.CaptureMouse();
         e.Handled = true;
@@ -125,7 +152,8 @@ internal sealed class CaptureRegion
 
     private void Update(object sender, MouseEventArgs e)
     {
-        var point = e.GetPosition(root);
+        var point = pointer = e.GetPosition(root);
+        loupe?.Invoke(point, root.ActualWidth, root.ActualHeight);
         if (origin is not { } from)
         {
             root.Cursor = CursorFor(OperationAt(point));
@@ -140,6 +168,8 @@ internal sealed class CaptureRegion
             Draw => Between(from, point, square),
             _ => Resize(point, square)
         };
+        if (!square && operation == Draw && (Keyboard.Modifiers & ModifierKeys.Alt) == 0)
+            current = SnapEdges(current);
         DrawGuide();
     }
 
@@ -151,6 +181,27 @@ internal sealed class CaptureRegion
         root.ReleaseMouseCapture();
         root.Cursor = CursorFor(OperationAt(e.GetPosition(root)));
         e.Handled = true;
+    }
+
+    private Rect SnapEdges(Rect bounds)
+    {
+        double dx = root.ActualWidth / Math.Max(1, physical.Width), dy = root.ActualHeight / Math.Max(1, physical.Height);
+        double left = bounds.Left, top = bounds.Top, right = bounds.Right, bottom = bounds.Bottom;
+        foreach (var window in windowBounds)
+        {
+            var frame = new Rect(new Point((window.Left - physical.Left) * dx, (window.Top - physical.Top) * dy),
+                new Size(window.Width * dx, window.Height * dy));
+            if (!bounds.IntersectsWith(frame)) continue;
+            left = Magnet(left, frame.Left); right = Magnet(right, frame.Right);
+            top = Magnet(top, frame.Top); bottom = Magnet(bottom, frame.Bottom);
+        }
+        var adjusted = new Rect(Clamp(new Point(left, top)), Clamp(new Point(right, bottom)));
+        bool locked = adjusted != bounds;
+        if (locked && !snapped) MotionEffects.Enter(outline);
+        snapped = locked;
+        return adjusted;
+
+        static double Magnet(double value, double edge) => Math.Abs(value - edge) <= 5 ? edge : value;
     }
 
     private Rect Resize(Point point, bool square)
@@ -224,7 +275,13 @@ internal sealed class CaptureRegion
     private void DrawGuide()
     {
         full.Rect = new Rect(0, 0, root.ActualWidth, root.ActualHeight);
-        cutout.Rect = current.IsEmpty ? new Rect() : current;
+        var area = current.IsEmpty ? new Rect() : current;
+        var values = (area.X, area.Y, area.Width, area.Height);
+        bool moving = root.IsLoaded && root.IsVisible && origin is not null && Theme.Environment.Motion == MotionLevel.Full;
+        SetAxis(cutoutMotion[0], values.X, moving);
+        SetAxis(cutoutMotion[1], values.Y, moving);
+        SetAxis(cutoutMotion[2], values.Width, moving);
+        SetAxis(cutoutMotion[3], values.Height, moving);
         outline.Visibility = box.Visibility = current.IsEmpty ? Visibility.Collapsed : Visibility.Visible;
         if (!current.IsEmpty)
         {
@@ -252,8 +309,16 @@ internal sealed class CaptureRegion
         if (!valid) return;
         int width = (int)Math.Round(current.Width * physical.Width / Math.Max(1, root.ActualWidth));
         int height = (int)Math.Round(current.Height * physical.Height / Math.Max(1, root.ActualHeight));
-        size.Text = $"{width} × {height}";
-        Canvas.SetLeft(size, Math.Min(current.Left, Math.Max(0, root.ActualWidth - 100)));
-        Canvas.SetTop(size, current.Bottom + 30 < root.ActualHeight ? current.Bottom + 6 : Math.Max(0, current.Top - 28));
+        dimensions.Update($"{width} × {height}", countsDown: false);
+        SetAxis(bubbleX, Math.Clamp(pointer.X + 12, 0, Math.Max(0, root.ActualWidth - 112)), moving);
+        SetAxis(bubbleY, Math.Clamp(pointer.Y - 25, 0, Math.Max(0, root.ActualHeight - 25)), moving);
+    }
+    private void DrawCutout() => cutout.Rect = new Rect(cutoutMotion[0].Value, cutoutMotion[1].Value,
+        Math.Max(0, cutoutMotion[2].Value), Math.Max(0, cutoutMotion[3].Value));
+
+    private static void SetAxis(SpringDriver axis, double value, bool animate)
+    {
+        if (animate) axis.To(value);
+        else axis.SnapTo(value);
     }
 }

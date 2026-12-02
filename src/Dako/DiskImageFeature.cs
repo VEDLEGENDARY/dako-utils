@@ -16,15 +16,15 @@ internal sealed class DiskImageFeature : IFeature
 
     public void Dispose() => overlay?.Close();
 
-    public FrameworkElement SettingsView => UtilityUi.Button("Open Disk Images", Open);
-    internal void Open() => UtilityUi.Show(overlay, "Disk Images", 555, 390, Build, value => overlay = value);
+    public FrameworkElement SettingsView => UtilityUi.Button(Dako.ShellStrings.Text("UtilityDiskImageOpenDiskImages"), Open);
+    internal void Open() => UtilityUi.Show(overlay, Dako.ShellStrings.Text("FeatureDiskImages"), 555, 390, Build, value => overlay = value);
 
     private FrameworkElement Build(Window owner)
     {
         var panel = new DockPanel { Margin = new Thickness(14) };
         var header = new StackPanel();
-        var path = UtilityUi.Text(image ?? "Choose an ISO, VHD or VHDX file.");
-        var status = UtilityUi.Text("");
+        var path = UtilityUi.Text(image ?? Dako.ShellStrings.Text("UtilityDiskImageChooseAnISOVHDOr"));
+        var status = UtilityUi.Text(string.Empty);
         header.Children.Add(path);
         var buttons = new WrapPanel();
         header.Children.Add(buttons);
@@ -57,13 +57,13 @@ internal sealed class DiskImageFeature : IFeature
                 foreach (var drive in result.Drives)
                 {
                     var row = new WrapPanel();
-                    row.Children.Add(UtilityUi.Button("Open " + drive, () => _ = OpenVolume(file, drive, null)));
-                    row.Children.Add(UtilityUi.Button("Copy Volume Path", () => Clipboard.SetText(drive)));
+                    row.Children.Add(UtilityUi.Button(string.Format(Dako.ShellStrings.Text("CommandOpenSurface"), drive), () => _ = OpenVolume(file, drive, null)));
+                    row.Children.Add(UtilityUi.Button(Dako.ShellStrings.Text("UtilityDiskImageCopyVolumePath"), () => Clipboard.SetText(drive)));
                     foreach (var name in new[] { "setup.exe", "install.exe" })
                     {
                         var installer = Path.Combine(drive, name);
                         if (File.Exists(installer))
-                            row.Children.Add(UtilityUi.Button("Run " + name, () => _ = OpenVolume(file, drive, name)));
+                            row.Children.Add(UtilityUi.Button(string.Format(Dako.ShellStrings.Text("UtilityDiskImageRun"), name), () => _ = OpenVolume(file, drive, name)));
                     }
                     drives.Children.Add(row);
                 }
@@ -111,7 +111,7 @@ internal sealed class DiskImageFeature : IFeature
             }
         }
 
-        buttons.Children.Add(UtilityUi.Button("Choose Image…", () =>
+        buttons.Children.Add(UtilityUi.Button(Dako.ShellStrings.Text("UtilityDiskImageChooseImage"), () =>
         {
             var picker = new Microsoft.Win32.OpenFileDialog { Filter = "Disk images (*.iso;*.vhd;*.vhdx)|*.iso;*.vhd;*.vhdx" };
             if (picker.ShowDialog(owner) == true)
@@ -122,19 +122,19 @@ internal sealed class DiskImageFeature : IFeature
                 _ = Refresh(DiskImageAction.Inspect);
             }
         }));
-        buttons.Children.Add(UtilityUi.Button("Mount Read-only", () => _ = Refresh(DiskImageAction.Mount)));
-        buttons.Children.Add(UtilityUi.Button("Refresh", () => _ = Refresh(DiskImageAction.Inspect)));
-        buttons.Children.Add(UtilityUi.Button("Copy Image Path", () =>
+        buttons.Children.Add(UtilityUi.Button(Dako.ShellStrings.Text("UtilityDiskImageMountReadOnly"), () => _ = Refresh(DiskImageAction.Mount)));
+        buttons.Children.Add(UtilityUi.Button(Dako.ShellStrings.Text("IslandCalendarRefresh"), () => _ = Refresh(DiskImageAction.Inspect)));
+        buttons.Children.Add(UtilityUi.Button(Dako.ShellStrings.Text("UtilityDiskImageCopyImagePath"), () =>
         {
             if (image is { } file)
                 Clipboard.SetText(file);
         }));
-        buttons.Children.Add(UtilityUi.Button("Open Image Folder", () =>
+        buttons.Children.Add(UtilityUi.Button(Dako.ShellStrings.Text("UtilityDiskImageOpenImageFolder"), () =>
         {
             if (image is { } file && Path.GetDirectoryName(file) is { } directory && Directory.Exists(directory))
                 UtilityUi.ShellOpen(directory);
         }));
-        buttons.Children.Add(UtilityUi.Button("Eject", () => _ = Refresh(DiskImageAction.Eject)));
+        buttons.Children.Add(UtilityUi.Button(Dako.ShellStrings.Text("UtilityDiskImageEject"), () => _ = Refresh(DiskImageAction.Eject)));
         owner.Loaded += (_, _) => _ = Refresh(DiskImageAction.Inspect);
         return panel;
     }

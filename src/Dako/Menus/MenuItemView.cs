@@ -61,10 +61,7 @@ internal sealed class MenuItemView : Button
 
     internal void Highlight(bool selected, bool keyboard = false)
     {
-        if (selected)
-            SetResourceReference(BackgroundProperty, "Selection.Menu");
-        else
-            Background = Brushes.Transparent;
+        Background = Brushes.Transparent;
         SetResourceReference(ForegroundProperty, selected ? "Accent.Text" : Entry.Enabled ? "Label.Primary" : "Label.Disabled");
         if (shortcut is not null)
             shortcut.SetResourceReference(TextBlock.ForegroundProperty,

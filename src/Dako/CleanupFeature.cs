@@ -34,9 +34,9 @@ internal sealed class CleanupFeature(Func<AppSettings>? read = null, Action<AppS
 
     public void Dispose() => overlay?.Close();
 
-    public FrameworkElement SettingsView => UtilityUi.Button("Open Cleaner and Uninstaller", Open);
+    public FrameworkElement SettingsView => UtilityUi.Button(Dako.ShellStrings.Text("UtilityCleanupOpenCleanerAndUninstaller"), Open);
 
-    internal void Open() => UtilityUi.Show(overlay, "Cleaner and Uninstaller", 720, 470, Build, value => overlay = value);
+    internal void Open() => UtilityUi.Show(overlay, Dako.ShellStrings.Text("FeatureCleaner"), 720, 470, Build, value => overlay = value);
 
     private FrameworkElement Build(Window window)
     {
@@ -75,14 +75,14 @@ internal sealed class CleanupFeature(Func<AppSettings>? read = null, Action<AppS
         list.ItemContainerStyle = new Style(typeof(ListBoxItem));
         list.ItemContainerStyle.Setters.Add(new Setter(FrameworkElement.ToolTipProperty,
             new System.Windows.Data.Binding(nameof(CleanupFile.Path))));
-        var selection = UtilityUi.Text("No files selected");
+        var selection = UtilityUi.Text(Dako.ShellStrings.Text("UtilityCleanupNoFilesSelected"));
         DockPanel.SetDock(selection, Dock.Bottom);
         root.Children.Add(selection);
         list.SelectionChanged += (_, _) => selection.Text = SelectionSummary(list.SelectedItems.Cast<CleanupFile>());
         root.Children.Add(list);
         bool scanning = false;
         CancellationTokenSource? scanCancellation = null;
-        var cancelScan = UtilityUi.Button("Cancel Scan", () => scanCancellation?.Cancel());
+        var cancelScan = UtilityUi.Button(Dako.ShellStrings.Text("UtilityCleanupCancelScan"), () => scanCancellation?.Cancel());
         cancelScan.IsEnabled = false;
         buttons.Children.Add(cancelScan);
         owner.Closed += (_, _) => scanCancellation?.Cancel();
@@ -93,7 +93,7 @@ internal sealed class CleanupFeature(Func<AppSettings>? read = null, Action<AppS
         System.Windows.Automation.AutomationProperties.SetName(savedList, "Saved Cleaner locations");
         if (read is not null && save is not null)
         {
-            savedPanel.Children.Add(UtilityUi.Text("Saved download folders"));
+            savedPanel.Children.Add(UtilityUi.Text(Dako.ShellStrings.Text("UtilityCleanupSavedDownloadFolders")));
             savedPanel.Children.Add(savedList);
             var name = new TextBox { MaxLength = 60 };
             System.Windows.Automation.AutomationProperties.SetName(name, "Saved folder name");
@@ -109,7 +109,7 @@ internal sealed class CleanupFeature(Func<AppSettings>? read = null, Action<AppS
                     ?? locations.FirstOrDefault();
             }
             RefreshLocations();
-            locationActions.Children.Add(UtilityUi.Button("Save Last Folder and Age", () =>
+            locationActions.Children.Add(UtilityUi.Button(Dako.ShellStrings.Text("UtilityCleanupSaveLastFolderAndAge"), () =>
             {
                 if (lastFolder is null || scanning)
                     return;
@@ -124,7 +124,7 @@ internal sealed class CleanupFeature(Func<AppSettings>? read = null, Action<AppS
                 save(current with { CleanupLocations = [.. other, next] });
                 RefreshLocations(next.Path);
             }));
-            locationActions.Children.Add(UtilityUi.Button("Scan Saved Folder", () =>
+            locationActions.Children.Add(UtilityUi.Button(Dako.ShellStrings.Text("UtilityCleanupScanSavedFolder"), () =>
             {
                 if (scanning || savedList.SelectedItem is not CleanupLocation location)
                     return;
@@ -132,7 +132,7 @@ internal sealed class CleanupFeature(Func<AppSettings>? read = null, Action<AppS
                 age.SelectedIndex = IndexForDays(location.Days);
                 _ = Scan(location.Path);
             }));
-            locationActions.Children.Add(UtilityUi.Button("Forget Saved Folder", () =>
+            locationActions.Children.Add(UtilityUi.Button(Dako.ShellStrings.Text("UtilityCleanupForgetSavedFolder"), () =>
             {
                 if (savedList.SelectedItem is not CleanupLocation location)
                     return;
@@ -198,24 +198,24 @@ internal sealed class CleanupFeature(Func<AppSettings>? read = null, Action<AppS
             if (lastFolder is not null || browserCacheScan)
                 _ = Scan(lastFolder);
         };
-        buttons.Children.Add(UtilityUi.Button("Scan User Temp", () => _ = Scan(Path.GetTempPath())));
-        buttons.Children.Add(UtilityUi.Button("Scan Windows Temp", () =>
+        buttons.Children.Add(UtilityUi.Button(Dako.ShellStrings.Text("UtilityCleanupScanUserTemp"), () => _ = Scan(Path.GetTempPath())));
+        buttons.Children.Add(UtilityUi.Button(Dako.ShellStrings.Text("UtilityCleanupScanWindowsTemp"), () =>
             _ = Scan(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Temp"))));
-        buttons.Children.Add(UtilityUi.Button("Scan Downloads", () => _ = Scan(IslandDownloads.Folder())));
-        buttons.Children.Add(UtilityUi.Button("Scan Browser Caches", () => _ = Scan(null)));
-        buttons.Children.Add(UtilityUi.Button("Choose Downloads Folder…", () =>
+        buttons.Children.Add(UtilityUi.Button(Dako.ShellStrings.Text("UtilityCleanupScanDownloads"), () => _ = Scan(IslandDownloads.Folder())));
+        buttons.Children.Add(UtilityUi.Button(Dako.ShellStrings.Text("UtilityCleanupScanBrowserCaches"), () => _ = Scan(null)));
+        buttons.Children.Add(UtilityUi.Button(Dako.ShellStrings.Text("UtilityCleanupChooseDownloadsFolder"), () =>
         {
             var picker = new Microsoft.Win32.OpenFolderDialog { Title = "Choose a download folder" };
             if (picker.ShowDialog(owner) == true)
                 _ = Scan(picker.FolderName);
         }));
-        buttons.Children.Add(UtilityUi.Button("Select Visible Files", list.SelectAll));
-        buttons.Children.Add(UtilityUi.Button("Copy Selected Paths", () =>
+        buttons.Children.Add(UtilityUi.Button(Dako.ShellStrings.Text("UtilityCleanupSelectVisibleFiles"), list.SelectAll));
+        buttons.Children.Add(UtilityUi.Button(Dako.ShellStrings.Text("UtilityCleanupCopySelectedPaths"), () =>
         {
             if (list.SelectedItems.Count > 0)
                 Clipboard.SetText(string.Join(Environment.NewLine, list.SelectedItems.Cast<CleanupFile>().Select(item => item.Path)));
         }));
-        buttons.Children.Add(UtilityUi.Button("Recycle Selected", () =>
+        buttons.Children.Add(UtilityUi.Button(Dako.ShellStrings.Text("UtilityCleanupRecycleSelected"), () =>
         {
             var selected = list.SelectedItems.Cast<CleanupFile>().ToArray();
             if (selected.Length == 0)
@@ -369,7 +369,7 @@ internal sealed class CleanupFeature(Func<AppSettings>? read = null, Action<AppS
         DockPanel.SetDock(bar, Dock.Top);
         root.Children.Add(bar);
         var list = new ListBox { DisplayMemberPath = nameof(InstalledApplication.Label) };
-        var status = UtilityUi.Text("");
+        var status = UtilityUi.Text(string.Empty);
         DockPanel.SetDock(status, Dock.Bottom);
         root.Children.Add(status);
         root.Children.Add(list);
@@ -407,13 +407,13 @@ internal sealed class CleanupFeature(Func<AppSettings>? read = null, Action<AppS
         text.TextChanged += (_, _) => Search();
         sort.SelectionChanged += (_, _) => Search();
         owner.Loaded += (_, _) => _ = Refresh();
-        buttons.Children.Add(UtilityUi.Button("Refresh", () => _ = Refresh()));
-        buttons.Children.Add(UtilityUi.Button("Copy App Details", () =>
+        buttons.Children.Add(UtilityUi.Button(Dako.ShellStrings.Text("IslandCalendarRefresh"), () => _ = Refresh()));
+        buttons.Children.Add(UtilityUi.Button(Dako.ShellStrings.Text("UtilityCleanupCopyAppDetails"), () =>
         {
             if (list.SelectedItem is InstalledApplication item)
                 Clipboard.SetText(item.Label);
         }));
-        buttons.Children.Add(UtilityUi.Button("Run Uninstaller", () =>
+        buttons.Children.Add(UtilityUi.Button(Dako.ShellStrings.Text("UtilityCleanupRunUninstaller"), () =>
         {
             if (list.SelectedItem is InstalledApplication item && MessageBox.Show(owner, $"Open the official uninstaller for {item.Name}?",
                 Program.AppName, MessageBoxButton.YesNo) == MessageBoxResult.Yes)
@@ -430,7 +430,7 @@ internal sealed class CleanupFeature(Func<AppSettings>? read = null, Action<AppS
                 }
             }
         }));
-        buttons.Children.Add(UtilityUi.Button("Open Installed Apps", () => UtilityUi.ShellOpen("ms-settings:appsfeatures")));
+        buttons.Children.Add(UtilityUi.Button(Dako.ShellStrings.Text("UtilityCleanupOpenInstalledApps"), () => UtilityUi.ShellOpen("ms-settings:appsfeatures")));
         return root;
     }
 }

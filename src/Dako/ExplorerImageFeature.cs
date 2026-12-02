@@ -24,7 +24,7 @@ internal sealed class ExplorerImageFeature(HotkeyService hotkeys, Func<IntPtr> l
     {
         get
         {
-            var button = UtilityUi.Button("Save Clipboard Image in File Explorer", () => SaveInExplorer(lastApp()));
+            var button = UtilityUi.Button(Dako.ShellStrings.Text("UtilityExplorerImageSaveClipboardImageInFile"), () => SaveInExplorer(lastApp()));
             button.ToolTip = hotkeys.Describe("explorer.paste-image");
             return button;
         }

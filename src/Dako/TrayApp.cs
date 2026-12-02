@@ -138,6 +138,7 @@ internal sealed class TrayApp : IDisposable
 
         Material.GlassHost.RoundedGlass = settings.RoundedGlass;
         Theme.ThemeService.UseBlueAccent = settings.UseBlueAccent;
+        Theme.Environment.SetMotion(settings.MotionLevel);
         Ffmpeg.Configure(settings.FfmpegPath);
         hotkeys.Configure(settings.Shortcuts, false);
         features.Apply(settings.InstalledFeatures, recoverFailures: true);
@@ -426,9 +427,9 @@ internal sealed class TrayApp : IDisposable
     {
         if (!needsFirstRun || disposed)
             return;
-        UtilityUi.Show(firstRun, Text("FirstRunWelcome"), 560, 574, _ => new FirstRunView(selected =>
+        UtilityUi.Show(firstRun, Text("FirstRunWelcome"), 560, 574, _ => new FirstRunView((selected, motion) =>
         {
-            Save(settings with { InstalledFeatures = selected, FirstRunCompleted = true,
+            Save(settings with { InstalledFeatures = selected, FirstRunCompleted = true, MotionLevel = motion,
                 WindowsKeySystemMenu = false, SwitcherTakeover = false }, refreshAll: true);
             if (settings.FirstRunCompleted)
             {
@@ -828,6 +829,8 @@ internal sealed class TrayApp : IDisposable
             Material.GlassHost.RoundedGlass = settings.RoundedGlass;
         if (changes.Has(nameof(AppSettings.UseBlueAccent)))
             Theme.ThemeService.UseBlueAccent = settings.UseBlueAccent;
+        if (changes.Has(nameof(AppSettings.MotionLevel)))
+            Theme.Environment.SetMotion(settings.MotionLevel);
         if (changes.Has(nameof(AppSettings.FfmpegPath)))
             Ffmpeg.Configure(settings.FfmpegPath);
         if (changes.Has(nameof(AppSettings.Shortcuts)))
@@ -914,7 +917,9 @@ internal sealed class TrayApp : IDisposable
 
     private FeatureRegistration QuickRegistration(QuickSurface surface) => new(QuickToolsFeature.Id(surface), QuickToolsFeature.Title(surface), "Utilities",
         () => new QuickToolsFeature(surface, hotkeys, () => settings, Save,
-            () => features.Active(ClipboardFeature.Id) as ClipboardFeature, AvailableQuickTools, () => panelTarget));
+            () => features.Active(ClipboardFeature.Id) as ClipboardFeature, AvailableQuickTools, () => panelTarget,
+            () => (features.Active(DynamicIslandFeature.Id) as DynamicIslandFeature)?.CommandOpened(),
+            () => (features.Active(DynamicIslandFeature.Id) as DynamicIslandFeature)?.SummonOrigin()));
 
     private System.Collections.Generic.IReadOnlyList<QuickAction> AvailableQuickTools()
     {

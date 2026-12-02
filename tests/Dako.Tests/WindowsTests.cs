@@ -16,6 +16,7 @@ using Dako.ControlCenter;
 using Dako.Icons;
 using Dako.MenuBar;
 using Dako.MenuPanel;
+using Dako.Motion;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Windows.Win32;
@@ -66,6 +67,9 @@ public sealed class WindowsTests(ITestOutputHelper output)
                     choice.IsChecked = true;
                     Assert.Equal(Visibility.Visible, check.Visibility);
                     Assert.Equal(32, choice.MinHeight);
+                    CheckMotionModes(gallery);
+                    MotionVisualChecks.Verify(theme);
+                    CheckKeyedPresentation();
                     CheckDesktopSettings(theme);
                     CheckFirstRunChoices();
                     CheckSnippetEditor();
@@ -93,6 +97,82 @@ public sealed class WindowsTests(ITestOutputHelper output)
         sta.SetApartmentState(ApartmentState.STA);
         sta.Start();
         await completion.Task.WaitAsync(TimeSpan.FromSeconds(25));
+    }
+
+    private static void CheckMotionModes(ComponentGallery gallery)
+    {
+        Assert.Equal(MotionLevel.Off, Dako.Theme.Environment.ResolveMotion(MotionLevel.Full, windowsAnimation: false));
+        Assert.Equal(MotionLevel.Calm, Dako.Theme.Environment.ResolveMotion(MotionLevel.Calm, windowsAnimation: true));
+        Assert.Equal(Tokens.Glide, gallery.FindResource("Motion.Glide"));
+        var animated = new SpringDriver(0, Tokens.Tap, _ => { });
+        try
+        {
+            gallery.MotionModes.SelectedItem = MotionLevel.Full;
+            animated.To(1);
+            Assert.Equal(1, MotionClock.Current.SubscriptionCount);
+            gallery.MotionModes.SelectedItem = MotionLevel.Calm;
+            animated.To(1);
+            Assert.Equal(1, animated.Value);
+            Assert.Equal(0, MotionClock.Current.SubscriptionCount);
+            gallery.MotionModes.SelectedItem = MotionLevel.Off;
+            var toggle = new Toggle { IsChecked = true };
+            toggle.ApplyTemplate();
+            toggle.Measure(new Size(180, 32));
+            toggle.Arrange(new Rect(0, 0, 180, 32));
+            var track = Assert.IsType<Border>(toggle.Template.FindName("Fill", toggle));
+            Assert.Equal(Tokens.SmallFade, gallery.FindResource("Motion.SmallFade"));
+            Assert.Equal(Colors.Yellow, Assert.IsType<SolidColorBrush>(track.Background).Color);
+            toggle.IsChecked = false;
+            Assert.Equal(((SolidColorBrush)gallery.FindResource("Fill.Control")).Color,
+                Assert.IsType<SolidColorBrush>(track.Background).Color);
+            var glyph = new IconMorph { Symbol = Icon.Mute };
+            glyph.Symbol = Icon.Sound;
+            var number = new RollingText();
+            number.Update("09:30", false);
+            number.Update("09:31", false);
+            Assert.Equal("09:31", number.Text);
+            Assert.Equal(32, new ModuleSlider().MinHeight);
+            Assert.Equal(0, MotionClock.Current.SubscriptionCount);
+        }
+        finally
+        {
+            animated.Dispose();
+            Dako.Theme.Environment.PreviewMotion(null);
+        }
+    }
+
+    private static void CheckKeyedPresentation()
+    {
+        var list = new RichList<string, string>(value => value);
+        var source = list.ItemsSource;
+        var first = new string('a', 3);
+        var second = new string('b', 3);
+        list.Reconcile([first, second]);
+        list.SelectedItem = second;
+        list.Reconcile([second, first]);
+        Assert.Same(source, list.ItemsSource);
+        Assert.Same(second, list.Items[0]);
+        Assert.Same(second, list.SelectedItem);
+        list.Reconcile([second]);
+        Assert.Same(second, Assert.Single(list.Items));
+
+        using var center = new Dako.NotificationCenter.NotificationCenterView(() => new AppSettings(), [], () => { });
+        var kind = center.GetType();
+        const System.Reflection.BindingFlags access = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+        kind.GetField("items", access)!.SetValue(center, new[] { new IslandNotification("Test app", "Test alert") { Id = 1 } });
+        var reconcile = kind.GetMethod("RenderNotifications", access)!;
+        reconcile.Invoke(center, null);
+        var groups = Assert.IsType<StackPanel>(kind.GetField("notifications", access)!.GetValue(center));
+        var original = Assert.Single(groups.Children);
+        reconcile.Invoke(center, null);
+        Assert.Same(original, Assert.Single(groups.Children));
+
+        const string sessionText = "Private transcript test value";
+        var agent = new IslandCompactAgent(166, 32, (_, _) => 4, () => { });
+        var now = DateTime.UtcNow;
+        agent.Update(new IslandAgentTurn(now, now, sessionText), now);
+        Assert.DoesNotContain(sessionText, AutomationProperties.GetItemStatus(agent));
+        Assert.DoesNotContain(sessionText, Assert.IsType<string>(agent.ToolTip));
     }
 
     private static async Task CheckClipboardSaveWarningAsync()
@@ -190,6 +270,9 @@ public sealed class WindowsTests(ITestOutputHelper output)
         Click(view.BackButton);
         Assert.Equal(2, choices.Count(choice => choice.Selected));
         Click(view.ContinueButton);
+        Click(view.ContinueButton);
+        Assert.Equal(Visibility.Visible, view.MotionExamples.Visibility);
+        Assert.Null(enabled);
         Click(view.ContinueButton);
         Assert.NotNull(enabled);
         Assert.True(enabled.SetEquals([DynamicIslandFeature.Id, CaptureFeature.Id]));

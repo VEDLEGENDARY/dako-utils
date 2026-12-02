@@ -19,29 +19,29 @@ internal sealed class MediaToolsFeature : IFeature
         active?.Cancel();
         overlay?.Close();
     }
-    public FrameworkElement SettingsView => UtilityUi.Button("Open Media Tools", Open);
+    public FrameworkElement SettingsView => UtilityUi.Button(Dako.ShellStrings.Text("UtilityMediaToolsOpenMediaTools"), Open);
 
-    internal void Open() => UtilityUi.Show(overlay, "Media Tools", 460, 410, Build, window => overlay = window);
+    internal void Open() => UtilityUi.Show(overlay, Dako.ShellStrings.Text("FeatureMediaTools"), 460, 410, Build, window => overlay = window);
 
     private FrameworkElement Build(Window owner)
     {
         var panel = new StackPanel { Margin = new Thickness(15) };
-        var path = UtilityUi.Text("Choose one or more local media files.");
+        var path = UtilityUi.Text(Dako.ShellStrings.Text("UtilityMediaToolsChooseOneOrMoreLocal"));
         panel.Children.Add(path);
         var mode = new ComboBox { ItemsSource = new[] { "Compress to MP4", "Make GIF", "Convert to PNG", "Convert to JPEG",
             "Extract Audio (M4A)", "Convert to WebP", "Extract Audio (WAV)", "Convert to WebM" }, SelectedIndex = 0 };
         string[] extensions = ["mp4", "gif", "png", "jpg", "m4a", "webp", "wav", "webm"];
-        panel.Children.Add(UtilityUi.Text("Output format"));
+        panel.Children.Add(UtilityUi.Text(Dako.ShellStrings.Text("UtilityMediaToolsOutputFormat")));
         System.Windows.Automation.AutomationProperties.SetName(mode, "Output format");
         panel.Children.Add(mode);
         var quality = new ComboBox { ItemsSource = new[] { "Higher quality", "Balanced", "Smaller file" }, SelectedIndex = 1 };
         System.Windows.Automation.AutomationProperties.SetName(quality, "MP4 quality");
         var qualityRow = new StackPanel();
-        qualityRow.Children.Add(UtilityUi.Text("MP4 quality"));
+        qualityRow.Children.Add(UtilityUi.Text(Dako.ShellStrings.Text("UtilityMediaToolsMPQuality")));
         qualityRow.Children.Add(quality);
         panel.Children.Add(qualityRow);
         string[] inputs = [];
-        var choose = UtilityUi.Button("Choose Media…", () =>
+        var choose = UtilityUi.Button(Dako.ShellStrings.Text("UtilityMediaToolsChooseMedia"), () =>
         {
             var open = new Microsoft.Win32.OpenFileDialog
             {
@@ -55,15 +55,15 @@ internal sealed class MediaToolsFeature : IFeature
             }
         });
         panel.Children.Add(choose);
-        var clearFiles = UtilityUi.Button("Clear Media Selection", () =>
+        var clearFiles = UtilityUi.Button(Dako.ShellStrings.Text("UtilityMediaToolsClearMediaSelection"), () =>
         {
             inputs = [];
             path.Text = "Choose one or more local media files.";
         });
         panel.Children.Add(clearFiles);
         string? watermark = null;
-        var watermarkName = UtilityUi.Text("No watermark");
-        var chooseWatermark = UtilityUi.Button("Choose PNG Watermark…", () =>
+        var watermarkName = UtilityUi.Text(Dako.ShellStrings.Text("UtilityMediaToolsNoWatermark"));
+        var chooseWatermark = UtilityUi.Button(Dako.ShellStrings.Text("UtilityMediaToolsChoosePNGWatermark"), () =>
         {
             var open = new Microsoft.Win32.OpenFileDialog { Filter = "PNG image|*.png" };
             if (open.ShowDialog(owner) != true)
@@ -72,7 +72,7 @@ internal sealed class MediaToolsFeature : IFeature
             watermarkName.Text = Path.GetFileName(watermark);
         });
         chooseWatermark.ToolTip = "Place the PNG at its original size in the bottom-right corner.";
-        var clearWatermark = UtilityUi.Button("Clear Watermark", () =>
+        var clearWatermark = UtilityUi.Button(Dako.ShellStrings.Text("UtilityMediaToolsClearWatermark"), () =>
         {
             watermark = null;
             watermarkName.Text = "No watermark";
@@ -87,7 +87,7 @@ internal sealed class MediaToolsFeature : IFeature
             watermarkControls.Visibility = mode.SelectedIndex is 4 or 6 ? Visibility.Collapsed : Visibility.Visible;
             qualityRow.Visibility = mode.SelectedIndex == 0 ? Visibility.Visible : Visibility.Collapsed;
         };
-        var status = UtilityUi.Text("");
+        var status = UtilityUi.Text(string.Empty);
         var run = new Button { Content = "Export…" };
         var progress = new ProgressBar { Height = 5, Margin = new Thickness(3, 6, 3, 0), Visibility = Visibility.Collapsed };
         panel.Children.Add(run);

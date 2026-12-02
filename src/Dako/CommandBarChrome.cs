@@ -6,16 +6,18 @@ using System.Windows.Media;
 using System.Windows.Media.Animation;
 using Dako.Controls;
 using Dako.Material;
+using Dako.Motion;
 using Forms = System.Windows.Forms;
 
 namespace Dako;
 
 internal static class CommandBarChrome
 {
-    internal static void Present(Window window, FrameworkElement content, Forms.Screen screen)
+    internal static void Present(Window window, FrameworkElement content, Forms.Screen screen, Rect? summonOrigin)
     {
         GlassHost.Apply(window, GlassKind.Acrylic, CornerTier.Region, 20);
-        window.Content = new GlassSurface { Child = content };
+        var surface = new GlassSurface { Child = content };
+        window.Content = surface;
         window.Width = 560;
         window.SizeToContent = SizeToContent.Height;
         window.WindowStartupLocation = WindowStartupLocation.Manual;
@@ -45,19 +47,29 @@ internal static class CommandBarChrome
         window.Loaded += (_, _) =>
         {
             Place();
-            if (!Theme.Environment.MotionOn) return;
-            var scale = new ScaleTransform(1, 1);
-            content.RenderTransform = scale;
-            content.RenderTransformOrigin = new Point(.5, 0);
-            var duration = TimeSpan.FromMilliseconds(90);
-            var motion = new DoubleAnimation(.985, 1, duration)
+            if (Theme.Environment.Motion == MotionLevel.Off || Theme.Environment.ContrastActive) return;
+            MotionEffects.Enter(content);
+            if (Theme.Environment.Motion != MotionLevel.Full || surface.ActualWidth <= 0 || surface.ActualHeight <= 0) return;
+            // The content is arranged at its destination. A render clip reveals it from the Island's projected bounds.
+            var end = new Rect(surface.RenderSize);
+            var origin = summonOrigin is { } anchor && screen.Bounds.Contains((int)anchor.Left, (int)anchor.Top)
+                ? new Rect(surface.PointFromScreen(anchor.TopLeft), surface.PointFromScreen(anchor.BottomRight))
+                : new Rect(end.Width * .2, 0, end.Width * .6, Math.Min(end.Height, 24));
+            var mask = new RectangleGeometry(end, 20, 20);
+            surface.Clip = mask;
+            var reveal = new SpringDriver(0, Tokens.Expand, value =>
             {
-                EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut },
-                FillBehavior = FillBehavior.Stop
-            };
-            scale.BeginAnimation(ScaleTransform.ScaleXProperty, motion);
-            scale.BeginAnimation(ScaleTransform.ScaleYProperty, motion);
-            content.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0, 1, duration) { FillBehavior = FillBehavior.Stop });
+                double t = Math.Clamp(value, 0, 1);
+                if (t == 1) { surface.Clip = null; return; }
+                mask.Rect = new Rect(
+                    Math.Clamp(origin.X, 0, Math.Max(0, end.Width - origin.Width)) * (1 - t),
+                    Math.Clamp(origin.Y, 0, Math.Max(0, end.Height - origin.Height)) * (1 - t),
+                    Math.Max(0, Math.Min(origin.Width, end.Width) * (1 - t) + end.Width * t),
+                    Math.Max(0, Math.Min(origin.Height, end.Height) * (1 - t) + end.Height * t));
+            }, .003);
+            window.Closed += (_, _) => reveal.Dispose();
+            reveal.SnapTo(0);
+            reveal.To(1);
         };
         window.Deactivated += (_, _) => { if (window.IsVisible) window.Close(); };
         window.Show();

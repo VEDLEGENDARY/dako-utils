@@ -49,7 +49,6 @@ internal static class Environment
     internal static bool TransparencyOn => Settings?.AdvancedEffectsEnabled ?? false;
     internal static MotionLevel Motion => motionPreview ?? ResolveMotion(motionPreference,
         SystemParameters.ClientAreaAnimation && (Settings?.AnimationsEnabled ?? true));
-    internal static bool MotionOn => Motion == MotionLevel.Full;
     internal static bool ContrastActive => HighContrast || contrastPreview;
 
     internal static MotionLevel ResolveMotion(MotionLevel preference, bool windowsAnimation) =>

@@ -1,0 +1,7 @@
+{
+  "island": { "WpfP95ms": 24.05, "IslandPlateSizeChanges": 40 },
+  "music": { "WpfP95ms": 31.54 },
+  "switcher": { "WpfP95ms": 38.60, "ThumbnailMaxLagFrames": 1 },
+  "command": { "CommandFocusReadyMs": 100 },
+  "radial": { "RadialDispatchToHighlightMs": 8.33 }
+}

@@ -59,6 +59,7 @@ internal sealed class TrayPanelView : Grid
         panel.Children.Add(navigation);
         panel.Children.Add(page);
 
+        int activeIndex = -1;
         navigation.SelectionChanged += (_, args) =>
         {
             if (args.OriginalSource != navigation || navigation.SelectedIndex < 0) return;
@@ -84,7 +85,18 @@ internal sealed class TrayPanelView : Grid
                         offsets[entry.Key] = change.VerticalOffset;
                 };
             }
+            var before = activeIndex;
+            activeIndex = navigation.SelectedIndex;
             page.Content = scroll;
+            if (before < 0 || before == activeIndex) return;
+            MotionEffects.Enter(page);
+            if (Theme.Environment.Motion == MotionLevel.Full && !Theme.Environment.ContrastActive)
+            {
+                var slide = new TranslateTransform();
+                page.RenderTransform = slide;
+                MotionEffects.Apply(slide, TranslateTransform.XProperty,
+                    SpringAnimation.Bake(Tokens.Settle, activeIndex > before ? 18 : -18, 0));
+            }
         };
         int index = Array.FindIndex(pages.ToArray(), entry => entry.Key == selected);
         navigation.SelectedIndex = Math.Max(0, index);
@@ -102,11 +114,9 @@ internal sealed class TrayPanelView : Grid
 
     internal void AnimateIn()
     {
-        if (!Theme.Environment.MotionOn) return;
-        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
-        offset.BeginAnimation(TranslateTransform.YProperty,
-            new DoubleAnimation(8, 0, TimeSpan.FromMilliseconds(180)) { EasingFunction = ease, FillBehavior = FillBehavior.Stop });
-        BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(90)) { FillBehavior = FillBehavior.Stop });
+        MotionEffects.Enter(this);
+        if (Theme.Environment.Motion == MotionLevel.Full)
+            MotionEffects.Apply(offset, TranslateTransform.YProperty, SpringAnimation.Bake(Tokens.Settle, 8, 0));
     }
 
     internal static Button IconButton(string label, Icon icon, Action invoke, double size = 28)
@@ -189,13 +199,13 @@ internal sealed class TrayPanelView : Grid
         var body = new Border { Margin = new Thickness(4, 6, 4, 4), Child = content, RenderTransformOrigin = new Point(.5, 0) };
         var scale = new ScaleTransform();
         body.RenderTransform = scale;
-        var driver = new SpringDriver(1, new Spring(.34, .86), value => scale.ScaleY = value, .001);
+        var driver = new SpringDriver(1, Tokens.Settle, value => scale.ScaleY = value, .001);
         body.Unloaded += (_, _) => driver.Dispose();
         header.ExpansionChanged += expand =>
         {
             body.Visibility = expand ? Visibility.Visible : Visibility.Collapsed;
             rotation.Angle = expand ? 90 : 0;
-            driver.SnapTo(expand && Theme.Environment.MotionOn ? .96 : 1);
+            driver.SnapTo(expand && (Theme.Environment.Motion == Dako.Motion.MotionLevel.Full) ? .96 : 1);
             if (expand) driver.To(1);
         };
         layout.Children.Add(body);

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -45,7 +46,7 @@ internal sealed record QuickAction(string Label, Action Run, string Search = "",
 }
 
 internal sealed class QuickToolsFeature(QuickSurface surface, HotkeyService hotkeys, Func<AppSettings> settings, Action<AppSettings> save,
-    Func<ClipboardFeature?> history, Func<IReadOnlyList<QuickAction>> tools, Func<IntPtr>? previousWindow = null) : IFeature
+    Func<ClipboardFeature?> history, Func<IReadOnlyList<QuickAction>> tools, Func<IntPtr>? previousWindow = null, Action? commandOpened = null, Func<Rect?>? summonOrigin = null) : IFeature
 {
     internal static string Id(QuickSurface surface) => surface switch
     {
@@ -62,6 +63,7 @@ internal sealed class QuickToolsFeature(QuickSurface surface, HotkeyService hotk
     });
 
     private Window? overlay;
+    internal (double ConstructMs, double ConfigureMs, double PresentMs) CommandOpenTimings { get; private set; }
     private Window? shortcutEditor;
     private Window? radialEditor;
     private CommandIndex? commandIndex;
@@ -98,8 +100,8 @@ internal sealed class QuickToolsFeature(QuickSurface surface, HotkeyService hotk
                 return open;
             var panel = new StackPanel();
             panel.Children.Add(open);
-            panel.Children.Add(UtilityUi.Button("Manage radial profiles", () =>
-                UtilityUi.Show(radialEditor, "Radial Profiles", 480, 355,
+            panel.Children.Add(UtilityUi.Button(Dako.ShellStrings.Text("UtilityQuickToolsManageRadialProfiles"), () =>
+                UtilityUi.Show(radialEditor, Dako.ShellStrings.Text("UtilityQuickToolsRadialProfiles"), 480, 355,
                     _ => RadialProfiles.Build(settings, save, AvailableTools()), value => radialEditor = value)));
             return panel;
         }
@@ -120,12 +122,19 @@ internal sealed class QuickToolsFeature(QuickSurface surface, HotkeyService hotk
             target = previousWindow?.Invoke() ?? IntPtr.Zero;
         if (command)
         {
+            var start = System.Diagnostics.Stopwatch.GetTimestamp();
             var picker = OverlayHost.Create(Title(surface), true, 560, 50);
             var view = new CommandBarView(settings().CommandBarCompact);
+            var constructed = System.Diagnostics.Stopwatch.GetTimestamp();
             ConfigureCommand(picker, view, target);
+            var configured = System.Diagnostics.Stopwatch.GetTimestamp();
             overlay = picker;
             picker.Closed += (_, _) => overlay = null;
-            view.Present(picker, cursor, target);
+            view.Present(picker, cursor, target, summonOrigin?.Invoke());
+            CommandOpenTimings = (System.Diagnostics.Stopwatch.GetElapsedTime(start, constructed).TotalMilliseconds,
+                System.Diagnostics.Stopwatch.GetElapsedTime(constructed, configured).TotalMilliseconds,
+                System.Diagnostics.Stopwatch.GetElapsedTime(configured).TotalMilliseconds);
+            commandOpened?.Invoke();
             return;
         }
         var window = surface == QuickSurface.Radial
@@ -151,6 +160,10 @@ internal sealed class QuickToolsFeature(QuickSurface surface, HotkeyService hotk
         var search = view.Search;
         var list = view.Results;
         var baseTools = AvailableTools().ToList();
+        var rows = new ObservableCollection<QuickAction>();
+        var grouped = new ListCollectionView(rows);
+        grouped.GroupDescriptions.Add(new PropertyGroupDescription(nameof(QuickAction.Kind)));
+        list.ItemsSource = grouped;
         var localItems = Array.Empty<QuickAction>();
         var indexedItems = Array.Empty<QuickAction>();
         var lastQuery = string.Empty;
@@ -199,9 +212,21 @@ internal sealed class QuickToolsFeature(QuickSurface surface, HotkeyService hotk
                 matches.AddRange(TopResults.Select(ranked, 60, order).Select(result => result.Item));
             }
             var selected = list.SelectedItem as QuickAction;
-            var grouped = new ListCollectionView(matches);
-            grouped.GroupDescriptions.Add(new PropertyGroupDescription(nameof(QuickAction.Kind)));
-            list.ItemsSource = grouped;
+            var retained = matches.ToHashSet();
+            for (int i = rows.Count - 1; i >= 0; i--)
+            {
+                if (retained.Contains(rows[i])) continue;
+                view.AnimateRowExit(rows[i]);
+                rows.RemoveAt(i);
+            }
+            for (int i = 0; i < matches.Count; i++)
+            {
+                var entry = matches[i];
+                if (i < rows.Count && rows[i] == entry) continue;
+                int old = rows.IndexOf(entry);
+                if (old >= 0) rows.Move(old, i);
+                else { rows.Insert(i, entry); view.QueueRowEntrance(entry); }
+            }
             var keep = lastQuery == query && lastCategory == category && selected is not null
                 ? matches.FindIndex(item => item.Category == selected.Category && item.Label == selected.Label && item.Search == selected.Search)
                 : -1;
@@ -345,12 +370,13 @@ internal sealed class QuickToolsFeature(QuickSurface surface, HotkeyService hotk
             }
             catch (Exception error) { SettingsStore.Log(error); }
         }
-        window.Loaded += (_, _) =>
+        window.Loaded += (_, _) => window.Dispatcher.InvokeAsync(() =>
         {
+            if (!window.IsVisible) return;
             mountedIndex = commandIndex ??= new CommandIndex();
             mountedIndex.PackageCatalogChanged += QueueLocalRefresh;
             _ = RefreshLocalAsync();
-        };
+        }, DispatcherPriority.Background);
         window.Closed += (_, _) =>
         {
             if (mountedIndex is not null)
@@ -369,7 +395,11 @@ internal sealed class QuickToolsFeature(QuickSurface surface, HotkeyService hotk
             }
             Execute(window, item);
         };
-        Update();
+        view.ShowCount(0);
+        window.Loaded += (_, _) => window.Dispatcher.InvokeAsync(() =>
+        {
+            if (window.IsVisible) Update();
+        }, DispatcherPriority.Background);
     }
 
     private static int MatchRank(QuickAction item, string query)
@@ -412,7 +442,7 @@ internal sealed class QuickToolsFeature(QuickSurface surface, HotkeyService hotk
     internal static IEnumerable<QuickAction> OrderFavorites(IEnumerable<QuickAction> tools, List<string> favorites) =>
         tools.OrderBy(tool => favorites.IndexOf(tool.Label) is var index && index >= 0 ? index : int.MaxValue);
 
-    private void OpenCommandShortcuts() => UtilityUi.Show(shortcutEditor, "Command Shortcuts", 530, 310,
+    private void OpenCommandShortcuts() => UtilityUi.Show(shortcutEditor, Dako.ShellStrings.Text("UtilityQuickToolsCommandShortcuts"), 530, 310,
         _ => CommandShortcuts.Build(settings, save), window => shortcutEditor = window);
 
     private static void Execute(Window window, QuickAction action)

@@ -9,7 +9,7 @@ using System.Windows.Data;
 using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
-using System.Windows.Media.Animation;
+using Dako.Motion;
 using System.Windows.Shell;
 using System.Windows.Threading;
 using Dako.Controls;
@@ -79,6 +79,7 @@ internal sealed class SettingsFrame : DockPanel
         searchArea.Children.Add(matches);
         tabs.Tag = searchArea;
         IEnumerable<(TabItem Tab, FrameworkElement Row, string Label)>? index = null;
+        TrackSidebar(tabs);
         search.Editor.TextChanged += (_, _) =>
         {
             string query = search.Editor.Text.Trim();
@@ -114,6 +115,40 @@ internal sealed class SettingsFrame : DockPanel
             args.Handled = true;
         };
         Children.Add(tabs);
+    }
+
+    private static void TrackSidebar(TabControl tabs)
+    {
+        SelectionAdorner? outline = null;
+        AdornerLayer? layer = null;
+        tabs.Loaded += (_, _) =>
+        {
+            layer = AdornerLayer.GetAdornerLayer(tabs);
+            if (layer is null) return;
+            outline = new SelectionAdorner(tabs);
+            layer.Add(outline);
+            tabs.LayoutUpdated += Reposition;
+            Reposition(null, EventArgs.Empty);
+        };
+        tabs.Unloaded += (_, _) =>
+        {
+            tabs.LayoutUpdated -= Reposition;
+            if (outline is not null) layer?.Remove(outline);
+            outline = null;
+            layer = null;
+        };
+        tabs.SelectionChanged += (_, e) => { if (e.OriginalSource == tabs) Reposition(null, EventArgs.Empty); };
+
+        void Reposition(object? sender, EventArgs e)
+        {
+            if (outline is null) return;
+            if (tabs.SelectedItem is not TabItem item || !tabs.IsAncestorOf(item) || item.ActualHeight <= 0)
+            {
+                outline.Indicator.Move(Rect.Empty);
+                return;
+            }
+            outline.Indicator.Move(item.TransformToAncestor(tabs).TransformBounds(new Rect(item.RenderSize)));
+        }
     }
 
     internal static void Decorate(TabControl tabs)
@@ -196,9 +231,14 @@ internal sealed class SettingsFrame : DockPanel
         if (layer is null) return;
         var highlight = new RowHighlight(row) { IsHitTestVisible = false };
         layer.Add(highlight);
-        var fade = new DoubleAnimation(.35, 0, TimeSpan.FromMilliseconds(600));
+        if (Theme.Environment.Motion == MotionLevel.Off || Theme.Environment.ContrastActive)
+        {
+            layer.Remove(highlight);
+            return;
+        }
+        var fade = Tokens.Fade(.35, 0, Tokens.PanelFade);
         fade.Completed += (_, _) => layer.Remove(highlight);
-        highlight.BeginAnimation(OpacityProperty, fade);
+        MotionEffects.Apply(highlight, OpacityProperty, fade);
     }
 
     private sealed class RowHighlight(FrameworkElement row) : Adorner(row)

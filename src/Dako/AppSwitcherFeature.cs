@@ -1,4 +1,5 @@
 using System;
+using Dako.Motion;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Linq;
@@ -185,7 +186,14 @@ internal sealed class AppSwitcherFeature(InputHookService input, HotkeyService h
         overlay = popup;
         hoverAnchor = Forms.Cursor.Position;
         popup.WindowStartupLocation = WindowStartupLocation.Manual;
-        popup.Loaded += (_, _) => { SizeToGrid(); items?.Reveal(false); };
+        popup.Loaded += (_, _) =>
+        {
+            SizeToGrid();
+            items?.Reveal(false);
+            if (items is null) return;
+            for (int i = 0; i < Math.Min(8, items.Items.Count); i++)
+                if (items.Items[i] is SwitcherTile tile) tile.Enter(i);
+        };
         popup.DpiChanged += (_, _) => popup.Dispatcher.BeginInvoke(() =>
         {
             if (overlay == popup)
@@ -354,7 +362,14 @@ internal sealed class AppSwitcherFeature(InputHookService input, HotkeyService h
         var selectedDisplay = displayFilter?.SelectedIndex > 0 ? displayFilter.SelectedItem as string : null;
         var alive = windows.Select(window => window.Handle).ToHashSet();
         foreach (var handle in tiles.Keys.Where(handle => !alive.Contains(handle)).ToArray())
+        {
+            var ended = tiles[handle];
             tiles.Remove(handle);
+            if (!items.Items.Contains(ended) || !ended.IsVisible || Theme.Environment.Motion == MotionLevel.Off ||
+                Theme.Environment.ContrastActive) continue;
+            var currentGallery = items;
+            ended.Exit(() => FinishTileExit(currentGallery, ended));
+        }
         var desired = new List<SwitcherTile>();
         foreach (var window in windows)
         {
@@ -379,9 +394,9 @@ internal sealed class AppSwitcherFeature(InputHookService input, HotkeyService h
 
         var visible = desired.ToHashSet();
         for (var index = items.Items.Count - 1; index >= 0; index--)
-            if (items.Items[index] is SwitcherTile tile && !visible.Contains(tile))
+            if (items.Items[index] is SwitcherTile tile && !tile.Departing && !visible.Contains(tile))
                 items.Items.RemoveAt(index);
-        for (var index = 0; index < desired.Count; index++)
+        for (var index = 0; index < desired.Count && !items.Items.OfType<SwitcherTile>().Any(tile => tile.Departing); index++)
         {
             if (index < items.Items.Count && ReferenceEquals(items.Items[index], desired[index]))
                 continue;
@@ -396,6 +411,18 @@ internal sealed class AppSwitcherFeature(InputHookService input, HotkeyService h
         items.Reveal(false);
         if (emptyResults is not null)
             emptyResults.Visibility = items.Items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void FinishTileExit(SwitcherGallery gallery, SwitcherTile tile)
+    {
+        if (!ReferenceEquals(items, gallery)) return;
+        var siblings = gallery.Items.OfType<SwitcherTile>().Where(item => item != tile && item.IsLoaded)
+            .ToDictionary(item => item, item => item.TranslatePoint(new Point(), gallery));
+        gallery.Items.Remove(tile);
+        Populate(IntPtr.Zero);
+        gallery.UpdateLayout();
+        foreach (var (item, before) in siblings)
+            if (gallery.IsAncestorOf(item)) item.MoveFrom(before - item.TranslatePoint(new Point(), gallery));
     }
 
     private void Step(int direction)

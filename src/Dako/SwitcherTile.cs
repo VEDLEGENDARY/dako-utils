@@ -4,7 +4,9 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Media;
-using System.Windows.Media.Animation;
+using System.Windows.Media.Imaging;
+using Dako.Motion;
+using Dako.Material;
 
 namespace Dako;
 
@@ -22,6 +24,11 @@ internal sealed class SwitcherTile : ListBoxItem
     private readonly TextBlock? subtitle;
     private readonly bool minimized;
     private bool highContrast;
+    private readonly TranslateTransform lift = new();
+    private readonly TranslateTransform reflow = new();
+    private readonly SpringDriver hover;
+    private readonly WindowPreview? preview;
+    internal bool Departing { get; private set; }
 
     internal DesktopWindow Entry { get; private set; }
     private readonly Button close;
@@ -45,6 +52,9 @@ internal sealed class SwitcherTile : ListBoxItem
         minimized = WindowService.TryGetPlacement(window.Handle, out var placement) &&
             placement.ShowCommand is 2 or 6 or 7 or 11;
         layout = new Grid();
+        var glow = new ArtworkGlow();
+        glow.SetTint(IslandMedia.ReadArtworkTint(icon as BitmapSource));
+        layout.Children.Add(glow);
         var parts = new DockPanel { Margin = new Thickness(simple ? 6 : 8) };
         layout.Children.Add(parts);
         var labels = new StackPanel { Margin = new Thickness(0, simple ? 4 : 10, 0, 0), Height = simple ? 18 : 32 };
@@ -69,7 +79,7 @@ internal sealed class SwitcherTile : ListBoxItem
         else
         {
             var media = new Grid { Margin = new Thickness(0, 20, 0, 0) };
-            var preview = new WindowPreview(window.Handle, minimized ? (byte)179 : (byte)255, new Thickness(3, 3, 3, 24))
+            preview = new WindowPreview(window.Handle, minimized ? (byte)179 : (byte)255, new Thickness(3, 3, 3, 24))
             {
                 BorderThickness = new Thickness(1),
                 CornerRadius = new CornerRadius(10),
@@ -108,20 +118,23 @@ internal sealed class SwitcherTile : ListBoxItem
         layout.Children.Add(close);
         MouseEnter += (_, _) => ShowClose(true);
         MouseLeave += (_, _) => ShowClose(false);
+        IsVisibleChanged += (_, _) => { if (!IsVisible) hover?.SnapTo(0); };
 
         card = new Border { CornerRadius = new CornerRadius(16), Child = layout };
+        var transforms = new TransformGroup();
+        transforms.Children.Add(lift);
+        transforms.Children.Add(reflow);
+        card.RenderTransform = transforms;
+        hover = new SpringDriver(0, Tokens.Glide, value => { lift.Y = value; preview?.SyncMotion(); });
         Content = card;
         ApplyContrast(Theme.Environment.HighContrast);
 
         void ShowClose(bool show)
         {
             close.IsHitTestVisible = show;
-            double from = close.Opacity;
-            double to = show ? 1 : 0;
-            close.Opacity = to;
-            close.BeginAnimation(OpacityProperty, Theme.Environment.MotionOn
-                ? new DoubleAnimation(from, to, TimeSpan.FromMilliseconds(120)) { FillBehavior = FillBehavior.Stop }
-                : null);
+            MotionEffects.Opacity(close, show ? 1 : 0);
+            if (highContrast) hover?.SnapTo(0);
+            else hover?.To(show ? -4 : 0);
         }
     }
 
@@ -146,9 +159,40 @@ internal sealed class SwitcherTile : ListBoxItem
 
     private void UpdateSelectionColors()
     {
-        card.SetResourceReference(Border.BackgroundProperty, IsSelected && highContrast ? "ShellSelection" : "Fill.Control");
-        title.SetResourceReference(TextBlock.ForegroundProperty, IsSelected ? "Selection.Text" : "Label.Primary");
-        subtitle?.SetResourceReference(TextBlock.ForegroundProperty, IsSelected ? "Selection.Text" : "Label.Secondary");
+        card.SetResourceReference(StateSurface.FillProperty, IsSelected && highContrast ? "ShellSelection" : "Fill.Control");
+        title.SetResourceReference(StateSurface.InkProperty, IsSelected ? "Selection.Text" : "Label.Primary");
+        subtitle?.SetResourceReference(StateSurface.InkProperty, IsSelected ? "Selection.Text" : "Label.Secondary");
+    }
+
+    internal void Enter(int index)
+    {
+        MotionEffects.Enter(card, index);
+        if (Theme.Environment.Motion != MotionLevel.Full || Theme.Environment.ContrastActive) return;
+        var motion = SpringAnimation.Bake(Tokens.Settle.Retarget(9, 0, 0), .08,
+            double.NegativeInfinity, double.PositiveInfinity, delay: Tokens.Stagger(index));
+        MotionEffects.Apply(reflow, TranslateTransform.YProperty, motion);
+        preview?.FollowMotion(motion.Duration.TimeSpan);
+    }
+
+    internal void MoveFrom(Vector shift)
+    {
+        if (Theme.Environment.Motion != MotionLevel.Full || !IsVisible || shift.LengthSquared < .25) return;
+        var x = SpringAnimation.Bake(Tokens.Settle, shift.X + reflow.X, 0, tolerance: .08);
+        var y = SpringAnimation.Bake(Tokens.Settle, shift.Y + reflow.Y, 0, tolerance: .08);
+        MotionEffects.Apply(reflow, TranslateTransform.XProperty, x);
+        MotionEffects.Apply(reflow, TranslateTransform.YProperty, y);
+        preview?.FollowMotion(x.Duration.TimeSpan > y.Duration.TimeSpan ? x.Duration.TimeSpan : y.Duration.TimeSpan);
+    }
+
+    internal void Exit(Action complete)
+    {
+        Departing = true;
+        IsHitTestVisible = false;
+        hover.Dispose();
+        preview?.Dispose();
+        var fade = Tokens.Fade(card.Opacity, 0);
+        fade.Completed += (_, _) => complete();
+        MotionEffects.Apply(card, OpacityProperty, fade);
     }
 
     internal static bool IsCloseButton(DependencyObject source, SwitcherTile tile)

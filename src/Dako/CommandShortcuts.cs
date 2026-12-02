@@ -35,9 +35,9 @@ internal static class CommandShortcuts
         var target = new TextBox { MaxLength = 2048 };
         var status = UtilityUi.Text(string.Empty);
         panel.Children.Add(list);
-        panel.Children.Add(UtilityUi.Text("Name"));
+        panel.Children.Add(UtilityUi.Text(Dako.ShellStrings.Text("UtilityCommandShortcutsName")));
         panel.Children.Add(name);
-        panel.Children.Add(UtilityUi.Text("File, folder, or link"));
+        panel.Children.Add(UtilityUi.Text(Dako.ShellStrings.Text("UtilityCommandShortcutsFileFolderOrLink")));
         panel.Children.Add(target);
         System.Windows.Automation.AutomationProperties.SetName(name, "Shortcut name");
         System.Windows.Automation.AutomationProperties.SetName(target, "Shortcut target");
@@ -57,26 +57,26 @@ internal static class CommandShortcuts
                 target.Text = item.Target;
             }
         };
-        buttons.Children.Add(UtilityUi.Button("New", () =>
+        buttons.Children.Add(UtilityUi.Button(Dako.ShellStrings.Text("SnippetNew"), () =>
         {
             list.SelectedItem = null;
             name.Clear();
             target.Clear();
             name.Focus();
         }));
-        buttons.Children.Add(UtilityUi.Button("Choose File…", () =>
+        buttons.Children.Add(UtilityUi.Button(Dako.ShellStrings.Text("UtilityCommandShortcutsChooseFile"), () =>
         {
             var dialog = new Microsoft.Win32.OpenFileDialog { Filter = "All files (*.*)|*.*" };
             if (dialog.ShowDialog() == true)
                 target.Text = dialog.FileName;
         }));
-        buttons.Children.Add(UtilityUi.Button("Choose Folder…", () =>
+        buttons.Children.Add(UtilityUi.Button(Dako.ShellStrings.Text("IslandDownloadChooseFolder"), () =>
         {
             var dialog = new Microsoft.Win32.OpenFolderDialog();
             if (dialog.ShowDialog() == true)
                 target.Text = dialog.FolderName;
         }));
-        buttons.Children.Add(UtilityUi.Button("Save", () =>
+        buttons.Children.Add(UtilityUi.Button(Dako.ShellStrings.Text("SnippetSave"), () =>
         {
             var label = name.Text.Trim();
             var destination = target.Text.Trim();
@@ -105,7 +105,7 @@ internal static class CommandShortcuts
             status.Text = read().CommandShortcuts.Any(item => item.Name == label && item.Target == destination)
                 ? "Shortcut saved." : "The shortcut could not be saved.";
         }));
-        buttons.Children.Add(UtilityUi.Button("Remove", () =>
+        buttons.Children.Add(UtilityUi.Button(Dako.ShellStrings.Text("UtilityCommandShortcutsRemove"), () =>
         {
             if (list.SelectedItem is not CommandShortcut item)
                 return;

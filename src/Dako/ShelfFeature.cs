@@ -1,4 +1,9 @@
 using System;
+using Dako.Controls;
+using Dako.Icons;
+using Dako.Motion;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using System.Collections.Specialized;
 using System.IO;
 using System.Linq;
@@ -6,7 +11,6 @@ using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
-using System.Windows.Media.Imaging;
 using Forms = System.Windows.Forms;
 using static Dako.ShellStrings;
 
@@ -181,10 +185,55 @@ internal sealed class ShelfFeature(HotkeyService hotkeys, Func<AppSettings> read
         return read().ShelfItems.Any(entry => entry.Id == item.Id);
     }
 
+    private static RichRow PresentShelfItem(ShelfItem item)
+    {
+        if (item.OwnsScreenshot && item.Files is { Length: > 0 } files)
+        {
+            try
+            {
+                var image = new BitmapImage();
+                image.BeginInit();
+                image.CacheOption = BitmapCacheOption.OnLoad;
+                image.DecodePixelWidth = 40;
+                image.UriSource = new Uri(files[0], UriKind.Absolute);
+                image.EndInit();
+                image.Freeze();
+                return new(item.Label, Icon.Capture, Thumbnail: image);
+            }
+            catch (Exception error) when (error is IOException or NotSupportedException or UriFormatException)
+            {
+                return new(item.Label, Icon.Capture);
+            }
+        }
+        if (item.Files?.Length > 0) return new(item.Label, Icon.File);
+        if (Uri.TryCreate(item.Text, UriKind.Absolute, out var link) && link.Scheme is "https" or "http")
+            return new(link.Host + " · " + item.Label, Icon.Network);
+        if (item.Text is { Length: 7 } color && color[0] == '#' &&
+            uint.TryParse(color.AsSpan(1), System.Globalization.NumberStyles.HexNumber, null, out uint rgb))
+        {
+            var brush = new SolidColorBrush(System.Windows.Media.Color.FromRgb((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb));
+            brush.Freeze();
+            return new(item.Label, Icon.Brightness, brush);
+        }
+        return new(item.Label, Icon.Note);
+    }
+
+    private static void AnimateDropTarget(FrameworkElement target)
+    {
+        var scale = new ScaleTransform(1, 1);
+        var motion = new SpringDriver(1, Tokens.Glide, value => scale.ScaleX = scale.ScaleY = value, .001);
+        target.RenderTransformOrigin = new Point(.5, .5);
+        target.RenderTransform = scale;
+        target.DragEnter += (_, _) => motion.To(1.015);
+        target.DragLeave += (_, _) => motion.To(1);
+        target.Drop += (_, _) => { motion.SnapTo(1.025); motion.To(1, Tokens.Settle); };
+        target.Unloaded += (_, _) => motion.SnapTo(1);
+    }
+
     private FrameworkElement Build(Window window)
     {
         var root = new DockPanel { Margin = new Thickness(14), AllowDrop = true, Background = System.Windows.Media.Brushes.Transparent };
-        var header = UtilityUi.Text("Drop files, text, or links here", 17);
+        var header = UtilityUi.Text(Dako.ShellStrings.Text("UtilityShelfDropFilesTextOrLinks"), 17);
         DockPanel.SetDock(header, Dock.Top);
         root.Children.Add(header);
         var search = new TextBox { ToolTip = "Search Shelf", Margin = new Thickness(0, 0, 0, 6), Style = OverlayHost.ShellStyle("ShellSearch") };
@@ -195,7 +244,7 @@ internal sealed class ShelfFeature(HotkeyService hotkeys, Func<AppSettings> read
         System.Windows.Automation.AutomationProperties.SetName(filter, "Shelf item type");
         DockPanel.SetDock(filter, Dock.Top);
         root.Children.Add(filter);
-        var count = UtilityUi.Text("");
+        var count = UtilityUi.Text(string.Empty);
         DockPanel.SetDock(count, Dock.Top);
         root.Children.Add(count);
         var controls = new WrapPanel();
@@ -204,20 +253,18 @@ internal sealed class ShelfFeature(HotkeyService hotkeys, Func<AppSettings> read
         var additions = new WrapPanel { Margin = new Thickness(0, 5, 0, 2) };
         DockPanel.SetDock(additions, Dock.Top);
         root.Children.Add(additions);
-        var summary = UtilityUi.Text("");
+        var summary = UtilityUi.Text(string.Empty);
         summary.MaxHeight = 40;
         DockPanel.SetDock(summary, Dock.Bottom);
         root.Children.Add(summary);
-        var list = new ListBox { DisplayMemberPath = nameof(ShelfItem.Label), Style = OverlayHost.ShellStyle("ShellList") };
+        var list = new RichList<ShelfItem, Guid>(item => item.Id, PresentShelfItem);
         root.Children.Add(list);
         void Refresh()
         {
-            var selected = (list.SelectedItem as ShelfItem)?.Id;
             var items = read().ShelfItems;
             var matches = items.Where(item => Matches(item, search.Text.Trim()) && MatchesType(item, filter.SelectedIndex)).ToArray();
-            list.ItemsSource = matches;
-            list.SelectedItem = matches.FirstOrDefault(item => item.Id == selected);
-            count.Text = $"Showing {matches.Length} of {items.Count} items";
+            list.Reconcile(matches);
+            count.Text = string.Format(Text("UtilityShelfShowingItems"), matches.Length, items.Count);
         }
         search.TextChanged += (_, _) => Refresh();
         filter.SelectionChanged += (_, _) => Refresh();
@@ -252,10 +299,11 @@ internal sealed class ShelfFeature(HotkeyService hotkeys, Func<AppSettings> read
         };
         root.DragOver += OnDragOver;
         root.Drop += OnDrop;
-        var status = UtilityUi.Text("");
+        AnimateDropTarget(root);
+        var status = UtilityUi.Text(string.Empty);
         DockPanel.SetDock(status, Dock.Bottom);
         root.Children.Insert(root.Children.Count - 1, status);
-        additions.Children.Add(UtilityUi.Button("Add Clipboard", () =>
+        additions.Children.Add(UtilityUi.Button(Dako.ShellStrings.Text("UtilityShelfAddClipboard"), () =>
         {
             if (Clipboard.GetDataObject() is not { } data || ReadItem(data) is not { } item)
             {
@@ -265,13 +313,13 @@ internal sealed class ShelfFeature(HotkeyService hotkeys, Func<AppSettings> read
             Add(item);
             status.Text = read().ShelfItems.Any(entry => entry.Id == item.Id) ? "Added to Shelf." : "Could not save Shelf item.";
         }));
-        additions.Children.Add(UtilityUi.Button("Add Files…", () =>
+        additions.Children.Add(UtilityUi.Button(Dako.ShellStrings.Text("UtilityShelfAddFiles"), () =>
         {
             var dialog = new Microsoft.Win32.OpenFileDialog { Multiselect = true };
             if (dialog.ShowDialog(window) == true)
                 AddPaths(dialog.FileNames);
         }));
-        additions.Children.Add(UtilityUi.Button("Add Folder…", () =>
+        additions.Children.Add(UtilityUi.Button(Dako.ShellStrings.Text("UtilityShelfAddFolder"), () =>
         {
             var dialog = new Microsoft.Win32.OpenFolderDialog();
             if (dialog.ShowDialog(window) == true)
@@ -298,8 +346,8 @@ internal sealed class ShelfFeature(HotkeyService hotkeys, Func<AppSettings> read
             else if (Uri.TryCreate(item.Text, UriKind.Absolute, out var uri) && uri.Scheme is "https" or "http")
                 UtilityUi.ShellOpen(uri.AbsoluteUri);
         }
-        var copyButton = UtilityUi.Button("Copy", CopySelected);
-        var openButton = UtilityUi.Button("Open", OpenSelected);
+        var copyButton = UtilityUi.Button(Dako.ShellStrings.Text("Copy"), CopySelected);
+        var openButton = UtilityUi.Button(Dako.ShellStrings.Text("CommandOpenApp"), OpenSelected);
         controls.Children.Add(copyButton);
         controls.Children.Add(openButton);
         list.PreviewKeyDown += (_, keys) =>
@@ -312,7 +360,7 @@ internal sealed class ShelfFeature(HotkeyService hotkeys, Func<AppSettings> read
                 return;
             keys.Handled = true;
         };
-        var showFolder = UtilityUi.Button("Open Containing Folder", () =>
+        var showFolder = UtilityUi.Button(Dako.ShellStrings.Text("UtilityShelfOpenContainingFolder"), () =>
         {
             if (list.SelectedItem is ShelfItem { Files: [var file] } &&
                 Path.IsPathFullyQualified(file) && Path.GetDirectoryName(file) is { } directory && Directory.Exists(directory))
@@ -321,7 +369,7 @@ internal sealed class ShelfFeature(HotkeyService hotkeys, Func<AppSettings> read
         showFolder.IsEnabled = false;
         list.SelectionChanged += (_, _) => showFolder.IsEnabled = list.SelectedItem is ShelfItem { Files.Length: 1 };
         controls.Children.Add(showFolder);
-        controls.Children.Add(UtilityUi.Button("Remove", () =>
+        controls.Children.Add(UtilityUi.Button(Dako.ShellStrings.Text("UtilityCommandShortcutsRemove"), () =>
         {
             if (list.SelectedItem is ShelfItem item)
             {

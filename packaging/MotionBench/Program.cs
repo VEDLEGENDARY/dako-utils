@@ -1,0 +1,300 @@
+using System.IO;
+using System.Diagnostics;
+using System.ComponentModel;
+using System.Windows.Media;
+using System.Windows.Input;
+using RadialPath = System.Windows.Shapes.Path;
+using System.Reflection;
+using System.Runtime.Loader;
+using System.Windows;
+using System.Windows.Controls;
+using Windows.Media.MediaProperties;
+using Windows.Media.Playback;
+using MediaPlayer = Windows.Media.Playback.MediaPlayer;
+using Windows.Storage;
+
+internal static class Program
+{
+    private const BindingFlags Members = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance;
+    private static Assembly dako = null!;
+
+    [STAThread]
+    private static void Main(string[] args)
+    {
+        if (args is ["composition", var kind, var compositionReady])
+        {
+            CompositionSpike.Run(kind, compositionReady);
+            return;
+        }
+        if (args is ["windows", var ready])
+        {
+            FixtureWindows(ready);
+            return;
+        }
+        if (args.Length != 4) throw new ArgumentException("Expected Dako.dll, scenario, ready file and profile path.");
+        var folder = Path.GetDirectoryName(Path.GetFullPath(args[0]))!;
+        AssemblyLoadContext.Default.Resolving += (_, name) =>
+        {
+            var path = Path.Combine(folder, name.Name + ".dll");
+            return File.Exists(path) ? AssemblyLoadContext.Default.LoadFromAssemblyPath(path) : null;
+        };
+        dako = AssemblyLoadContext.Default.LoadFromAssemblyPath(Path.Combine(folder, "Dako.dll"));
+
+        string profile = Path.GetFullPath(args[3]);
+        Directory.CreateDirectory(profile);
+        Environment.SetEnvironmentVariable("DAKO_TEST_PROFILE", profile);
+        Environment.SetEnvironmentVariable("DAKO_SHARED_SETTINGS", null);
+        File.WriteAllText(Path.Combine(profile, "settings.json"), """
+            {"Version":1,"InstalledFeatures":["dynamic-island","command-bar","radial-menu","app-switcher"],
+            "IslandTopBar":false,"IslandLiveSpectrum":true,"IslandShowLiveAgents":false,"SwitcherTakeover":false}
+            """);
+        Type("Program").GetProperty("IslandPreview", Members)!.SetValue(null, true);
+        var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+        using var scheduler = Create("UiScheduler");
+        using var theme = Create("Theme.ThemeService", app);
+        using var tray = Create("TrayApp");
+        int exit = 0;
+        app.Startup += async (_, _) =>
+        {
+            try { await Run(tray, args[1], args[2], profile); }
+            catch (Exception error) { Console.Error.WriteLine(error); exit = 1; }
+            finally { app.Shutdown(exit); }
+        };
+        Environment.ExitCode = app.Run();
+    }
+
+    private static async Task Run(object tray, string scenario, string ready, string profile)
+    {
+        var registry = Field(tray, "features");
+        object Feature(string name) => Call(registry, "Active", name)
+            ?? throw new InvalidOperationException($"Feature {name} did not start.");
+        var island = Feature("dynamic-island");
+        await Task.Delay(750);
+        var islandWindow = (Window)Field(island, "window");
+        if (!islandWindow.IsVisible) throw new InvalidOperationException("The Island must be visible.");
+        using var player = scenario == "music" ? await StartAudio(profile) : null;
+        if (player is not null)
+        {
+            for (int tries = 0; tries < 30 && (OptionalField(island, "compactMusic") as FrameworkElement)?.IsVisible != true; tries++)
+                await Task.Delay(200);
+            var compact = OptionalField(island, "compactMusic") as FrameworkElement;
+            if (compact?.IsVisible != true) throw new InvalidOperationException("Dako did not show the playing media fixture.");
+        }
+        File.WriteAllText(ready, Environment.ProcessId.ToString());
+        await Task.Delay(TimeSpan.FromSeconds(3));
+        var body = (FrameworkElement)Field(island, "capsule");
+        var sizingPlate = OptionalField(body, "layout") as FrameworkElement ?? body;
+        int sizeChanges = 0;
+        double? highlightDelay = null;
+        double? commandReady = null;
+        (double Construct, double Configure, double Present)? commandPhases = null;
+        SizeChangedEventHandler sizeChanged = (_, _) => sizeChanges++;
+        sizingPlate.SizeChanged += sizeChanged;
+        var samples = new List<(long Tick, double Timeline, int Layouts)>(4400);
+        var workingSet = new List<(int Leg, long PrivateBytes, long ManagedBytes)>();
+        using var process = Process.GetCurrentProcess();
+        long start = Stopwatch.GetTimestamp();
+        int layouts = 0;
+        var root = (FrameworkElement)islandWindow.Content;
+        EventHandler layout = (_, _) => layouts++;
+        EventHandler rendering = (_, e) =>
+        {
+            double timeline = ((RenderingEventArgs)e).RenderingTime.TotalMilliseconds;
+            if (samples.Count == 0 || samples[^1].Timeline != timeline)
+            {
+                samples.Add((Stopwatch.GetTimestamp(), timeline, layouts));
+                layouts = 0;
+            }
+        };
+        root.LayoutUpdated += layout;
+        CompositionTarget.Rendering += rendering;
+        switch (scenario)
+        {
+            case "island":
+                island.GetType().GetProperty("pinned", Members)!.SetValue(island, true);
+                for (int i = 0; i < 20; i++)
+                {
+                    Call(island, "SetExpanded", true);
+                    await Task.Delay(600);
+                    Call(island, "SetExpanded", false);
+                    await Task.Delay(600);
+                }
+                break;
+            case "music":
+                await Task.Delay(TimeSpan.FromSeconds(60));
+                break;
+            case "split":
+                for (int i = 0; i < 100; i++)
+                {
+                    Call(body, "SetActivities", i % 2 == 0, false);
+                    await Task.Delay(600);
+                    if ((i + 1) % 10 == 0)
+                    {
+                        GC.Collect();
+                        process.Refresh();
+                        workingSet.Add((i + 1, process.PrivateMemorySize64, GC.GetTotalMemory(false)));
+                    }
+                }
+                break;
+            case "switcher":
+                var switcher = Feature("app-switcher");
+                Call(switcher, "ShowPicker", IntPtr.Zero, 0);
+                await Task.Delay(2000);
+                break;
+            case "command":
+                var command = Feature("command-bar");
+                long requested = Stopwatch.GetTimestamp();
+                Call(command, "Open");
+                if (command.GetType().GetProperty("CommandOpenTimings", Members)?.GetValue(command) is ValueTuple<double, double, double> phases)
+                    commandPhases = phases;
+                var overlay = (Window)Field(command, "overlay");
+                var search = (TextBox)Field(((Border)overlay.Content).Child, "Search");
+                for (int i = 0; i < 8 && (!search.IsKeyboardFocused || search.ActualWidth <= 0); i++)
+                    await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Loaded);
+                if (search.IsKeyboardFocused && search.ActualWidth > 0)
+                    commandReady = Stopwatch.GetElapsedTime(requested).TotalMilliseconds;
+                foreach (char c in "1234*2")
+                {
+                    search.AppendText(c.ToString());
+                    await Task.Delay(90);
+                }
+                await Task.Delay(600);
+                overlay.Close();
+                await Task.Delay(400);
+                break;
+            case "radial":
+                var radial = Feature("radial-menu");
+                Call(radial, "Open");
+                if (OptionalField(radial, "overlay") is not Window radialWindow)
+                    throw new InvalidOperationException("The radial window did not open.");
+                await Task.Delay(400);
+                var slots = Visuals((DependencyObject)radialWindow.Content).OfType<Button>().Where(b => b.Width == 56).Take(2).ToArray();
+                var wedge = Visuals((DependencyObject)radialWindow.Content).OfType<RadialPath>().First();
+                Enter(slots[0]);
+                await Task.Delay(420);
+                var selectedVisual = wedge.RenderTransform is RotateTransform ? (DependencyObject)wedge.RenderTransform : wedge;
+                var changed = DependencyPropertyDescriptor.FromProperty(
+                    selectedVisual is RotateTransform ? RotateTransform.AngleProperty : UIElement.OpacityProperty, selectedVisual.GetType());
+                long request = 0;
+                EventHandler sample = (_, _) => highlightDelay ??= Stopwatch.GetElapsedTime(request).TotalMilliseconds;
+                changed.AddValueChanged(selectedVisual, sample);
+                try
+                {
+                    request = Stopwatch.GetTimestamp();
+                    Enter(slots[1]);
+                    await Task.Delay(1000);
+                }
+                finally { changed.RemoveValueChanged(selectedVisual, sample); }
+                break;
+            case "sheen":
+            case "sheen-control":
+                var picker = Feature("command-bar");
+                Call(picker, "Open");
+                var surface = ((Window)Field(picker, "overlay")).Content;
+                surface.GetType().GetProperty("PointerSheen", Members)!.SetValue(surface, scenario == "sheen");
+                Call(surface, "SetSheenActive", true);
+                for (int i = 0; i < 160; i++)
+                {
+                    Call(surface, "MoveSheen", new Point(100 + 70 * Math.Sin(i * .11), 32 + 18 * Math.Cos(i * .13)));
+                    await Task.Delay(16);
+                }
+                break;
+            default: throw new ArgumentException($"Unknown scenario {scenario}.");
+        }
+        CompositionTarget.Rendering -= rendering;
+        root.LayoutUpdated -= layout;
+        sizingPlate.SizeChanged -= sizeChanged;
+        File.WriteAllText(ready + ".size", sizeChanges.ToString());
+        if (commandPhases is { } phasesResult)
+            File.WriteAllText(ready + ".phases", FormattableString.Invariant($"{phasesResult.Construct:F4},{phasesResult.Configure:F4},{phasesResult.Present:F4}"));
+        if (commandReady is { } readyMs) File.WriteAllText(ready + ".usable", FormattableString.Invariant($"{readyMs:F4}"));
+        if (highlightDelay is { } latency) File.WriteAllText(ready + ".latency", FormattableString.Invariant($"{latency:F4}"));
+        if (workingSet.Count > 0)
+            File.WriteAllLines(ready + ".memory.csv", new[] { "Leg,PrivateBytes,ManagedBytes" }.Concat(workingSet.Select(sample =>
+                FormattableString.Invariant($"{sample.Leg},{sample.PrivateBytes},{sample.ManagedBytes}"))));
+        using (var rows = new StreamWriter(ready + ".wpf.csv"))
+        {
+            rows.WriteLine("ElapsedMs,CallbackDeltaMs,TimelineDeltaMs,LayoutNotifications");
+            var last = (Tick: start, Timeline: 0d, Layouts: 0);
+            foreach (var sample in samples)
+            {
+                double elapsed = Stopwatch.GetElapsedTime(start, sample.Tick).TotalMilliseconds;
+                double gap = Stopwatch.GetElapsedTime(last.Tick, sample.Tick).TotalMilliseconds;
+                double timeline = last.Timeline == 0 ? 0 : sample.Timeline - last.Timeline;
+                rows.WriteLine(FormattableString.Invariant($"{elapsed:F4},{gap:F4},{timeline:F4},{sample.Layouts}"));
+                last = sample;
+            }
+        }
+        File.WriteAllText(ready + ".done", scenario);
+        // Keep the same process alive through the tail of the ETW capture.
+        await Task.Delay(TimeSpan.FromSeconds(8));
+    }
+
+    private static void Enter(UIElement slot) =>
+        slot.RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice, Environment.TickCount) { RoutedEvent = Mouse.MouseEnterEvent });
+
+    private static IEnumerable<DependencyObject> Visuals(DependencyObject root)
+    {
+        yield return root;
+        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+            foreach (var child in Visuals(VisualTreeHelper.GetChild(root, i))) yield return child;
+    }
+
+    private static void FixtureWindows(string ready)
+    {
+        var app = new Application();
+        for (int i = 0; i < 30; i++)
+        {
+            var window = new Window { Title = $"Motion benchmark window {i + 1}", Width = 250, Height = 125,
+                Left = 30 + (i % 6) * 115, Top = 160 + (i / 6) * 70, ShowActivated = false,
+                Content = new TextBlock { Text = $"Test window {i + 1}", Margin = new Thickness(12) } };
+            window.Show();
+        }
+        File.WriteAllText(ready, Environment.ProcessId.ToString());
+        app.Run();
+    }
+
+    private static async Task<MediaPlayer> StartAudio(string profile)
+    {
+        string path = Path.Combine(profile, "tone.wav");
+        const int sampleRate = 16000, samples = sampleRate * 4;
+        using (var writer = new BinaryWriter(File.Create(path)))
+        {
+            writer.Write("RIFF"u8);
+            writer.Write(36 + samples * 2);
+            writer.Write("WAVEfmt "u8);
+            writer.Write(16);
+            writer.Write((short)1);
+            writer.Write((short)1);
+            writer.Write(sampleRate);
+            writer.Write(sampleRate * 2);
+            writer.Write((short)2);
+            writer.Write((short)16);
+            writer.Write("data"u8);
+            writer.Write(samples * 2);
+            for (int i = 0; i < samples; i++)
+            {
+                double t = i / (double)sampleRate;
+                writer.Write((short)((Math.Sin(2 * Math.PI * 220 * t) + Math.Sin(2 * Math.PI * 443 * t)) *
+                    (450 + 300 * Math.Sin(2 * Math.PI * 2 * t))));
+            }
+        }
+        var item = new MediaPlaybackItem(Windows.Media.Core.MediaSource.CreateFromStorageFile(await StorageFile.GetFileFromPathAsync(path)));
+        var info = item.GetDisplayProperties();
+        info.Type = Windows.Media.MediaPlaybackType.Music;
+        info.MusicProperties.Title = "Dako benchmark tone";
+        item.ApplyDisplayProperties(info);
+        var player = new MediaPlayer { Source = item, IsLoopingEnabled = true, Volume = .1 };
+        player.Play();
+        return player;
+    }
+
+    private static Type Type(string name) => dako.GetType("Dako." + name, throwOnError: true)!;
+    private static IDisposable Create(string name, params object[] args) =>
+        (IDisposable)Activator.CreateInstance(Type(name), Members, null, args, null)!;
+    private static object? OptionalField(object target, string name) => target.GetType().GetField(name, Members)?.GetValue(target);
+    private static object Field(object target, string name) => OptionalField(target, name)
+        ?? throw new InvalidOperationException($"{target.GetType().Name}.{name} is unavailable.");
+    private static object? Call(object instance, string method, params object[] args) =>
+        instance.GetType().GetMethod(method, Members)!.Invoke(instance, args);
+}

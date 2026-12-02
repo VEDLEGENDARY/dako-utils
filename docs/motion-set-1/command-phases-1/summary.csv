@@ -1,0 +1,2 @@
+"Scenario","Frames","P50ms","P95ms","P99ms","Dropped","WpfCallbacks","WpfP50ms","WpfP95ms","WpfP99ms","LayoutNotifications","IslandPlateSizeChanges","RadialDispatchToHighlightMs","CommandFocusReadyMs","CommandConstructMs","CommandConfigureMs","CommandPresentMs","CpuMs","WallMs"
+"command","38","8.4712","146.0165","206.5939","3","108","15.1297","32.3103","153.4463","133","0","","316.3268","19.3825","12.4640","283.2205","3312.5","7288"

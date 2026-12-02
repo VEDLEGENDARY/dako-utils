@@ -39,8 +39,8 @@ internal sealed class DisplaysFeature(Func<AppSettings> read, Action<AppSettings
         overlay?.Close();
     }
 
-    public FrameworkElement SettingsView => UtilityUi.Button("Open Displays", Open);
-    internal void Open() => UtilityUi.Show(overlay, "Displays", 475, 390, Build, window =>
+    public FrameworkElement SettingsView => UtilityUi.Button(Dako.ShellStrings.Text("UtilityDisplaysOpenDisplays"), Open);
+    internal void Open() => UtilityUi.Show(overlay, Dako.ShellStrings.Text("FeatureDisplays"), 475, 390, Build, window =>
     {
         overlay = window;
         if (window is null) brightnessChanged = null;
@@ -150,10 +150,10 @@ internal sealed class DisplaysFeature(Func<AppSettings> read, Action<AppSettings
         }
 
         var actions = new WrapPanel();
-        actions.Children.Add(UtilityUi.Button("Scan Displays", () => _ = Refresh()));
-        actions.Children.Add(UtilityUi.Button("Volume Down", () => _ = Change(-1)));
-        actions.Children.Add(UtilityUi.Button("Volume Up", () => _ = Change(1)));
-        actions.Children.Add(UtilityUi.Button("Apply Volume", () => _ = Change(0, (int)absolute.Value)));
+        actions.Children.Add(UtilityUi.Button(Dako.ShellStrings.Text("UtilityDisplaysScanDisplays"), () => _ = Refresh()));
+        actions.Children.Add(UtilityUi.Button(Dako.ShellStrings.Text("UtilityDisplaysVolumeDown"), () => _ = Change(-1)));
+        actions.Children.Add(UtilityUi.Button(Dako.ShellStrings.Text("UtilityDisplaysVolumeUp"), () => _ = Change(1)));
+        actions.Children.Add(UtilityUi.Button(Dako.ShellStrings.Text("UtilityDisplaysApplyVolume"), () => _ = Change(0, (int)absolute.Value)));
         root.Children.Add(actions);
         var settingsRow = new System.Windows.Controls.Primitives.UniformGrid { Columns = 3 };
         var initial = read();
@@ -171,7 +171,7 @@ internal sealed class DisplaysFeature(Func<AppSettings> read, Action<AppSettings
         var minimum = Field("Minimum (%)", initial.MonitorVolumeMinimum);
         var maximum = Field("Maximum (%)", initial.MonitorVolumeMaximum);
         root.Children.Add(settingsRow);
-        root.Children.Add(UtilityUi.Button("Save Volume Limits", () =>
+        root.Children.Add(UtilityUi.Button(Dako.ShellStrings.Text("UtilityDisplaysSaveVolumeLimits"), () =>
         {
             if (!int.TryParse(step.Text, out var size) || size is < 1 or > 100 ||
                 !int.TryParse(minimum.Text, out var lower) || lower is < 0 or > 100 ||
@@ -191,8 +191,8 @@ internal sealed class DisplaysFeature(Func<AppSettings> read, Action<AppSettings
         var root = new StackPanel { Margin = new Thickness(15) };
         root.Children.Add(UtilityUi.Toggle(ShellStrings.Text("IslandBrightnessEnable"), read().IslandBrightnessEnabled,
             enabled => save(read() with { IslandBrightnessEnabled = enabled })));
-        root.Children.Add(UtilityUi.Text("Displays", 17));
-        var status = UtilityUi.Text("Looking for brightness controls…");
+        root.Children.Add(UtilityUi.Text(Dako.ShellStrings.Text("FeatureDisplays"), 17));
+        var status = UtilityUi.Text(Dako.ShellStrings.Text("UtilityDisplaysLookingForBrightnessControls"));
         root.Children.Add(status);
         var list = new ComboBox { DisplayMemberPath = nameof(BrightnessTarget.Label) };
         System.Windows.Automation.AutomationProperties.SetName(list, "Brightness display");
@@ -264,10 +264,10 @@ internal sealed class DisplaysFeature(Func<AppSettings> read, Action<AppSettings
             finally { brightnessBusy = false; }
         }
         owner.Loaded += (_, _) => _ = Refresh();
-        root.Children.Add(UtilityUi.Button("Apply Brightness", () => _ = Set()));
+        root.Children.Add(UtilityUi.Button(Dako.ShellStrings.Text("UtilityDisplaysApplyBrightness"), () => _ = Set()));
         var levels = new WrapPanel();
         foreach (var level in new[] { 25, 50, 75, 100 })
-            levels.Children.Add(UtilityUi.Button($"{level}%", () => _ = Set(level)));
+            levels.Children.Add(UtilityUi.Button(string.Format(Dako.ShellStrings.Text("UtilityDisplaysLabel"), level), () => _ = Set(level)));
         root.Children.Add(levels);
         var steps = new[] { 1, 5, 10, 15, 20, 25, 50 }.Append(read().DisplayBrightnessStep).Distinct().Order().ToArray();
         var step = new ComboBox { ItemsSource = steps.Select(value => $"{value}%").ToArray(), SelectedIndex = Array.IndexOf(steps, read().DisplayBrightnessStep) };
@@ -277,9 +277,9 @@ internal sealed class DisplaysFeature(Func<AppSettings> read, Action<AppSettings
             if (step.SelectedIndex >= 0)
                 save(read() with { DisplayBrightnessStep = steps[step.SelectedIndex] });
         };
-        root.Children.Add(UtilityUi.Text("Brightness shortcut step"));
+        root.Children.Add(UtilityUi.Text(Dako.ShellStrings.Text("UtilityDisplaysBrightnessShortcutStep")));
         root.Children.Add(step);
-        root.Children.Add(UtilityUi.Button("Use Selected Display for Shortcuts", () =>
+        root.Children.Add(UtilityUi.Button(Dako.ShellStrings.Text("UtilityDisplaysUseSelectedDisplayForShortcuts"), () =>
         {
             if (list.SelectedItem is BrightnessTarget selected)
             {
@@ -287,15 +287,15 @@ internal sealed class DisplaysFeature(Func<AppSettings> read, Action<AppSettings
                 status.Text = read().PreferredBrightnessDisplay == selected.Id ? $"Shortcuts target {selected.Label}." : "The display preference was not saved.";
             }
         }));
-        root.Children.Add(UtilityUi.Button("Choose Shortcut Display Automatically", () =>
+        root.Children.Add(UtilityUi.Button(Dako.ShellStrings.Text("UtilityDisplaysChooseShortcutDisplayAutomatically"), () =>
         {
             save(read() with { PreferredBrightnessDisplay = null });
             status.Text = read().PreferredBrightnessDisplay is null
                 ? "Brightness shortcuts use the available display automatically."
                 : "The display preference was not saved.";
         }));
-        root.Children.Add(UtilityUi.Button("Refresh Displays", () => _ = Refresh()));
-        root.Children.Add(UtilityUi.Button("Windows Display Settings", () => UtilityUi.ShellOpen("ms-settings:display")));
+        root.Children.Add(UtilityUi.Button(Dako.ShellStrings.Text("UtilityDisplaysRefreshDisplays"), () => _ = Refresh()));
+        root.Children.Add(UtilityUi.Button(Dako.ShellStrings.Text("UtilityDisplaysWindowsDisplaySettings"), () => UtilityUi.ShellOpen("ms-settings:display")));
         return root;
     }
 }

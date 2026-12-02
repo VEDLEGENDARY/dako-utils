@@ -1,0 +1,1 @@
+# No direct brush property setters remain in state triggers.

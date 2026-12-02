@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using Dako.Motion;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
@@ -20,6 +22,8 @@ internal partial class CommandBarView : UserControl
     private readonly bool compact;
     private bool peeking;
     private QuickAction? pressed;
+    private readonly HashSet<QuickAction> pendingEntrance = new();
+    private bool firstResults = true;
     private System.Drawing.Point lastHoverPosition;
     internal QuickCategory Category { get; private set; }
     internal event Action? FilterChanged;
@@ -29,19 +33,17 @@ internal partial class CommandBarView : UserControl
     {
         InitializeComponent();
         this.compact = compact;
-        foreach (var category in Enum.GetValues<QuickCategory>())
-        {
-            var chip = new RadioButton { Content = ShellStrings.Text("CommandCategory" + category), Tag = category, Style = (Style)Resources["Chip"] };
-            chip.IsChecked = category == QuickCategory.All;
-            chip.Checked += (_, _) => SelectCategory(chip);
-            Chips.Children.Add(chip);
-        }
+
         Search.TextChanged += (_, _) => FilterChanged?.Invoke();
         Clear.Click += (_, _) => { Search.Clear(); Search.Focus(); };
-        var hints = CommandBarChrome.Hints();
-        DockPanel.SetDock(hints, Dock.Right);
-        FooterLine.Children.Insert(0, hints);
-        Results.SelectionChanged += (_, _) => UpdateAppActions();
+
+        Results.SelectionChanged += (_, _) => { UpdateAppActions(); UpdatePill(); };
+        Loaded += (_, _) => Results.LayoutUpdated += ResultsLayout;
+        Unloaded += (_, _) => Results.LayoutUpdated -= ResultsLayout;
+        Results.AddHandler(ScrollViewer.ScrollChangedEvent, new ScrollChangedEventHandler((_, e) =>
+        {
+            if (e.VerticalChange != 0) UpdatePill(snap: true);
+        }));
         OpenApp.Click += (_, _) =>
         {
             if (Results.SelectedItem is QuickAction item) Chosen?.Invoke(item);
@@ -88,7 +90,26 @@ internal partial class CommandBarView : UserControl
                 Chosen?.Invoke(item);
             }
         };
-        Loaded += (_, _) => Search.Focus();
+        Loaded += (_, _) =>
+        {
+            Search.Focus();
+            Dispatcher.InvokeAsync(InitializeCategories, System.Windows.Threading.DispatcherPriority.Background);
+        };
+    }
+
+    private void InitializeCategories()
+    {
+        if (!IsVisible || Chips.Children.Count != 0) return;
+        foreach (var category in Enum.GetValues<QuickCategory>())
+        {
+            var chip = new RadioButton { Content = ShellStrings.Text("CommandCategory" + category), Tag = category,
+                Style = (Style)Resources["Chip"], IsChecked = category == Category };
+            chip.Checked += (_, _) => SelectCategory(chip);
+            Chips.Children.Add(chip);
+        }
+        var hints = CommandBarChrome.Hints();
+        DockPanel.SetDock(hints, Dock.Right);
+        FooterLine.Children.Insert(0, hints);
     }
 
     private QuickAction? HitRow(object source) => source is DependencyObject element &&
@@ -161,7 +182,7 @@ internal partial class CommandBarView : UserControl
             0, ChipScroll.ScrollableWidth);
         BeginAnimation(ChipOffsetProperty, null);
         SetValue(ChipOffsetProperty, to);
-        if (Math.Abs(to - from) > 0.5 && Theme.Environment.MotionOn)
+        if (Math.Abs(to - from) > 0.5 && (Theme.Environment.Motion == Dako.Motion.MotionLevel.Full))
         {
             var motion = new DoubleAnimationUsingKeyFrames { Duration = TimeSpan.FromMilliseconds(120), FillBehavior = FillBehavior.Stop };
             motion.KeyFrames.Add(new LinearDoubleKeyFrame(from, KeyTime.FromTimeSpan(TimeSpan.Zero)));
@@ -231,10 +252,58 @@ internal partial class CommandBarView : UserControl
         e.Handled = true;
     }
 
-    internal void Present(Window window, System.Drawing.Point cursor, IntPtr target)
+    internal void QueueRowEntrance(QuickAction item)
+    {
+        if (Theme.Environment.Motion != MotionLevel.Off) pendingEntrance.Add(item);
+    }
+
+    internal void AnimateRowExit(QuickAction item)
+    {
+        pendingEntrance.Remove(item);
+        if (!IsLoaded || !Results.IsVisible || Theme.Environment.Motion == MotionLevel.Off ||
+            Theme.Environment.ContrastActive || Results.ItemContainerGenerator.ContainerFromItem(item) is not Control row) return;
+        var bounds = row.TransformToAncestor(ResultArea).TransformBounds(new Rect(row.RenderSize));
+        if (!bounds.IntersectsWith(new Rect(ResultArea.RenderSize))) return;
+        var ghost = new TextBlock { Text = item.Title, TextTrimming = TextTrimming.CharacterEllipsis,
+            Width = Math.Max(0, bounds.Width - 22), Margin = new Thickness(4) };
+        ghost.SetResourceReference(TextBlock.ForegroundProperty, "Label.Secondary");
+        Canvas.SetLeft(ghost, bounds.X + 15);
+        Canvas.SetTop(ghost, bounds.Y);
+        ResultExits.Children.Add(ghost);
+        var fade = Tokens.Fade(1, 0);
+        fade.Completed += (_, _) => ResultExits.Children.Remove(ghost);
+        MotionEffects.Apply(ghost, OpacityProperty, fade);
+    }
+
+    private void ResultsLayout(object? sender, EventArgs e)
+    {
+        UpdatePill();
+        if (!Results.IsVisible || pendingEntrance.Count == 0) return;
+        int stagger = 0;
+        foreach (var item in pendingEntrance)
+            if (Results.ItemContainerGenerator.ContainerFromItem(item) is ListBoxItem row)
+                MotionEffects.Enter(row, firstResults ? stagger++ : 0);
+        pendingEntrance.Clear();
+        firstResults = false;
+    }
+
+    private void UpdatePill(bool snap = false)
+    {
+        if (!Results.IsVisible || Results.SelectedItem is not { } selected ||
+            Results.ItemContainerGenerator.ContainerFromItem(selected) is not ListBoxItem row ||
+            row.ActualWidth <= 0 || !ResultArea.IsAncestorOf(row))
+        {
+            ResultPill.Move(Rect.Empty);
+            return;
+        }
+        var bounds = row.TransformToAncestor(ResultArea).TransformBounds(new Rect(row.RenderSize));
+        ResultPill.Move(bounds.IntersectsWith(new Rect(ResultArea.RenderSize)) ? bounds : Rect.Empty, snap);
+    }
+
+    internal void Present(Window window, System.Drawing.Point cursor, IntPtr target, Rect? summonOrigin = null)
     {
         lastHoverPosition = cursor;
         var screen = WindowService.IsApplicationWindow(target) ? Forms.Screen.FromHandle(target) : Forms.Screen.FromPoint(cursor);
-        CommandBarChrome.Present(window, this, screen);
+        CommandBarChrome.Present(window, this, screen, summonOrigin);
     }
 }

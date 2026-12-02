@@ -22,7 +22,7 @@ internal static class ScreenshotEditor
     {
         var root = new DockPanel { Margin = new Thickness(12) };
         var toolbar = new WrapPanel();
-        var dimensions = UtilityUi.Text("");
+        var dimensions = UtilityUi.Text(string.Empty);
         DockPanel.SetDock(dimensions, Dock.Bottom);
         var watermarkText = new TextBox { Width = 175, Margin = new Thickness(4), MaxLength = 80, ToolTip = "Watermark text" };
         System.Windows.Automation.AutomationProperties.SetName(watermarkText, "Watermark text");
@@ -220,8 +220,8 @@ internal static class ScreenshotEditor
             ink.EditingMode = mode;
             ink.Cursor = tool is Tool.Crop or Tool.Redact ? System.Windows.Input.Cursors.Cross : null;
         }
-        toolbar.Children.Add(UtilityUi.Button("Pen", () => Use(Tool.Pen, InkCanvasEditingMode.Ink)));
-        toolbar.Children.Add(UtilityUi.Button("Highlighter", () => Use(Tool.Highlight, InkCanvasEditingMode.Ink)));
+        toolbar.Children.Add(UtilityUi.Button(Dako.ShellStrings.Text("UtilityScreenshotEditorPen"), () => Use(Tool.Pen, InkCanvasEditingMode.Ink)));
+        toolbar.Children.Add(UtilityUi.Button(Dako.ShellStrings.Text("UtilityScreenshotEditorHighlighter"), () => Use(Tool.Highlight, InkCanvasEditingMode.Ink)));
         var widths = new[] { 3d, 6d, 12d, 24d };
         var width = new ComboBox { ItemsSource = new[] { "Fine stroke", "Medium stroke", "Wide stroke", "Extra-wide stroke" },
             SelectedIndex = 1, Margin = new Thickness(4) };
@@ -245,10 +245,10 @@ internal static class ScreenshotEditor
             }
         };
         toolbar.Children.Add(pen);
-        toolbar.Children.Add(UtilityUi.Button("Redact", () => Use(Tool.Redact, InkCanvasEditingMode.None)));
-        toolbar.Children.Add(UtilityUi.Button("Crop", () => Use(Tool.Crop, InkCanvasEditingMode.None)));
-        toolbar.Children.Add(UtilityUi.Button("Erase Ink", () => Use(Tool.Erase, InkCanvasEditingMode.EraseByStroke)));
-        undo = UtilityUi.Button("Undo Edit", Undo);
+        toolbar.Children.Add(UtilityUi.Button(Dako.ShellStrings.Text("UtilityScreenshotEditorRedact"), () => Use(Tool.Redact, InkCanvasEditingMode.None)));
+        toolbar.Children.Add(UtilityUi.Button(Dako.ShellStrings.Text("UtilityScreenshotEditorCrop"), () => Use(Tool.Crop, InkCanvasEditingMode.None)));
+        toolbar.Children.Add(UtilityUi.Button(Dako.ShellStrings.Text("UtilityScreenshotEditorEraseInk"), () => Use(Tool.Erase, InkCanvasEditingMode.EraseByStroke)));
+        undo = UtilityUi.Button(Dako.ShellStrings.Text("UtilityScreenshotEditorUndoEdit"), Undo);
         undo.IsEnabled = false;
         ink.Strokes.StrokesChanged += (_, _) =>
         {
@@ -282,11 +282,11 @@ internal static class ScreenshotEditor
             }
             finally { UpdateWatermark(); }
         }
-        toolbar.Children.Add(UtilityUi.Button("Rotate Left", () => TransformImage(new RotateTransform(270))));
-        toolbar.Children.Add(UtilityUi.Button("Rotate Right", () => TransformImage(new RotateTransform(90))));
-        toolbar.Children.Add(UtilityUi.Button("Flip Horizontal", () => TransformImage(new ScaleTransform(-1, 1))));
-        toolbar.Children.Add(UtilityUi.Button("Flip Vertical", () => TransformImage(new ScaleTransform(1, -1))));
-        toolbar.Children.Add(UtilityUi.Button("Reset Edits", () =>
+        toolbar.Children.Add(UtilityUi.Button(Dako.ShellStrings.Text("UtilityScreenshotEditorRotateLeft"), () => TransformImage(new RotateTransform(270))));
+        toolbar.Children.Add(UtilityUi.Button(Dako.ShellStrings.Text("UtilityScreenshotEditorRotateRight"), () => TransformImage(new RotateTransform(90))));
+        toolbar.Children.Add(UtilityUi.Button(Dako.ShellStrings.Text("UtilityScreenshotEditorFlipHorizontal"), () => TransformImage(new ScaleTransform(-1, 1))));
+        toolbar.Children.Add(UtilityUi.Button(Dako.ShellStrings.Text("UtilityScreenshotEditorFlipVertical"), () => TransformImage(new ScaleTransform(1, -1))));
+        toolbar.Children.Add(UtilityUi.Button(Dako.ShellStrings.Text("UtilityScreenshotEditorResetEdits"), () =>
         {
             Remember(previousStrokes, rememberStyling: true);
             watermarkText.Clear();
@@ -298,10 +298,10 @@ internal static class ScreenshotEditor
         }));
         toolbar.Children.Add(watermarkText);
         toolbar.Children.Add(background);
-        toolbar.Children.Add(UtilityUi.Button("Copy", () => Clipboard.SetImage(Flatten())));
-        toolbar.Children.Add(UtilityUi.Button("Pin", () => pin(Flatten())));
+        toolbar.Children.Add(UtilityUi.Button(Dako.ShellStrings.Text("Copy"), () => Clipboard.SetImage(Flatten())));
+        toolbar.Children.Add(UtilityUi.Button(Dako.ShellStrings.Text("UtilityScreenshotEditorPin"), () => pin(Flatten())));
         if (sendToShelf is not null)
-            toolbar.Children.Add(UtilityUi.Button("Send to Shelf", () => sendToShelf(Flatten())));
+            toolbar.Children.Add(UtilityUi.Button(Dako.ShellStrings.Text("ClipboardSendToShelf"), () => sendToShelf(Flatten())));
         if (sharing is not null)
         {
             var share = new Button { Content = "Create expiring link…", Margin = new Thickness(3), Padding = new Thickness(8, 4, 8, 4) };
@@ -337,11 +337,11 @@ internal static class ScreenshotEditor
                     var url = await sharing.CreateLink(png, TimeSpan.FromHours(1), cancellation.Token);
                     cancellation.Token.ThrowIfCancellationRequested();
                     linkWindow?.Close();
-                    UtilityUi.Show(null, "Expiring screenshot link", 460, 125, _ =>
+                    UtilityUi.Show(null, Dako.ShellStrings.Text("UtilityScreenshotEditorExpiringScreenshotLink"), 460, 125, _ =>
                     {
                         var content = new StackPanel { Margin = new Thickness(12) };
                         content.Children.Add(new TextBox { Text = url.AbsoluteUri, IsReadOnly = true });
-                        content.Children.Add(UtilityUi.Button("Copy link", () => Clipboard.SetText(url.AbsoluteUri)));
+                        content.Children.Add(UtilityUi.Button(Dako.ShellStrings.Text("UtilityScreenshotEditorCopyLink"), () => Clipboard.SetText(url.AbsoluteUri)));
                         return content;
                     }, result => linkWindow = result);
                 }
@@ -359,7 +359,7 @@ internal static class ScreenshotEditor
             };
             toolbar.Children.Add(share);
         }
-        toolbar.Children.Add(UtilityUi.Button("Save PNG", () =>
+        toolbar.Children.Add(UtilityUi.Button(Dako.ShellStrings.Text("UtilityScreenshotEditorSavePNG"), () =>
         {
             var save = new Microsoft.Win32.SaveFileDialog
             {

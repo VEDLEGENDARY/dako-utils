@@ -43,6 +43,17 @@ internal sealed class DesktopSettingsModel(AppSettings initial, Action<AppSettin
     public bool ClockDay { get => MenuBar.ClockDay;
         set => Change(ClockDay, value, current => current with { MenuBar = MenuBar with { ClockDay = value } }); }
 
+    internal Motion.MotionLevel MotionLevel => settings.MotionLevel;
+    public string MotionLabel => Text("MotionSetting") + " · " + Text(MotionKey(MotionLevel));
+    internal static string MotionKey(Motion.MotionLevel level) => level switch
+    {
+        Motion.MotionLevel.Calm => "MotionCalm",
+        Motion.MotionLevel.Off => "MotionOff",
+        _ => "MotionFull"
+    };
+    internal void SetMotion(Motion.MotionLevel level) =>
+        Change(MotionLevel, level, current => current with { MotionLevel = level }, nameof(MotionLabel));
+
     internal MenuBarClock Clock => MenuBar.Clock;
     internal bool UseBlueAccent => settings.UseBlueAccent;
     public string ClockLabel => Text("ClockFormat") + " · " + Text(ClockKey(Clock));
@@ -82,6 +93,7 @@ internal sealed class DesktopSettingsModel(AppSettings initial, Action<AppSettin
         Changed(before.RunAtStartup, RunAtStartup, nameof(RunAtStartup));
         Changed(before.IslandAttachedNotch, IslandAttachedNotch, nameof(IslandAttachedNotch));
         Changed(before.RoundedGlass, RoundedGlass, nameof(RoundedGlass));
+        Changed(before.MotionLevel, MotionLevel, nameof(MotionLabel));
         Changed(before.UseBlueAccent, UseBlueAccent, nameof(AccentLabel));
         Changed(beforeBar.Solid, afterBar.Solid, nameof(SolidMenuBar));
         Changed(beforeBar.Compact, afterBar.Compact, nameof(CompactMenuBar));

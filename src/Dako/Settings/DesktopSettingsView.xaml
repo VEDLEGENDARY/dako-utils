@@ -3,6 +3,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:controls="clr-namespace:Dako.Controls">
     <StackPanel>
+        <ContentPresenter x:Name="PreviewStrip" Margin="{DynamicResource Spacing.After12}"/>
         <Border Style="{DynamicResource Surface.Card}" Margin="{DynamicResource Spacing.After12}">
             <StackPanel>
                 <TextBlock Text="{controls:Localized SettingsIsland}" Style="{DynamicResource Type.Title}"
@@ -41,6 +42,8 @@
                 <controls:Toggle Content="{controls:Localized RoundedGlass}" IsChecked="{Binding RoundedGlass, Mode=TwoWay}"/>
                 <controls:PopUpButton x:Name="AccentPicker" Label="{Binding AccentLabel}"
                                       AutomationProperties.Name="{Binding AccentLabel}"/>
+                <controls:PopUpButton x:Name="MotionPicker" Label="{Binding MotionLabel}"
+                                      AutomationProperties.Name="{Binding MotionLabel}"/>
             </StackPanel>
         </Border>
     </StackPanel>

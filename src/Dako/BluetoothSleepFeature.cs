@@ -83,7 +83,7 @@ internal sealed class BluetoothSleepFeature(Func<AppSettings> read, Action<AppSe
             };
             panel.Children.Add(toggle);
             panel.Children.Add(status);
-            var radios = UtilityUi.Text("");
+            var radios = UtilityUi.Text(string.Empty);
             var refresh = new Button { Content = "Check Bluetooth Radios" };
             refresh.Click += async (_, _) =>
             {

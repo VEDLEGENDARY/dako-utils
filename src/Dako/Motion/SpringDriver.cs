@@ -32,12 +32,6 @@ internal sealed class SpringDriver : IDisposable
         tick = Tick;
     }
 
-    internal SpringDriver(double initial, Spring spring, Action<double> apply, double tolerance = .01)
-        : this(initial, new SpringSpec(spring.Response, spring.Damping), apply, tolerance) { }
-
-    internal void To(double target, Spring spring, double? velocity = null) =>
-        To(target, new SpringSpec(spring.Response, spring.Damping), velocity);
-
     internal double Value => value;
     internal double Velocity => velocity;
 

@@ -24,6 +24,7 @@ internal static class ScreenSelection
         cancellation.ThrowIfCancellationRequested();
         var completed = new TaskCompletionSource<ScreenSelectionResult?>(TaskCreationOptions.RunContinuationsAsynchronously);
         var window = OverlayHost.Create(pointOnly ? "Pick a Color" : "Select an Area", true, 600, 350);
+        OverlayHost.ExcludeFromCapture(window);
         window.WindowStartupLocation = WindowStartupLocation.Manual;
         window.Cursor = Cursors.Cross;
         var root = new Grid { ClipToBounds = true };
@@ -40,7 +41,7 @@ internal static class ScreenSelection
             IsHitTestVisible = false
         };
         root.Children.Add(label);
-        var loupe = pointOnly ? MakeMagnifier(guide, screenshot) : null;
+        var loupe = pointOnly || confirm ? MakeMagnifier(guide, screenshot) : null;
         WindowStateHelper.PlacePhysical(window, bounds);
         window.Content = root;
         void Done(Rect area)
@@ -63,7 +64,7 @@ internal static class ScreenSelection
         if (confirm && !pointOnly)
         {
             label.Text = ShellStrings.Text("CaptureRegionConfirmHint");
-            new CaptureRegion(root, guide, box, bounds, Done);
+            new CaptureRegion(root, guide, box, bounds, Done, loupe);
         }
         else
         {
@@ -126,6 +127,11 @@ internal static class ScreenSelection
         var pixels = new Image { Stretch = Stretch.Fill };
         RenderOptions.SetBitmapScalingMode(pixels, BitmapScalingMode.NearestNeighbor);
         grid.Children.Add(pixels);
+        for (int i = zoom; i < gridSize; i += zoom)
+        {
+            grid.Children.Add(new Line { X1 = i, X2 = i, Y2 = gridSize, Stroke = Brushes.White, Opacity = .24 });
+            grid.Children.Add(new Line { Y1 = i, Y2 = i, X2 = gridSize, Stroke = Brushes.White, Opacity = .24 });
+        }
         var center = new Rectangle { Width = zoom, Height = zoom, Stroke = Brushes.White, StrokeThickness = 1.5 };
         Canvas.SetLeft(center, radius * zoom);
         Canvas.SetTop(center, radius * zoom);
@@ -136,6 +142,7 @@ internal static class ScreenSelection
         parent.Children.Add(panel);
         var source = new FormatConvertedBitmap(screenshot, PixelFormats.Bgr32, null, 0);
         var rgb = new byte[4];
+        int lastX = -1, lastY = -1;
 
         return (point, width, height) =>
         {
@@ -143,6 +150,8 @@ internal static class ScreenSelection
                 return;
             var x = Math.Clamp((int)(point.X * source.PixelWidth / width), 0, source.PixelWidth - 1);
             var y = Math.Clamp((int)(point.Y * source.PixelHeight / height), 0, source.PixelHeight - 1);
+            if (x == lastX && y == lastY) return;
+            lastX = x; lastY = y;
             var left = Math.Max(0, x - radius);
             var top = Math.Max(0, y - radius);
             var crop = new Int32Rect(left, top, Math.Min(source.PixelWidth - 1, x + radius) - left + 1,

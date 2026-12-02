@@ -56,7 +56,7 @@ internal sealed class NotificationCenterHost : IDisposable
             view.Dispose();
         };
 
-        if (Theme.Environment.MotionOn && panel.Content is UIElement surface)
+        if ((Theme.Environment.Motion == Dako.Motion.MotionLevel.Full) && panel.Content is UIElement surface)
         {
             var slide = new TranslateTransform(24, 0);
             surface.RenderTransform = slide;

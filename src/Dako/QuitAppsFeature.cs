@@ -19,7 +19,7 @@ internal sealed class QuitAppsFeature(HotkeyService hotkeys, Func<IntPtr> lastAp
         shortcut?.Dispose();
         shortcut = null;
     }
-    public FrameworkElement SettingsView => UtilityUi.Button("Open Quit Apps", Open);
+    public FrameworkElement SettingsView => UtilityUi.Button(Dako.ShellStrings.Text("UtilityQuitAppsOpenQuitApps"), Open);
 
     internal void Open()
     {
@@ -39,7 +39,7 @@ internal sealed class QuitAppsFeature(HotkeyService hotkeys, Func<IntPtr> lastAp
         System.Windows.Automation.AutomationProperties.SetName(search, "Search window titles");
         DockPanel.SetDock(search, Dock.Top);
         root.Children.Add(search);
-        var status = UtilityUi.Text("Apps can prompt you to save your work.");
+        var status = UtilityUi.Text(Dako.ShellStrings.Text("UtilityQuitAppsAppsCanPromptYouTo"));
         DockPanel.SetDock(status, Dock.Bottom);
         root.Children.Add(status);
         var controls = new WrapPanel();
@@ -76,10 +76,10 @@ internal sealed class QuitAppsFeature(HotkeyService hotkeys, Func<IntPtr> lastAp
             status.Text = $"Sent {sent} of {requested.Length} close requests.";
         }
 
-        controls.Children.Add(UtilityUi.Button("Close Selected", () => RequestClose(list.SelectedItems.Cast<DesktopWindow>().ToArray())));
-        var all = UtilityUi.Button("Close All Windows", () => RequestClose(windows.ToArray()));
+        controls.Children.Add(UtilityUi.Button(Dako.ShellStrings.Text("UtilityQuitAppsCloseSelected"), () => RequestClose(list.SelectedItems.Cast<DesktopWindow>().ToArray())));
+        var all = UtilityUi.Button(Dako.ShellStrings.Text("UtilityQuitAppsCloseAllWindows"), () => RequestClose(windows.ToArray()));
         controls.Children.Add(all);
-        var except = UtilityUi.Button("Keep Front App", () => RequestClose(windows
+        var except = UtilityUi.Button(Dako.ShellStrings.Text("UtilityQuitAppsKeepFrontApp"), () => RequestClose(windows
             .Where(item => item.ProcessId != keepProcess).ToArray()));
         except.IsEnabled = keepProcess != 0;
         search.TextChanged += (_, _) =>
@@ -90,7 +90,7 @@ internal sealed class QuitAppsFeature(HotkeyService hotkeys, Func<IntPtr> lastAp
             Filter();
         };
         controls.Children.Add(except);
-        controls.Children.Add(UtilityUi.Button("Refresh", Refresh));
+        controls.Children.Add(UtilityUi.Button(Dako.ShellStrings.Text("IslandCalendarRefresh"), Refresh));
         if (taskManager is not null)
             controls.Children.Add(UtilityUi.Button(ShellStrings.Text("TaskManagerMenu"), taskManager));
         Refresh();

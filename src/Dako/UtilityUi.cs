@@ -5,6 +5,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Shell;
+using Dako.Controls;
 
 namespace Dako;
 
@@ -112,9 +113,8 @@ internal static class UtilityUi
         resources[typeof(TabControl)] = OverlayHost.ShellStyle("ShellTabs");
     }
 
-    private static Border UtilityFrame(Window window, FrameworkElement body)
+    private static FrameworkElement UtilityFrame(Window window, FrameworkElement body)
     {
-        var layout = new DockPanel();
         var header = new DockPanel { Background = Brushes.Transparent, Margin = new Thickness(15, 6, 11, 3), Height = 32 };
         var close = Button("×", window.Close);
         close.ToolTip = "Close (Esc)";
@@ -128,19 +128,11 @@ internal static class UtilityUi
             if (!close.IsMouseOver && args.ButtonState == MouseButtonState.Pressed)
                 window.DragMove();
         };
-        DockPanel.SetDock(header, Dock.Top);
-        layout.Children.Add(header);
-        layout.Children.Add(body);
-        var surface = new Border { Child = layout, CornerRadius = new CornerRadius(17) };
-        surface.SetResourceReference(Border.BackgroundProperty, "ShellSurface");
-        surface.SetResourceReference(Border.BorderBrushProperty, "ShellBorder");
-        surface.SetResourceReference(Border.BorderThicknessProperty, "Glass.BorderThickness");
-        return surface;
+        return new UtilityWindow(header, body);
     }
 
-    private static DockPanel DocumentFrame(Window window, FrameworkElement body)
+    private static FrameworkElement DocumentFrame(Window window, FrameworkElement body)
     {
-        var layout = new DockPanel();
         var header = new DockPanel { Height = 42, Margin = new Thickness(12, 0, 12, 0) };
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
         DockPanel.SetDock(buttons, Dock.Left);
@@ -163,10 +155,7 @@ internal static class UtilityUi
         };
         header.Children.Add(new TextBlock { Text = window.Title, Margin = new Thickness(10, 0, 0, 0),
             VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis });
-        DockPanel.SetDock(header, Dock.Top);
-        layout.Children.Add(header);
-        layout.Children.Add(body);
-        return layout;
+        return new UtilityWindow(header, body, document: true);
 
         Button Add(string glyph, string label, Color color, Action run)
         {
