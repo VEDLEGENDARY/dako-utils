@@ -14,6 +14,6 @@ The MIT license covers Dako's original code and documentation. The components be
 
 The emoji catalog uses Unicode's fully qualified emoji sequences and English names. Windows supplies the glyph artwork through the installed fonts. [Unicode Emoji 17.0 data](https://www.unicode.org/Public/17.0.0/emoji/emoji-test.txt)
 
-The architecture plan cites Vorssaint as a reference for feature behavior and sampling. The changes following that plan use C# and Windows APIs and include no Vorssaint source or artwork.
+Vorssaint is cited for feature behavior. Current Island motion uses the shared spring engine and Dako timing and artwork. See [Motion authorship](docs/Motion%20authorship.md) for the reference-use rule.
 
 FFmpeg is a separately supplied executable. Its license and configuration depend on the build the user selected. Dako's lyrics integration is optional and sends the selected song title and artist to LRCLIB when the user opens Lyrics. [FFmpeg legal information](https://ffmpeg.org/legal.html), [LRCLIB API](https://lrclib.net/docs)

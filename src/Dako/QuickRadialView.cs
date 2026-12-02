@@ -9,7 +9,7 @@ using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Shapes;
-using System.Windows.Threading;
+using Dako.Material;
 using Dako.Motion;
 using Forms = System.Windows.Forms;
 
@@ -19,7 +19,8 @@ internal static class QuickRadialView
 {
     private const double Center = 162;
     private const int PageSize = 8;
-    private const double Outer = 146;
+    private const double PlateDiameter = 300;
+    private const double Outer = PlateDiameter / 2 - 4;
     private const double DeadZone = 40;
 
     internal static Window Create(string title, System.Drawing.Point cursor, AppSettings settings,
@@ -35,12 +36,14 @@ internal static class QuickRadialView
         canvas.Children.Add(wheel);
         window.Content = canvas;
 
-        var plate = new Ellipse { Width = 300, Height = 300, StrokeThickness = 1, IsHitTestVisible = false };
-        plate.SetResourceReference(Shape.FillProperty, "Glass.PlateSolid");
-        plate.SetResourceReference(Shape.StrokeProperty, "Glass.Edge");
-        Add(plate, Center - 150, Center - 150);
+        var plate = new GlassSurface { Width = PlateDiameter, Height = PlateDiameter, CornerRadius = new CornerRadius(PlateDiameter / 2),
+            Elevation = Elevation.Floating, PointerSheen = false, IsHitTestVisible = false };
+
+        Add(plate, Center - PlateDiameter / 2, Center - PlateDiameter / 2);
         var highlight = new Path { IsHitTestVisible = false, Opacity = 0 };
         highlight.SetResourceReference(Shape.FillProperty, "ShellSelection");
+        var rotation = new RotateTransform(0, Center, Center);
+        highlight.RenderTransform = rotation;
         wheel.Children.Add(highlight);
 
         var hub = new StackPanel { Width = 142 };
@@ -67,14 +70,15 @@ internal static class QuickRadialView
         var shortcuts = settings.CommandShortcuts.Select(item =>
             new QuickAction(item.Name, item.Open, item.Target, QuickCategory.Shortcuts)).ToArray();
         var slots = new List<Button>();
-        var wedges = new List<Geometry>();
+        var slotMotion = new List<(Point Anchor, SpringDriver Zoom)>();
         int page = 0;
         int selected = -1;
         bool inShortcuts = false;
         bool closing = false;
-        var open = new SpringDriver(1, new Spring(.36, .75), ApplyScale, .002);
-        var wedge = new SpringDriver(0, new Spring(.20, .86), value => highlight.Opacity = Math.Clamp(value, 0, 1));
-        var reveal = new DispatcherTimer(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(25) };
+        var open = new SpringDriver(1, Tokens.Expand, ApplyScale, .002);
+        var wedge = new SpringDriver(0, Tokens.Glide, value => highlight.Opacity = Math.Clamp(value, 0, 1), calmFade: true);
+        var angleMotion = new SpringDriver(0, Tokens.Glide, value => rotation.Angle = value, .05);
+        IDisposable? reveal = null;
         if (custom.Length == 0 && shortcuts.Length > 0)
             actions.Insert(Math.Min(6, actions.Count), new("Shortcuts", () =>
             {
@@ -110,7 +114,8 @@ internal static class QuickRadialView
         };
         var screen = Forms.Screen.FromPoint(cursor);
         HwndSource? source = null;
-        reveal.Tick += (_, _) => { reveal.Stop(); open.To(1); };
+        wheel.PreviewMouseMove += (_, e) => Magnify(e.GetPosition(wheel));
+        wheel.MouseLeave += (_, _) => { foreach (var item in slotMotion) item.Zoom.To(1); };
         window.SourceInitialized += (_, _) =>
         {
             source = HwndSource.FromHwnd(new WindowInteropHelper(window).Handle);
@@ -120,16 +125,19 @@ internal static class QuickRadialView
         window.Loaded += (_, _) =>
         {
             Place();
-            if (!Theme.Environment.MotionOn) return;
-            open.SnapTo(DeadZone * .2 / 112);
-            reveal.Start();
+            if (Theme.Environment.Motion == MotionLevel.Calm) { MotionEffects.Enter(wheel); return; }
+            if (Theme.Environment.Motion != MotionLevel.Full) return;
+            open.SnapTo(.80);
+            reveal = UiScheduler.Current.After(window.Dispatcher, Tokens.Stagger(1), () => open.To(1));
         };
         window.Closed += (_, _) =>
         {
             if (source is { IsDisposed: false }) source.RemoveHook(HitTest);
-            reveal.Stop();
+            reveal?.Dispose();
             open.Dispose();
             wedge.Dispose();
+            angleMotion.Dispose();
+            foreach (var item in slotMotion) item.Zoom.Dispose();
         };
         Render(focus: false);
         return window;
@@ -172,7 +180,8 @@ internal static class QuickRadialView
         void Render(bool focus)
         {
             slots.Clear();
-            wedges.Clear();
+            foreach (var item in slotMotion) item.Zoom.Dispose();
+            slotMotion.Clear();
             ringElements.Children.Clear();
             selected = -1;
             wedge.SnapTo(0);
@@ -180,6 +189,7 @@ internal static class QuickRadialView
             back.Content = inShortcuts ? "Back to Tools" : "Close";
             label.Text = inShortcuts ? "Shortcuts" : title;
             var items = available.Skip(page * PageSize).Take(PageSize).ToArray();
+            if (items.Length > 0) highlight.Data = Wedge(-Math.PI / 2, items.Length);
             for (int i = 0; i < items.Length; i++)
             {
                 int index = i;
@@ -204,8 +214,25 @@ internal static class QuickRadialView
                     else Close(item);
                 };
                 slots.Add(slot);
-                wedges.Add(Wedge(angle, items.Length));
+                var zoom = new ScaleTransform(1, 1);
+                var travel = new TranslateTransform();
+                var transforms = new TransformGroup();
+                transforms.Children.Add(zoom);
+                transforms.Children.Add(travel);
+                slot.RenderTransform = transforms;
+                slot.RenderTransformOrigin = new Point(.5, .5);
+                slotMotion.Add((anchor, new SpringDriver(1, Tokens.Glide, value => zoom.ScaleX = zoom.ScaleY = value)));
                 ringElements.Children.Add(slot);
+                if (Theme.Environment.Motion == MotionLevel.Full)
+                {
+                    var origin = Polar(angle - .42, 26);
+                    var delay = Tokens.Stagger(i);
+                    MotionEffects.Apply(travel, TranslateTransform.XProperty, SpringAnimation.Bake(
+                        Tokens.Expand.Retarget(origin.X - anchor.X, 0, 0), .08, -Center, Center, delay: delay));
+                    MotionEffects.Apply(travel, TranslateTransform.YProperty, SpringAnimation.Bake(
+                        Tokens.Expand.Retarget(origin.Y - anchor.Y, 0, 0), .08, -Center, Center, delay: delay));
+                }
+                MotionEffects.Enter(slot, i);
             }
 
             int pages = (available.Count + PageSize - 1) / PageSize;
@@ -244,19 +271,30 @@ internal static class QuickRadialView
         {
             if (index != selected)
             {
+                bool starting = selected < 0 && wedge.Value < .02;
                 selected = index;
                 if (index >= 0)
                 {
-                    highlight.Data = wedges[index];
-                    wedge.SnapTo(0);
+                    double delta = Math.IEEERemainder(360d * index / slots.Count - angleMotion.Value, 360);
+                    double target = angleMotion.Value + delta;
+                    if (starting) angleMotion.SnapTo(target);
+                    else angleMotion.To(target);
                 }
                 wedge.To(index < 0 ? 0 : 1);
             }
             if (label.Text == text) return;
             label.Text = text;
-            if (Theme.Environment.MotionOn)
-                label.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(140))
-                { FillBehavior = FillBehavior.Stop });
+            MotionEffects.Enter(label);
+        }
+
+        void Magnify(Point pointer)
+        {
+            if (Theme.Environment.Motion != MotionLevel.Full) return;
+            foreach (var item in slotMotion)
+            {
+                double reach = Math.Max(0, 1 - (pointer - item.Anchor).Length / 92);
+                item.Zoom.To(1 + .18 * reach * reach);
+            }
         }
 
         void ChangePage(int next)
@@ -272,17 +310,22 @@ internal static class QuickRadialView
         {
             if (closing) return;
             closing = true;
-            reveal.Stop();
+            reveal?.Dispose();
             open.Dispose();
-            if (!Theme.Environment.MotionOn)
+            if (Theme.Environment.Motion == MotionLevel.Off)
             {
                 Finish();
                 return;
             }
-            var animation = new DoubleAnimation(1, 0, TimeSpan.FromMilliseconds(130))
-            { EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseIn } };
+            if (Theme.Environment.Motion == MotionLevel.Full)
+            {
+                var pop = SpringAnimation.Bake(Tokens.Wobble, open.Value, .92, velocity: .9);
+                MotionEffects.Apply(scale, ScaleTransform.ScaleXProperty, pop);
+                MotionEffects.Apply(scale, ScaleTransform.ScaleYProperty, pop);
+            }
+            var animation = Tokens.Fade(wheel.Opacity, 0);
             animation.Completed += (_, _) => { if (window.IsLoaded) Finish(); };
-            wheel.BeginAnimation(UIElement.OpacityProperty, animation);
+            MotionEffects.Apply(wheel, UIElement.OpacityProperty, animation);
 
             void Finish()
             {

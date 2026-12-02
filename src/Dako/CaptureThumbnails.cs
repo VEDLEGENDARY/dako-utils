@@ -184,7 +184,7 @@ internal sealed class CaptureThumbnails
         };
         cards.Insert(0, (window, display));
         Arrange(display);
-        if (Theme.Environment.MotionOn)
+        if ((Theme.Environment.Motion == Dako.Motion.MotionLevel.Full))
         {
             var slide = new TranslateTransform();
             surface.RenderTransform = slide;

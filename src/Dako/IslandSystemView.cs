@@ -128,8 +128,8 @@ internal sealed class IslandSystemView : Panel
 
     private sealed class MetricCard : Button
     {
-        private readonly IslandRollingDigits value = new(fontSize: 22, lineHeight: 26, seconds: .25, weight: FontWeights.Medium);
-        private readonly IslandRollingDigits compact = new(fontSize: 15, lineHeight: 18, seconds: .25, weight: FontWeights.Medium);
+        private readonly Dako.Controls.RollingText value = new(fontSize: 22, lineHeight: 26, weight: FontWeights.Medium);
+        private readonly Dako.Controls.RollingText compact = new(fontSize: 15, lineHeight: 18, weight: FontWeights.Medium);
         private readonly MetricValueHost valueHost;
         private readonly Image icon;
         private readonly ImageSource? externalPowerIcon;

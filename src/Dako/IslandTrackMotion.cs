@@ -1,5 +1,6 @@
 using System;
 using System.Windows;
+using Dako.Motion;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 
@@ -33,7 +34,7 @@ internal sealed class IslandTrackMotion
 
     internal void Play(bool forward)
     {
-        if (!SystemParameters.ClientAreaAnimation)
+        if (Theme.Environment.Motion != MotionLevel.Full)
             return;
 
         double end = forward ? -8 : 8;
@@ -41,7 +42,7 @@ internal sealed class IslandTrackMotion
         travel.KeyFrames.Add(new LinearDoubleKeyFrame(Translation.X, KeyTime.FromTimeSpan(TimeSpan.Zero)));
         travel.KeyFrames.Add(new EasingDoubleKeyFrame(end, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(90)),
             new CubicEase { EasingMode = EasingMode.EaseInOut }));
-        var spring = new IslandButtonMotion.Spring(end, 0, 0, .25, .9);
+        var spring = Tokens.Settle.Retarget(end, 0, 0);
         for (int ms = 100; ms < 340; ms += 10)
             travel.KeyFrames.Add(new LinearDoubleKeyFrame(spring.Sample((ms - 90) / 1000d).Value, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(ms))));
         travel.KeyFrames.Add(new LinearDoubleKeyFrame(0, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(340))));

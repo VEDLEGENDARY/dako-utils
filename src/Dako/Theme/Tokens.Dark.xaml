@@ -6,7 +6,7 @@
     <SolidColorBrush x:Key="Glass.Outline" Color="#73000000" po:Freeze="True"/>
     <SolidColorBrush x:Key="Label.Primary" Color="#E6FFFFFF" po:Freeze="True"/>
     <SolidColorBrush x:Key="Label.Secondary" Color="#A6FFFFFF" po:Freeze="True"/>
-    <SolidColorBrush x:Key="Label.Tertiary" Color="#8AFFFFFF" po:Freeze="True"/>
+    <SolidColorBrush x:Key="Label.Tertiary" Color="#A0FFFFFF" po:Freeze="True"/>
     <SolidColorBrush x:Key="Label.Disabled" Color="#75FFFFFF" po:Freeze="True"/>
     <SolidColorBrush x:Key="Separator" Color="#1FFFFFFF" po:Freeze="True"/>
     <SolidColorBrush x:Key="Fill.Hover" Color="#14FFFFFF" po:Freeze="True"/>

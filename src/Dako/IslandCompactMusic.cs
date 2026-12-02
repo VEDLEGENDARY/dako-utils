@@ -1,4 +1,7 @@
 using System;
+using Dako.Motion;
+using Dako.Material;
+using Dako.Icons;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -29,8 +32,9 @@ internal sealed class IslandCompactMusic : Grid
     private bool playing;
     private bool canToggle;
     private bool showsControl;
-    private bool transportPlaying;
-    private Color? currentTint;
+    private readonly IconMorph transportGlyph = new() { Symbol = Icon.Play, Width = 16, Height = 16 };
+    private readonly ColorSpring tint;
+    private readonly ArtworkGlow glow = new();
     private readonly Action<bool> skip;
     private readonly IslandTrackMotion swipeMotion = new();
     private Point? gestureStart;
@@ -42,6 +46,12 @@ internal sealed class IslandCompactMusic : Grid
         Action openMusic, Action togglePlayback, Action<bool> skipTrack)
     {
         skip = skipTrack;
+        tint = new ColorSpring(this, Colors.White);
+        bars.Ink = tint.Brush;
+        transportGlyph.Ink = tint.Brush;
+        transport.Content = transportGlyph;
+        glow.Margin = new Thickness(0, -4, 0, -4);
+        coverWing.Children.Add(glow);
         Height = height;
         Visibility = Visibility.Collapsed;
         ColumnDefinitions.Add(new ColumnDefinition());
@@ -116,6 +126,8 @@ internal sealed class IslandCompactMusic : Grid
     {
         bars.Live = liveSpectrum;
         artwork.Show(snapshot.Artwork);
+        glow.SetTint(snapshot.Artwork is null ? null : snapshot.Tint);
+        tint.Retarget(snapshot.Tint ?? Colors.White);
         title.Text = snapshot.Title;
         artist.Text = snapshot.Artist;
         artist.Visibility = string.IsNullOrWhiteSpace(snapshot.Artist) ? Visibility.Collapsed : Visibility.Visible;
@@ -128,18 +140,7 @@ internal sealed class IslandCompactMusic : Grid
         canNext = snapshot.CanNext;
         coverWing.Visibility = wing > 0 ? Visibility.Visible : Visibility.Collapsed;
         right.Visibility = wing > 0 ? Visibility.Visible : Visibility.Collapsed;
-        if (snapshot.Tint != currentTint || transport.Content is null || transportPlaying != playing)
-        {
-            currentTint = snapshot.Tint;
-            transportPlaying = playing;
-            var tint = snapshot.Tint is { } color ? new SolidColorBrush(color) : Brushes.White;
-            tint.Freeze();
-            bars.Ink = tint;
-            var icon = (System.Windows.Shapes.Path)IslandMusicCard.TransportIcon(playing ? "pause" : "play", compact: true);
-            icon.Width = icon.Height = 16;
-            icon.Fill = tint;
-            transport.Content = icon;
-        }
+        transportGlyph.Symbol = playing ? Icon.Pause : Icon.Play;
         AutomationProperties.SetName(right, Text(canToggle ? playing ? "IslandPause" : "IslandPlay" : "IslandNowPlaying"));
         RefreshControl();
     }
@@ -183,18 +184,7 @@ internal sealed class IslandCompactMusic : Grid
         SetOpacity(bars, show ? 0 : 1);
     }
 
-    private static void SetOpacity(UIElement element, double value)
-    {
-        double current = element.Opacity;
-        element.BeginAnimation(OpacityProperty, null);
-        element.Opacity = value;
-        if (SystemParameters.ClientAreaAnimation)
-            element.BeginAnimation(OpacityProperty, new DoubleAnimation(current, value, TimeSpan.FromSeconds(.15))
-            {
-                EasingFunction = IslandTiming.EaseOut,
-                FillBehavior = FillBehavior.Stop
-            });
-    }
+    private static void SetOpacity(UIElement element, double value) => MotionEffects.Opacity(element, value);
 
     private static Button CompactButton(FrameworkElement content, Action action)
     {
@@ -217,6 +207,14 @@ internal sealed class IslandCompactMusic : Grid
         private int redrawQueued;
         private int generation;
         private bool live;
+        private readonly Action<TimeSpan> frame;
+        private readonly double[] heights = new double[Count];
+        private readonly double[] peaks = new double[Count];
+        private readonly Core.SpringTrajectory[] springs = new Core.SpringTrajectory[Count];
+        private readonly double[] ages = new double[Count];
+        private readonly double[] filtered = new double[Count];
+        private TimeSpan? lastFrame;
+        private long inputAt;
 
         internal bool Live
         {
@@ -243,6 +241,7 @@ internal sealed class IslandCompactMusic : Grid
 
         internal Equalizer()
         {
+            frame = Animate;
             outputEvents = new OutputEvents(() => Dispatcher.InvokeAsync(RefreshOutput, DispatcherPriority.Background));
             IsHitTestVisible = false;
             IsVisibleChanged += (_, _) => UpdateMotion();
@@ -260,7 +259,7 @@ internal sealed class IslandCompactMusic : Grid
 
         private void UpdateMotion()
         {
-            if (!live || !playing || !IsVisible || !IsLoaded || !Theme.Environment.MotionOn)
+            if (!live || !playing || !IsVisible || !IsLoaded || (Theme.Environment.Motion != Dako.Motion.MotionLevel.Full))
             {
                 Stop();
                 return;
@@ -300,11 +299,13 @@ internal sealed class IslandCompactMusic : Grid
                 {
                     if (revision != System.Threading.Volatile.Read(ref generation)) return;
                     System.Threading.Volatile.Write(ref levels, next);
+                    System.Threading.Volatile.Write(ref inputAt, System.Diagnostics.Stopwatch.GetTimestamp());
                     if (System.Threading.Interlocked.Exchange(ref redrawQueued, 1) != 0) return;
                     Dispatcher.InvokeAsync(() =>
                     {
                         System.Threading.Interlocked.Exchange(ref redrawQueued, 0);
-                        if (revision == generation) InvalidateVisual();
+                        if (revision == generation && Array.Exists(next, static value => value > .005f))
+                            MotionClock.Current.Start(frame);
                     }, DispatcherPriority.Render);
                 });
             }
@@ -332,6 +333,13 @@ internal sealed class IslandCompactMusic : Grid
         private void StopCapture()
         {
             outputId = null;
+            MotionClock.Current.Stop(frame);
+            lastFrame = null;
+            Array.Clear(heights);
+            Array.Clear(peaks);
+            Array.Clear(ages);
+            Array.Clear(filtered);
+            Array.Clear(springs);
             if (spectrum is null) return;
             System.Threading.Interlocked.Increment(ref generation);
             spectrum.Dispose();
@@ -354,14 +362,49 @@ internal sealed class IslandCompactMusic : Grid
             public void OnPropertyValueChanged(string id, PropertyKey key) { }
         }
 
+        private void Animate(TimeSpan now)
+        {
+            double dt = lastFrame is { } before ? Math.Clamp((now - before).TotalSeconds, 0, .05) : 1d / 60;
+            lastFrame = now;
+            bool recent = System.Diagnostics.Stopwatch.GetElapsedTime(System.Threading.Volatile.Read(ref inputAt)) <
+                Tokens.MediumFade.TimeSpan;
+            var snapshot = recent ? System.Threading.Volatile.Read(ref levels) : null;
+            bool active = false, changed = false;
+            for (int i = 0; i < Count; i++)
+            {
+                double target = snapshot?[i] ?? 0;
+                double last = heights[i], previousPeak = peaks[i];
+                var curve = springs[i];
+                var sample = curve.Spec.Response > 0 ? curve.Sample(ages[i]) : (Value: 0d, Velocity: 0d);
+                filtered[i] += (target - filtered[i]) * (1 - Math.Exp(-dt / (target > filtered[i] ? .022 : .13)));
+                if (Math.Abs(filtered[i] - curve.Target) > .002)
+                {
+                    springs[i] = curve = Tokens.Tap.Retarget(sample.Value, sample.Velocity, filtered[i]);
+                    ages[i] = 0;
+                }
+                ages[i] += dt;
+                double height = curve.Spec.Response > 0 ? Math.Clamp(curve.Sample(ages[i]).Value, 0, 1) : 0;
+                heights[i] = height > .004 ? height : 0;
+                peaks[i] = Math.Max(heights[i], previousPeak - dt * .8);
+                active |= target > .005 || heights[i] > 0 || peaks[i] > 0;
+                changed |= Math.Abs(last - heights[i]) > .0005 || Math.Abs(previousPeak - peaks[i]) > .0005;
+            }
+            if (changed) InvalidateVisual();
+            if (!active) { MotionClock.Current.Stop(frame); lastFrame = null; }
+        }
+
         protected override void OnRender(DrawingContext drawing)
         {
-            var snapshot = System.Threading.Volatile.Read(ref levels);
             for (int index = 0; index < Count; index++)
             {
-                double height = BarWidth + (BarsHeight - BarWidth) * (snapshot?[index] ?? 0);
+                double height = BarWidth + (BarsHeight - BarWidth) * heights[index];
                 drawing.DrawRoundedRectangle(ink, null, new Rect(index * BarWidth * 1.85, (BarsHeight - height) / 2,
                     BarWidth, height), BarWidth / 2, BarWidth / 2);
+                if (peaks[index] > .01)
+                {
+                    double peakY = (BarsHeight - BarWidth - peaks[index] * (BarsHeight - BarWidth)) / 2;
+                    drawing.DrawRectangle(ink, null, new Rect(index * BarWidth * 1.85, peakY, BarWidth, .7));
+                }
             }
         }
     }

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -45,7 +46,7 @@ internal sealed record QuickAction(string Label, Action Run, string Search = "",
 }
 
 internal sealed class QuickToolsFeature(QuickSurface surface, HotkeyService hotkeys, Func<AppSettings> settings, Action<AppSettings> save,
-    Func<ClipboardFeature?> history, Func<IReadOnlyList<QuickAction>> tools, Func<IntPtr>? previousWindow = null) : IFeature
+    Func<ClipboardFeature?> history, Func<IReadOnlyList<QuickAction>> tools, Func<IntPtr>? previousWindow = null, Action? commandOpened = null, Func<Rect?>? summonOrigin = null) : IFeature
 {
     internal static string Id(QuickSurface surface) => surface switch
     {
@@ -125,7 +126,8 @@ internal sealed class QuickToolsFeature(QuickSurface surface, HotkeyService hotk
             ConfigureCommand(picker, view, target);
             overlay = picker;
             picker.Closed += (_, _) => overlay = null;
-            view.Present(picker, cursor, target);
+            view.Present(picker, cursor, target, summonOrigin?.Invoke());
+            commandOpened?.Invoke();
             return;
         }
         var window = surface == QuickSurface.Radial
@@ -151,6 +153,10 @@ internal sealed class QuickToolsFeature(QuickSurface surface, HotkeyService hotk
         var search = view.Search;
         var list = view.Results;
         var baseTools = AvailableTools().ToList();
+        var rows = new ObservableCollection<QuickAction>();
+        var grouped = new ListCollectionView(rows);
+        grouped.GroupDescriptions.Add(new PropertyGroupDescription(nameof(QuickAction.Kind)));
+        list.ItemsSource = grouped;
         var localItems = Array.Empty<QuickAction>();
         var indexedItems = Array.Empty<QuickAction>();
         var lastQuery = string.Empty;
@@ -199,9 +205,21 @@ internal sealed class QuickToolsFeature(QuickSurface surface, HotkeyService hotk
                 matches.AddRange(TopResults.Select(ranked, 60, order).Select(result => result.Item));
             }
             var selected = list.SelectedItem as QuickAction;
-            var grouped = new ListCollectionView(matches);
-            grouped.GroupDescriptions.Add(new PropertyGroupDescription(nameof(QuickAction.Kind)));
-            list.ItemsSource = grouped;
+            var retained = matches.ToHashSet();
+            for (int i = rows.Count - 1; i >= 0; i--)
+            {
+                if (retained.Contains(rows[i])) continue;
+                view.AnimateRowExit(rows[i]);
+                rows.RemoveAt(i);
+            }
+            for (int i = 0; i < matches.Count; i++)
+            {
+                var entry = matches[i];
+                if (i < rows.Count && rows[i] == entry) continue;
+                int old = rows.IndexOf(entry);
+                if (old >= 0) rows.Move(old, i);
+                else { rows.Insert(i, entry); view.QueueRowEntrance(entry); }
+            }
             var keep = lastQuery == query && lastCategory == category && selected is not null
                 ? matches.FindIndex(item => item.Category == selected.Category && item.Label == selected.Label && item.Search == selected.Search)
                 : -1;
@@ -345,12 +363,13 @@ internal sealed class QuickToolsFeature(QuickSurface surface, HotkeyService hotk
             }
             catch (Exception error) { SettingsStore.Log(error); }
         }
-        window.Loaded += (_, _) =>
+        window.Loaded += (_, _) => window.Dispatcher.InvokeAsync(() =>
         {
+            if (!window.IsVisible) return;
             mountedIndex = commandIndex ??= new CommandIndex();
             mountedIndex.PackageCatalogChanged += QueueLocalRefresh;
             _ = RefreshLocalAsync();
-        };
+        }, DispatcherPriority.Background);
         window.Closed += (_, _) =>
         {
             if (mountedIndex is not null)
@@ -369,7 +388,11 @@ internal sealed class QuickToolsFeature(QuickSurface surface, HotkeyService hotk
             }
             Execute(window, item);
         };
-        Update();
+        view.ShowCount(0);
+        window.Loaded += (_, _) => window.Dispatcher.InvokeAsync(() =>
+        {
+            if (window.IsVisible) Update();
+        }, DispatcherPriority.Background);
     }
 
     private static int MatchRank(QuickAction item, string query)

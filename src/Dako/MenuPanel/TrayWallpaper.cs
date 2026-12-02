@@ -143,7 +143,7 @@ internal static class TrayWallpaper
 
                     void Scale(double value)
                     {
-                        if (!Theme.Environment.MotionOn) return;
+                        if ((Theme.Environment.Motion != Dako.Motion.MotionLevel.Full)) return;
                         var motion = new DoubleAnimation(scale.ScaleX, value, TimeSpan.FromMilliseconds(100)) { FillBehavior = FillBehavior.Stop };
                         scale.ScaleX = scale.ScaleY = value;
                         scale.BeginAnimation(ScaleTransform.ScaleXProperty, motion);
@@ -183,7 +183,7 @@ internal static class TrayWallpaper
                 appliedPath = image.Path;
                 UpdateSelection();
                 status.Text = "Wallpaper applied to " + target.Title + ".";
-                if (Theme.Environment.MotionOn && tile.Content is Image preview)
+                if ((Theme.Environment.Motion == Dako.Motion.MotionLevel.Full) && tile.Content is Image preview)
                     preview.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(.55, 1, TimeSpan.FromMilliseconds(200))
                     { FillBehavior = FillBehavior.Stop });
             }

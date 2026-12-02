@@ -7,7 +7,6 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using Dako.Motion;
-using MotionSpring = Dako.Motion.Spring;
 
 namespace Dako;
 
@@ -31,46 +30,6 @@ internal static class IslandButtonMotion
         button.SetValue(StateProperty, (bool)args.NewValue ? new State(button) : null);
     }
 
-    // Keyframe callers outside the button behavior still use this analytic spring.
-    internal readonly record struct Spring(double From, double To, double Velocity, double Response, double Damping)
-    {
-        internal (double Value, double Velocity) Sample(double seconds)
-        {
-            double natural = 2 * Math.PI / Response;
-            double decay = Damping * natural;
-            double frequency = natural * Math.Sqrt(1 - Damping * Damping);
-            double a = From - To;
-            double b = (Velocity + decay * a) / frequency;
-            double cos = Math.Cos(frequency * seconds);
-            double sin = Math.Sin(frequency * seconds);
-            double envelope = Math.Exp(-decay * seconds);
-            return (To + envelope * (a * cos + b * sin),
-                envelope * ((b * frequency - decay * a) * cos - (a * frequency + decay * b) * sin));
-        }
-
-        internal DoubleAnimationUsingKeyFrames Frames(double tolerance, bool opacity = false)
-        {
-            const double step = 1d / 120;
-            double duration = step;
-            for (double time = step; time <= 2; time += step)
-            {
-                var sample = Sample(time);
-                if (Math.Abs(sample.Value - To) > tolerance || Math.Abs(sample.Velocity) > tolerance * 2 * Math.PI / Response)
-                    duration = time + step;
-            }
-            var frames = new DoubleAnimationUsingKeyFrames { Duration = TimeSpan.FromSeconds(duration), FillBehavior = FillBehavior.Stop };
-            for (double time = 0; time < duration; time += step)
-            {
-                double value = Sample(time).Value;
-                frames.KeyFrames.Add(new LinearDoubleKeyFrame(opacity ? Math.Clamp(value, 0, 1) : value,
-                    KeyTime.FromTimeSpan(TimeSpan.FromSeconds(time))));
-            }
-            frames.KeyFrames.Add(new LinearDoubleKeyFrame(To, KeyTime.FromTimeSpan(TimeSpan.FromSeconds(duration))));
-            frames.Freeze();
-            return frames;
-        }
-    }
-
     private sealed class State : IDisposable
     {
         private static readonly DependencyPropertyDescriptor Pressed = DependencyPropertyDescriptor.FromProperty(ButtonBase.IsPressedProperty, typeof(Button))!;
@@ -84,7 +43,7 @@ internal static class IslandButtonMotion
         private SpringDriver? scaleDriver;
         private SpringDriver? opacityDriver;
         private SpringDriver? hoverDriver;
-        private bool motion;
+        private MotionLevel motion;
 
         internal State(Button button)
         {
@@ -108,12 +67,12 @@ internal static class IslandButtonMotion
             originalOpacity = button.Opacity;
             button.ApplyTemplate();
             hoverSurface = button.Template?.FindName("Hover", button) as Border;
-            scaleDriver = new SpringDriver(1, MotionSpring.Hover, value => scale.ScaleX = scale.ScaleY = value, .0001);
-            opacityDriver = new SpringDriver(originalOpacity, MotionSpring.Hover, value =>
-                button.SetCurrentValue(UIElement.OpacityProperty, Math.Clamp(value, 0, 1)), .0005);
+            scaleDriver = new SpringDriver(1, Tokens.Glide, value => scale.ScaleX = scale.ScaleY = value, .0001);
+            opacityDriver = new SpringDriver(originalOpacity, Tokens.Glide, value =>
+                button.SetCurrentValue(UIElement.OpacityProperty, Math.Clamp(value, 0, 1)), .0005, calmFade: true);
             if (hoverSurface is { } surface)
-                hoverDriver = new SpringDriver(surface.Opacity, MotionSpring.Hover, value =>
-                    surface.SetCurrentValue(UIElement.OpacityProperty, Math.Clamp(value, 0, 1)), .0005);
+                hoverDriver = new SpringDriver(surface.Opacity, Tokens.Glide, value =>
+                    surface.SetCurrentValue(UIElement.OpacityProperty, Math.Clamp(value, 0, 1)), .0005, calmFade: true);
             var group = new TransformGroup();
             group.Children.Add(originalTransform);
             group.Children.Add(scale);
@@ -123,7 +82,7 @@ internal static class IslandButtonMotion
             button.MouseLeave += HoverChanged;
             button.IsEnabledChanged += EnabledStateChanged;
             Pressed.AddValueChanged(button, PressedChanged);
-            motion = Theme.Environment.MotionOn;
+            motion = Theme.Environment.Motion;
             Theme.Environment.Changed += PreferenceChanged;
             Update(press: false, animate: false);
         }
@@ -133,7 +92,7 @@ internal static class IslandButtonMotion
         private void EnabledStateChanged(object sender, DependencyPropertyChangedEventArgs args) => Update(press: false, animate: false);
         private void PreferenceChanged()
         {
-            bool enabled = Theme.Environment.MotionOn;
+            var enabled = Theme.Environment.Motion;
             if (motion == enabled)
                 return;
             motion = enabled;
@@ -143,16 +102,16 @@ internal static class IslandButtonMotion
         private void Update(bool press, bool animate = true)
         {
             bool active = button.IsEnabled && button.IsMouseOver;
-            double targetScale = !motion || !GetLifts(button) ? 1 : button.IsPressed ? .965 : active ? 1.022 : 1;
+            double targetScale = motion != MotionLevel.Full || !GetLifts(button) ? 1 : button.IsPressed ? .965 : active ? 1.022 : 1;
             double targetOpacity = originalOpacity * (!button.IsEnabled ? .4 : button.IsPressed ? .8 : 1);
-            var spring = press ? MotionSpring.Press : MotionSpring.Hover;
+            var spring = press ? Tokens.Tap : Tokens.Glide;
             Retarget(scaleDriver, targetScale);
             Retarget(opacityDriver, targetOpacity);
             Retarget(hoverDriver, active ? 1 : 0);
 
             void Retarget(SpringDriver? driver, double target)
             {
-                if (animate && motion)
+                if (animate && motion != MotionLevel.Off)
                     driver?.To(target, spring);
                 else
                     driver?.SnapTo(target);

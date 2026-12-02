@@ -5,6 +5,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using Dako.Motion;
+using Dako.Controls;
 
 namespace Dako;
 
@@ -14,11 +15,8 @@ internal sealed class SwitcherGallery : ListBox
         "RevealOffset", typeof(double), typeof(SwitcherGallery), new PropertyMetadata(0d, (owner, change) =>
             ((SwitcherGallery)owner).viewer?.ScrollToVerticalOffset((double)change.NewValue)));
 
-    private readonly SpringDriver horizontal;
-    private readonly SpringDriver vertical;
-    private readonly TranslateTransform position = new();
     private ScrollViewer? viewer;
-    private Border? highlight;
+    private SelectionPill? highlight;
     private Border? highlightTint;
     private Rect target = Rect.Empty;
     private bool teleport;
@@ -36,7 +34,7 @@ internal sealed class SwitcherGallery : ListBox
         frame.AppendChild(scroll);
         var overlay = new FrameworkElementFactory(typeof(Canvas));
         overlay.SetValue(IsHitTestVisibleProperty, false);
-        var selection = new FrameworkElementFactory(typeof(Border));
+        var selection = new FrameworkElementFactory(typeof(SelectionPill));
         selection.Name = "SelectionFrame";
         selection.SetValue(Border.CornerRadiusProperty, new CornerRadius(18));
         selection.SetValue(Border.BorderThicknessProperty, new Thickness(2));
@@ -56,8 +54,6 @@ internal sealed class SwitcherGallery : ListBox
         BorderThickness = new Thickness(0);
         HorizontalAlignment = HorizontalAlignment.Center;
         PreviewMouseWheel += (_, _) => StopReveal();
-        horizontal = new SpringDriver(0, Spring.Select, value => position.X = value, .05);
-        vertical = new SpringDriver(0, Spring.Select, MoveVertical, .05);
         Loaded += (_, _) =>
         {
             LayoutUpdated += TrackSelection;
@@ -69,8 +65,7 @@ internal sealed class SwitcherGallery : ListBox
             LayoutUpdated -= TrackSelection;
             Theme.Environment.Changed -= ApplyContrast;
             StopReveal();
-            horizontal.Dispose();
-            vertical.Dispose();
+            highlight?.Move(Rect.Empty);
             target = Rect.Empty;
         };
     }
@@ -81,12 +76,10 @@ internal sealed class SwitcherGallery : ListBox
             viewer.ScrollChanged -= OnScrollChanged;
         base.OnApplyTemplate();
         viewer = Template.FindName("Viewport", this) as ScrollViewer;
-        highlight = Template.FindName("SelectionFrame", this) as Border;
+        highlight = Template.FindName("SelectionFrame", this) as SelectionPill;
         highlightTint = Template.FindName("SelectionTint", this) as Border;
         if (viewer is not null)
             viewer.ScrollChanged += OnScrollChanged;
-        if (highlight is not null)
-            highlight.RenderTransform = position;
         target = Rect.Empty;
         ApplyContrast();
     }
@@ -115,17 +108,14 @@ internal sealed class SwitcherGallery : ListBox
     }
 
     private void TrackSelection(object? sender, EventArgs args) => UpdateHighlight();
-    private void OnScrollChanged(object sender, ScrollChangedEventArgs args) => MoveVertical(vertical.Value);
-    private void MoveVertical(double value) => position.Y = value - (viewer?.VerticalOffset ?? 0);
+    private void OnScrollChanged(object sender, ScrollChangedEventArgs args) => highlight?.Scroll(viewer?.VerticalOffset ?? 0);
 
     private void UpdateHighlight()
     {
         if (highlight is null || viewer is null) return;
         if (SelectedItem is not SwitcherTile card)
         {
-            highlight.Visibility = Visibility.Collapsed;
-            horizontal.Dispose();
-            vertical.Dispose();
+            highlight.Move(Rect.Empty);
             target = Rect.Empty;
             return;
         }
@@ -135,25 +125,12 @@ internal sealed class SwitcherGallery : ListBox
         if (next == target) return;
 
         bool snap = target.IsEmpty || target.Size != next.Size || teleport;
-        bool fade = teleport && !target.IsEmpty && Theme.Environment.MotionOn;
+        bool fade = teleport && !target.IsEmpty;
         teleport = false;
         target = next;
-        highlight.Width = next.Width;
-        highlight.Height = next.Height;
-        highlight.Visibility = Visibility.Visible;
-        if (snap)
-        {
-            horizontal.SnapTo(next.X);
-            vertical.SnapTo(next.Y);
-            highlight.BeginAnimation(OpacityProperty, fade
-                ? new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(60)) { FillBehavior = FillBehavior.Stop }
-                : null);
-        }
-        else
-        {
-            horizontal.To(next.X);
-            vertical.To(next.Y);
-        }
+        highlight.Scroll(viewer.VerticalOffset);
+        highlight.Move(next, snap);
+        if (fade) MotionEffects.Enter(highlight);
     }
 
     internal void Reveal(bool animate)
@@ -166,22 +143,19 @@ internal sealed class SwitcherGallery : ListBox
         double to = Math.Clamp(from + (bounds.Top < 0 ? bounds.Top - SwitcherTile.Gap / 2 :
             Math.Max(0, bounds.Bottom + SwitcherTile.Gap / 2 - viewer.ViewportHeight)), 0, viewer.ScrollableHeight);
         StopReveal();
-        if (!animate || !Theme.Environment.MotionOn || Math.Abs(to - from) < 1)
+        if (!animate || (Theme.Environment.Motion != Dako.Motion.MotionLevel.Full) || Math.Abs(to - from) < 1)
         {
             viewer.ScrollToVerticalOffset(to);
             return;
         }
         SetValue(RevealOffsetProperty, to);
-        var travel = new DoubleAnimationUsingKeyFrames { Duration = TimeSpan.FromMilliseconds(150), FillBehavior = FillBehavior.Stop };
-        travel.KeyFrames.Add(new LinearDoubleKeyFrame(from, KeyTime.FromTimeSpan(TimeSpan.Zero)));
-        travel.KeyFrames.Add(new SplineDoubleKeyFrame(to, KeyTime.FromTimeSpan(travel.Duration.TimeSpan), new KeySpline(0, 0, .58, 1)));
-        BeginAnimation(RevealOffsetProperty, travel);
+        MotionEffects.Apply(this, RevealOffsetProperty, SpringAnimation.Bake(Tokens.Glide, from, to, tolerance: .2));
     }
 
     private void StopReveal()
     {
         if (viewer is null || !HasAnimatedProperties) return;
         SetValue(RevealOffsetProperty, viewer.VerticalOffset);
-        BeginAnimation(RevealOffsetProperty, null);
+        MotionEffects.Apply(this, RevealOffsetProperty, null);
     }
 }

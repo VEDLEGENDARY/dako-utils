@@ -1,5 +1,0 @@
-<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-    <Duration x:Key="Motion.SmallFade">0:0:0.120</Duration>
-    <Duration x:Key="Motion.PanelFade">0:0:0.200</Duration>
-</ResourceDictionary>

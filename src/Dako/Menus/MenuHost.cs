@@ -12,6 +12,8 @@ using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using Dako.Material;
+using Dako.Controls;
+using Dako.Motion;
 using Forms = System.Windows.Forms;
 using PixelPoint = System.Drawing.Point;
 using PixelRect = System.Drawing.Rectangle;
@@ -23,7 +25,7 @@ internal sealed class MenuHost : IDisposable
 {
     private readonly List<Level> levels = [];
     private readonly Dispatcher dispatcher = Dispatcher.CurrentDispatcher;
-    private readonly DispatcherTimer hover = new(DispatcherPriority.Input);
+    private IDisposable? hover;
     private readonly DispatcherTimer blink = new(DispatcherPriority.Input);
     private readonly HashSet<MenuInputCapture> captures = [];
     private MenuInputCapture? activeCapture;
@@ -31,7 +33,6 @@ internal sealed class MenuHost : IDisposable
     private PixelRect[] bounds = [];
     private char[] mnemonics = [];
     private PixelRect anchorBounds;
-    private Action? onHover;
     private Action? onBlink;
     private int session;
     private string prefix = "";
@@ -39,13 +40,6 @@ internal sealed class MenuHost : IDisposable
 
     internal MenuHost()
     {
-        hover.Tick += (_, _) =>
-        {
-            hover.Stop();
-            var action = onHover;
-            onHover = null;
-            action?.Invoke();
-        };
         blink.Tick += (_, _) =>
         {
             blink.Stop();
@@ -133,7 +127,7 @@ internal sealed class MenuHost : IDisposable
             item.MouseLeave += (_, _) =>
             {
                 if (NextLevel(level)?.Parent == item)
-                    BeginHoverDelay(() => HideChildren(level), 250);
+                    BeginHoverDelay(() => HideChildren(level), Tokens.PanelFade.TimeSpan);
                 else if (level.Selected == item)
                     StopHover();
             };
@@ -154,7 +148,7 @@ internal sealed class MenuHost : IDisposable
             if (index > 0)
             {
                 var parentLevel = levels[index - 1];
-                BeginHoverDelay(() => HideChildren(parentLevel), 250);
+                BeginHoverDelay(() => HideChildren(parentLevel), Tokens.PanelFade.TimeSpan);
             }
         };
         levels.Add(level);
@@ -175,9 +169,9 @@ internal sealed class MenuHost : IDisposable
             return;
         }
         if (item.Entry.HasSubmenu)
-            BeginHoverDelay(() => Activate(level, item, false), 180);
+            BeginHoverDelay(() => Activate(level, item, false), Tokens.MenuIntent);
         else
-            BeginHoverDelay(() => HideChildren(level), 250);
+            BeginHoverDelay(() => HideChildren(level), Tokens.PanelFade.TimeSpan);
     }
 
     private static void Select(Level level, MenuItemView? item, bool keyboard = false)
@@ -189,6 +183,7 @@ internal sealed class MenuHost : IDisposable
         level.Selected = item is { Entry.CanSelect: true } ? item : null;
         level.KeyboardSelection = keyboard;
         level.Selected?.Highlight(true, keyboard);
+        level.Highlight(level.Selected);
     }
 
     private void Activate(Level level, MenuItemView item, bool keyboard)
@@ -215,15 +210,17 @@ internal sealed class MenuHost : IDisposable
         if (entry.Invoke is null)
             return;
 
-        if (!ThemeEnvironment.MotionOn)
+        if ((ThemeEnvironment.Motion != Dako.Motion.MotionLevel.Full))
             Invoke();
         else
         {
             HideChildren(level);
             item.Highlight(false);
+            level.Highlight(null);
             BeginBlink(() =>
             {
                 item.Highlight(true, keyboard || level.KeyboardSelection);
+                level.Highlight(item);
                 BeginBlink(Invoke);
             });
         }
@@ -243,18 +240,20 @@ internal sealed class MenuHost : IDisposable
         blink.Start();
     }
 
-    private void BeginHoverDelay(Action action, int delay)
+    private void BeginHoverDelay(Action action, TimeSpan delay)
     {
-        hover.Stop();
-        onHover = action;
-        hover.Interval = TimeSpan.FromMilliseconds(delay);
-        hover.Start();
+        StopHover();
+        hover = UiScheduler.Current.After(dispatcher, delay, () =>
+        {
+            hover = null;
+            action();
+        });
     }
 
     private void StopHover()
     {
-        hover.Stop();
-        onHover = null;
+        hover?.Dispose();
+        hover = null;
     }
 
     private Level? NextLevel(Level level)
@@ -458,6 +457,8 @@ internal sealed class MenuHost : IDisposable
         private readonly DispatcherTimer scrollTimer = new(DispatcherPriority.Background)
         { Interval = TimeSpan.FromMilliseconds(33) };
         private double scrollStep;
+        private readonly SelectionPill pill = new();
+        private readonly Grid rows = new();
         internal IReadOnlyList<MenuItemView> Items { get; }
         internal MenuItemView? Parent { get; }
         internal GlassSurface Surface { get; }
@@ -500,7 +501,13 @@ internal sealed class MenuHost : IDisposable
             content.Measure(new Size(420 - edgeAndPadding, double.PositiveInfinity));
             double width = Math.Clamp(Math.Ceiling(content.DesiredSize.Width) + edgeAndPadding, 200, 420);
             double height = Math.Min(Math.Ceiling(content.DesiredSize.Height) + edgeAndPadding, maxHeight);
-            scroll = new ScrollViewer { Content = content, Focusable = false, VerticalScrollBarVisibility = ScrollBarVisibility.Hidden,
+            var overlay = new Canvas { IsHitTestVisible = false };
+            pill.SetResourceReference(Border.BackgroundProperty, "Selection.Menu");
+            pill.SetResourceReference(Border.CornerRadiusProperty, "Radius.Control");
+            overlay.Children.Add(pill);
+            rows.Children.Add(overlay);
+            rows.Children.Add(content);
+            scroll = new ScrollViewer { Content = rows, Focusable = false, VerticalScrollBarVisibility = ScrollBarVisibility.Hidden,
                 HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
             scrollTimer.Tick += (_, _) => scroll.ScrollToVerticalOffset(scroll.VerticalOffset + scrollStep);
             panel = new DockPanel();
@@ -510,7 +517,7 @@ internal sealed class MenuHost : IDisposable
                 ScrollBand(Dock.Bottom, "⌄", 4);
             }
             panel.Children.Add(scroll);
-            Surface = new GlassSurface { CornerRadius = new CornerRadius(12), Padding = new Thickness(5), Child = panel };
+            Surface = new GlassSurface { Elevation = Elevation.Raised, CornerRadius = new CornerRadius(12), Padding = new Thickness(5), Child = panel };
             window = OverlayHost.Create("Dako Menu", false, width, height);
             window.WindowStartupLocation = WindowStartupLocation.Manual;
             window.UseLayoutRounding = true;
@@ -535,6 +542,13 @@ internal sealed class MenuHost : IDisposable
             }
         }
 
+        internal void Highlight(MenuItemView? item)
+        {
+            if (item is null) { pill.Move(Rect.Empty); return; }
+            if (item.ActualWidth <= 0 || !rows.IsAncestorOf(item)) return;
+            pill.Move(item.TransformToAncestor(rows).TransformBounds(new Rect(item.RenderSize)));
+        }
+
         internal void PlaceAndShow(PixelRect reference, PixelRect area, double scale)
         {
             IntPtr handle = new WindowInteropHelper(window).EnsureHandle();
@@ -542,17 +556,18 @@ internal sealed class MenuHost : IDisposable
             double actualScale = VisualTreeHelper.GetDpi(window).DpiScaleX;
             if (Math.Abs(actualScale - scale) > .01)
                 Position(actualScale);
-            if (ThemeEnvironment.MotionOn)
+            if (ThemeEnvironment.Motion == MotionLevel.Full && !ThemeEnvironment.ContrastActive)
             {
-                int duration = Parent is null ? 90 : 70;
-                var shift = new TranslateTransform();
-                panel.RenderTransform = shift;
-                panel.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(duration))
-                { FillBehavior = FillBehavior.Stop });
-                if (Parent is null)
-                    shift.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(-4, 0, TimeSpan.FromMilliseconds(duration))
-                    { EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut }, FillBehavior = FillBehavior.Stop });
+                var motion = new ScaleTransform(1, 1);
+                panel.RenderTransform = motion;
+                panel.RenderTransformOrigin = new Point(
+                    Math.Clamp((reference.Left - Bounds.Left) / (double)Math.Max(1, Bounds.Width), 0, 1),
+                    reference.Top > Bounds.Top ? 1 : 0);
+                var expand = SpringAnimation.Bake(Tokens.Settle, .96, 1);
+                MotionEffects.Apply(motion, ScaleTransform.ScaleXProperty, expand);
+                MotionEffects.Apply(motion, ScaleTransform.ScaleYProperty, expand);
             }
+            MotionEffects.Enter(panel);
             window.Show();
 
             void Position(double monitorScale)

@@ -5,6 +5,7 @@ using System.Windows;
 using System.Windows.Media;
 using System.Windows.Threading;
 using Microsoft.Win32;
+using Dako.Motion;
 using Windows.UI.ViewManagement;
 
 namespace Dako.Theme;
@@ -14,11 +15,14 @@ internal static class Environment
     private static readonly UISettings? Settings = CreateSettings();
     private static Appearance? published;
     private static int queued;
+    private static MotionLevel motionPreference;
+    private static MotionLevel? motionPreview;
+    private static bool contrastPreview;
 
     internal readonly record struct ContrastColors(Color Window, Color Text, Color Control, Color Disabled,
         Color Highlight, Color HighlightText);
     internal readonly record struct Palette(bool Dark, Color Accent, ContrastColors? HighContrast);
-    private readonly record struct Appearance(Palette Palette, bool Transparency, bool Motion, double TextScale);
+    private readonly record struct Appearance(Palette Palette, bool Transparency, MotionLevel Motion, double TextScale);
 
     internal static event Action? Changed;
 
@@ -43,7 +47,21 @@ internal static class Environment
     }
 
     internal static bool TransparencyOn => Settings?.AdvancedEffectsEnabled ?? false;
-    internal static bool MotionOn => SystemParameters.ClientAreaAnimation && (Settings?.AnimationsEnabled ?? true);
+    internal static MotionLevel Motion => motionPreview ?? ResolveMotion(motionPreference,
+        SystemParameters.ClientAreaAnimation && (Settings?.AnimationsEnabled ?? true));
+    internal static bool ContrastActive => HighContrast || contrastPreview;
+
+    internal static MotionLevel ResolveMotion(MotionLevel preference, bool windowsAnimation) =>
+        !windowsAnimation || !Enum.IsDefined(preference) ? MotionLevel.Off : preference;
+
+    internal static void SetMotion(MotionLevel value) { motionPreference = value; Publish(); }
+    internal static void PreviewMotion(MotionLevel? value) { motionPreview = value; Publish(); }
+    internal static void SetContrastPreview(bool value)
+    {
+        if (contrastPreview == value) return;
+        contrastPreview = value;
+        Changed?.Invoke();
+    }
     internal static bool HighContrast => SystemParameters.HighContrast;
     internal static double TextScale => Settings?.TextScaleFactor ?? 1;
 
@@ -52,7 +70,7 @@ internal static class Environment
             SystemColors.GrayTextColor, SystemColors.HighlightColor, SystemColors.HighlightTextColor)
         : null);
 
-    private static Appearance ReadAppearance() => new(ReadPalette(), TransparencyOn, MotionOn, TextScale);
+    private static Appearance ReadAppearance() => new(ReadPalette(), TransparencyOn, Motion, TextScale);
 
     internal static void Start()
     {
@@ -100,11 +118,15 @@ internal static class Environment
         dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() =>
         {
             Interlocked.Exchange(ref queued, 0);
-            if (published is null) return;
-            var appearance = ReadAppearance();
-            if (published == appearance) return;
-            published = appearance;
-            Changed?.Invoke();
+            Publish();
         }));
+    }
+    private static void Publish()
+    {
+        if (published is null) return;
+        var appearance = ReadAppearance();
+        if (published == appearance) return;
+        published = appearance;
+        Changed?.Invoke();
     }
 }

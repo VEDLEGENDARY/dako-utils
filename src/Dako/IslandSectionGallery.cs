@@ -170,8 +170,8 @@ internal sealed class IslandSectionGallery : Grid
         double current = offset.Y;
         offset.BeginAnimation(TranslateTransform.YProperty, null);
         offset.Y = target;
-        if (animate && SystemParameters.ClientAreaAnimation && current != target)
-            offset.BeginAnimation(TranslateTransform.YProperty, IslandTiming.Smooth(current, target, .3));
+        if (animate && (Theme.Environment.Motion == Dako.Motion.MotionLevel.Full) && current != target)
+            offset.BeginAnimation(TranslateTransform.YProperty, IslandTiming.Smooth(current, target, Dako.Motion.Tokens.Glide));
         for (int index = 0; index < tiles.Children.Count; index++)
         {
             var tile = tiles.Children[index];
@@ -187,7 +187,7 @@ internal sealed class IslandSectionGallery : Grid
             double priorOpacity = dot.Opacity;
             dot.BeginAnimation(OpacityProperty, null);
             dot.Opacity = nextOpacity;
-            if (animate && SystemParameters.ClientAreaAnimation && priorOpacity != nextOpacity)
+            if (animate && (Theme.Environment.Motion == Dako.Motion.MotionLevel.Full) && priorOpacity != nextOpacity)
                 dot.BeginAnimation(OpacityProperty, new DoubleAnimation(priorOpacity, nextOpacity, TimeSpan.FromSeconds(.15))
                 {
                     EasingFunction = IslandTiming.EaseOut,

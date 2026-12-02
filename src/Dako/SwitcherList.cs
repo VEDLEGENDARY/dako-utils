@@ -46,7 +46,7 @@ internal sealed class SwitcherList : ListBox
         double to = Math.Clamp(from + (bounds.Top < 0 ? bounds.Top - SwitcherCard.Gap / 2 :
             Math.Max(0, bounds.Bottom + SwitcherCard.Gap / 2 - viewer.ViewportHeight)), 0, viewer.ScrollableHeight);
         StopReveal();
-        if (!animate || !SystemParameters.ClientAreaAnimation || Math.Abs(to - from) < 1)
+        if (!animate || Theme.Environment.Motion != Dako.Motion.MotionLevel.Full || Math.Abs(to - from) < 1)
         {
             viewer.ScrollToVerticalOffset(to);
             return;

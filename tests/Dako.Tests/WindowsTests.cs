@@ -16,6 +16,7 @@ using Dako.ControlCenter;
 using Dako.Icons;
 using Dako.MenuBar;
 using Dako.MenuPanel;
+using Dako.Motion;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Windows.Win32;
@@ -66,6 +67,7 @@ public sealed class WindowsTests(ITestOutputHelper output)
                     choice.IsChecked = true;
                     Assert.Equal(Visibility.Visible, check.Visibility);
                     Assert.Equal(32, choice.MinHeight);
+                    CheckMotionModes(gallery);
                     CheckDesktopSettings(theme);
                     CheckFirstRunChoices();
                     CheckSnippetEditor();
@@ -93,6 +95,48 @@ public sealed class WindowsTests(ITestOutputHelper output)
         sta.SetApartmentState(ApartmentState.STA);
         sta.Start();
         await completion.Task.WaitAsync(TimeSpan.FromSeconds(25));
+    }
+
+    private static void CheckMotionModes(ComponentGallery gallery)
+    {
+        Assert.Equal(MotionLevel.Off, Dako.Theme.Environment.ResolveMotion(MotionLevel.Full, windowsAnimation: false));
+        Assert.Equal(MotionLevel.Calm, Dako.Theme.Environment.ResolveMotion(MotionLevel.Calm, windowsAnimation: true));
+        Assert.Equal(Tokens.Glide, gallery.FindResource("Motion.Glide"));
+        var animated = new SpringDriver(0, Tokens.Tap, _ => { });
+        try
+        {
+            gallery.MotionModes.SelectedItem = MotionLevel.Full;
+            animated.To(1);
+            Assert.Equal(1, MotionClock.Current.SubscriptionCount);
+            gallery.MotionModes.SelectedItem = MotionLevel.Calm;
+            animated.To(1);
+            Assert.Equal(1, animated.Value);
+            Assert.Equal(0, MotionClock.Current.SubscriptionCount);
+            gallery.MotionModes.SelectedItem = MotionLevel.Off;
+            var toggle = new Toggle { IsChecked = true };
+            toggle.ApplyTemplate();
+            toggle.Measure(new Size(180, 32));
+            toggle.Arrange(new Rect(0, 0, 180, 32));
+            var track = Assert.IsType<Border>(toggle.Template.FindName("Fill", toggle));
+            Assert.Equal(Tokens.SmallFade, gallery.FindResource("Motion.SmallFade"));
+            Assert.Equal(Colors.Yellow, Assert.IsType<SolidColorBrush>(track.Background).Color);
+            toggle.IsChecked = false;
+            Assert.Equal(((SolidColorBrush)gallery.FindResource("Fill.Control")).Color,
+                Assert.IsType<SolidColorBrush>(track.Background).Color);
+            var glyph = new IconMorph { Symbol = Icon.Mute };
+            glyph.Symbol = Icon.Sound;
+            var number = new RollingText();
+            number.Update("09:30", false);
+            number.Update("09:31", false);
+            Assert.Equal("09:31", number.Text);
+            Assert.Equal(32, new ModuleSlider().MinHeight);
+            Assert.Equal(0, MotionClock.Current.SubscriptionCount);
+        }
+        finally
+        {
+            animated.Dispose();
+            Dako.Theme.Environment.PreviewMotion(null);
+        }
     }
 
     private static async Task CheckClipboardSaveWarningAsync()

@@ -710,4 +710,8 @@
   <data name="FeatureOptionsFor" xml:space="preserve"><value>Options de {0}</value></data>
   <data name="ContentRestoreBackup" xml:space="preserve"><value>Restaurer vos notes, extraits de texte et éléments de l’étagère depuis la sauvegarde ?</value></data>
   <data name="ClipboardHistoryWriteWarning" xml:space="preserve"><value>Impossible d’enregistrer l’historique du presse-papiers. Les modifications peuvent être perdues à la fermeture de Dako.</value></data>
+  <data name="MotionSetting" xml:space="preserve"><value>Mouvement</value></data>
+  <data name="MotionFull" xml:space="preserve"><value>Complet</value></data>
+  <data name="MotionCalm" xml:space="preserve"><value>Réduit</value></data>
+  <data name="MotionOff" xml:space="preserve"><value>Désactivé</value></data>
 </root>

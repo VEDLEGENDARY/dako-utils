@@ -32,7 +32,7 @@ internal sealed class ThemeService : IDisposable
         this.app = app;
         app.Resources.MergedDictionaries.Add(Load("Theme/Typography.xaml"));
         app.Resources.MergedDictionaries.Add(Load("Theme/Metrics.xaml"));
-        app.Resources.MergedDictionaries.Add(Load("Theme/Transitions.xaml"));
+        app.Resources.MergedDictionaries.Add(Load("Theme/Motion.xaml"));
         app.Resources.MergedDictionaries.Add(Load("Controls/SurfaceControls.xaml"));
         Rebuild();
         Environment.Changed += Rebuild;
@@ -46,6 +46,7 @@ internal sealed class ThemeService : IDisposable
     internal void Preview(int appearance)
     {
         preview = appearance;
+        Environment.SetContrastPreview(preview == 3);
         Rebuild();
     }
 

@@ -175,8 +175,8 @@ internal sealed class IslandControlsEditor : Expander
         var drawing = new DrawingGroup();
         drawing.Children.Add(new GeometryDrawing(included && available ? ink : null, pen, new EllipseGeometry(new Point(7.5, 7.5), 6, 6)));
         var mark = included && available ? new Pen(Brushes.White, 1.25) : pen;
-        drawing.Children.Add(new GeometryDrawing(null, mark, Geometry.Parse(included && available ? "M 4,7.5 L 6.5,10 11,5"
-            : available ? "M 4,7.5 L 11,7.5 M 7.5,4 L 7.5,11" : setup ? "M 5,10 L 10,5 M 5,5 L 10,5 10,10" : "M 4,7.5 L 11,7.5")));
+        drawing.Children.Add(new GeometryDrawing(null, mark, included && available ? Dako.Icons.IconRegistry.EditorCheckedMark
+            : available ? Dako.Icons.IconRegistry.EditorPlusMark : setup ? Dako.Icons.IconRegistry.EditorExternalMark : Dako.Icons.IconRegistry.EditorMinusMark));
         drawing.Freeze();
         return new Image { Source = new DrawingImage(drawing), Width = 15, Height = 15, IsHitTestVisible = false };
     }

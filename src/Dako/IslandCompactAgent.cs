@@ -49,7 +49,7 @@ internal sealed class IslandCompactAgent : Button
     {
         Width = GlyphSize, Height = GlyphSize, Stretch = Stretch.Uniform, Stroke = Brushes.White,
         StrokeThickness = 1.25, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round,
-        StrokeLineJoin = PenLineJoin.Round, Data = Geometry.Parse("M2,4 L6,7 2,10 M8,10 H12"),
+        StrokeLineJoin = PenLineJoin.Round, Data = Dako.Icons.IconRegistry.TerminalMark,
         Margin = new Thickness(inset(GlyphSize + 4, (GlyphSize + 4) / 2), 0, 0, 0), HorizontalAlignment = HorizontalAlignment.Left
     };
 

@@ -710,4 +710,8 @@
   <data name="FeatureOptionsFor" xml:space="preserve"><value>Options for {0}</value></data>
   <data name="ContentRestoreBackup" xml:space="preserve"><value>Restore your notes, snippets and shelf items from the backup?</value></data>
   <data name="ClipboardHistoryWriteWarning" xml:space="preserve"><value>Clipboard history could not be saved. Changes may be lost when Dako closes.</value></data>
+  <data name="MotionSetting" xml:space="preserve"><value>Motion</value></data>
+  <data name="MotionFull" xml:space="preserve"><value>Full</value></data>
+  <data name="MotionCalm" xml:space="preserve"><value>Calm</value></data>
+  <data name="MotionOff" xml:space="preserve"><value>Off</value></data>
 </root>

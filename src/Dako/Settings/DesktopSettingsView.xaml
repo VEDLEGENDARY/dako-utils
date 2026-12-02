@@ -41,6 +41,8 @@
                 <controls:Toggle Content="{controls:Localized RoundedGlass}" IsChecked="{Binding RoundedGlass, Mode=TwoWay}"/>
                 <controls:PopUpButton x:Name="AccentPicker" Label="{Binding AccentLabel}"
                                       AutomationProperties.Name="{Binding AccentLabel}"/>
+                <controls:PopUpButton x:Name="MotionPicker" Label="{Binding MotionLabel}"
+                                      AutomationProperties.Name="{Binding MotionLabel}"/>
             </StackPanel>
         </Border>
     </StackPanel>

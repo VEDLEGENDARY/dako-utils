@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Interop;
 using System.Windows.Media;
+using Dako.Motion;
 
 namespace Dako;
 
@@ -20,6 +21,7 @@ internal sealed class WindowPreview : Border, IDisposable
     private NativeRect lastSource;
     private long retryAt;
     private long animateUntil;
+    private readonly Action<TimeSpan>? syncFrame;
 
     internal WindowPreview() { }
 
@@ -56,6 +58,7 @@ internal sealed class WindowPreview : Border, IDisposable
 
     internal WindowPreview(IntPtr source, byte thumbnailOpacity = 255, Thickness thumbnailInset = default)
     {
+        syncFrame = MotionFrame;
         this.source = source;
         this.thumbnailOpacity = thumbnailOpacity;
         this.thumbnailInset = thumbnailInset;
@@ -70,7 +73,7 @@ internal sealed class WindowPreview : Border, IDisposable
         Unloaded += (_, _) =>
         {
             LayoutUpdated -= Render;
-            CompositionTarget.Rendering -= MotionFrame;
+            if (syncFrame is not null) MotionClock.Current.Stop(syncFrame);
             Release();
             destination = null;
             viewport = null;
@@ -79,16 +82,18 @@ internal sealed class WindowPreview : Border, IDisposable
 
     internal void FollowMotion(TimeSpan duration)
     {
-        CompositionTarget.Rendering -= MotionFrame;
+        if (syncFrame is not null) MotionClock.Current.Stop(syncFrame);
         if (!IsLoaded) return;
-        animateUntil = Environment.TickCount64 + (long)Math.Ceiling(duration.TotalMilliseconds);
-        CompositionTarget.Rendering += MotionFrame;
+        animateUntil = Math.Max(animateUntil, Environment.TickCount64 + (long)Math.Ceiling(duration.TotalMilliseconds));
+        if (syncFrame is not null) MotionClock.Current.Start(syncFrame);
     }
 
-    private void MotionFrame(object? sender, EventArgs args)
+    internal void SyncMotion() => Render(null, EventArgs.Empty);
+
+    private void MotionFrame(TimeSpan _)
     {
-        Render(sender, args);
-        if (Environment.TickCount64 >= animateUntil) CompositionTarget.Rendering -= MotionFrame;
+        SyncMotion();
+        if (Environment.TickCount64 >= animateUntil && syncFrame is not null) MotionClock.Current.Stop(syncFrame);
     }
 
     private void Render(object? sender, EventArgs args)
@@ -169,7 +174,7 @@ internal sealed class WindowPreview : Border, IDisposable
     public void Dispose()
     {
         LayoutUpdated -= Render;
-        CompositionTarget.Rendering -= MotionFrame;
+        if (syncFrame is not null) MotionClock.Current.Stop(syncFrame);
         Release();
     }
 

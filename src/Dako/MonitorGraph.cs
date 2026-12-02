@@ -27,7 +27,7 @@ internal sealed class MonitorGraph
         plot.Children.Add(frame);
         scaleLine = new Path { Stroke = new SolidColorBrush(Color.FromArgb(61, 255, 255, 255)), StrokeThickness = 1,
             StrokeDashArray = new DoubleCollection([2, 3]), Stretch = Stretch.Fill, Height = 1,
-            VerticalAlignment = VerticalAlignment.Top, Data = Geometry.Parse("M 0,0.5 L 300,0.5"), IsHitTestVisible = false, Visibility = Visibility.Collapsed };
+            VerticalAlignment = VerticalAlignment.Top, Data = Dako.Icons.IconRegistry.MonitorScaleMark, IsHitTestVisible = false, Visibility = Visibility.Collapsed };
         plot.Children.Add(scaleLine);
         scaleText = new TextBlock { FontSize = 9, Foreground = new SolidColorBrush(Color.FromArgb(153, 255, 255, 255)),
             Padding = new Thickness(3, 0, 3, 0) };

@@ -1,0 +1,2 @@
+"Scenario","Frames","P50ms","P95ms","P99ms","Dropped","WpfCallbacks","WpfP50ms","WpfP95ms","WpfP99ms","LayoutNotifications","IslandPlateSizeChanges","CpuMs","WallMs"
+"island","0","","","","","2288","9.0544","24.0506","65.5776","2261","2047","10343.8","26785"

@@ -10,11 +10,22 @@ public sealed class DesignAuditTests(ITestOutputHelper output)
         """\bColor\.From(?:Rgb|Argb|ScRgb)\s*\(|["']#[0-9a-fA-F]{6,8}["']|\bnew\s+CornerRadius\(\s*\d|\b(?:CornerRadius|FontSize)\s*=\s*["']?\d|\bProperty="FontSize"\s+Value="\d""",
         RegexOptions.CultureInvariant);
 
+    private static readonly Regex MotionLiterals = new(
+        """\bTimeSpan\.FromMilliseconds\s*\(|\bnew\s+Spring(?:Spec)?\s*\(|\bBeginAnimation\s*\(|\bBeginStoryboard\b|\bDuration\s*=\s*"\d""",
+        RegexOptions.CultureInvariant);
+
     [Fact]
     public void SharedThemeAuditsExistingLiteralsAndRejectsNewOnes()
+        => Audit(Literals, "LegacyUiLiterals.txt", false);
+
+    [Fact]
+    public void MotionLiteralsOnlyGrowThroughSharedTokensAndEffects()
+        => Audit(MotionLiterals, "LegacyMotionLiterals.txt", true);
+
+    private void Audit(Regex rule, string allowlist, bool motion)
     {
         var root = Repository();
-        var approved = File.ReadLines(Path.Combine(root, "tests", "Dako.Tests", "LegacyUiLiterals.txt"))
+        var approved = File.ReadLines(Path.Combine(root, "tests", "Dako.Tests", allowlist))
             .Where(line => !line.StartsWith('#') && line.Length > 0)
             .Select(line => line.Split(' ', 2))
             .ToDictionary(row => row[1], row => int.Parse(row[0]), StringComparer.Ordinal);
@@ -25,9 +36,10 @@ public sealed class DesignAuditTests(ITestOutputHelper output)
             var relative = Path.GetRelativePath(source, file).Replace('\\', '/');
             if ((!relative.EndsWith(".cs", StringComparison.Ordinal) && !relative.EndsWith(".xaml", StringComparison.Ordinal)) ||
                 relative.StartsWith("obj/", StringComparison.Ordinal) || relative.StartsWith("bin/", StringComparison.Ordinal) ||
-                relative.StartsWith("Theme/", StringComparison.Ordinal))
+                (!motion && relative.StartsWith("Theme/", StringComparison.Ordinal)) ||
+                (motion && (relative is "Motion/Tokens.cs" or "Motion/MotionEffects.cs")))
                 continue;
-            var count = Literals.Count(File.ReadAllText(file));
+            var count = rule.Count(File.ReadAllText(file));
             var legacy = approved.GetValueOrDefault(relative);
             if (count > 0)
                 output.WriteLine($"{relative}: {count} literals ({legacy} recorded)");
@@ -42,6 +54,8 @@ public sealed class DesignAuditTests(ITestOutputHelper output)
     [InlineData("Dark", "#FF000000")]
     [InlineData("Light", "#FFFFFFFF")]
     [InlineData("Light", "#FF000000")]
+    [InlineData("Dark", "#FFF29924")]
+    [InlineData("Light", "#FF35266F")]
     public void ReadableRolesMeetContrastTarget(string theme, string wallpaper)
     {
         var file = XDocument.Load(Path.Combine(Repository(), "src", "Dako", "Theme", $"Tokens.{theme}.xaml"));
@@ -49,13 +63,26 @@ public sealed class DesignAuditTests(ITestOutputHelper output)
         XNamespace keys = "http://schemas.microsoft.com/winfx/2006/xaml";
         var brushes = file.Root!.Elements(ns + "SolidColorBrush")
             .ToDictionary(element => (string)element.Attribute(keys + "Key")!, element => (string)element.Attribute("Color")!);
-        var backing = Composite(Parse(brushes["Glass.Plate"]), Parse(wallpaper));
-        foreach (var role in new[] { "Label.Primary", "Label.Secondary", "Label.Tertiary" })
+        var material = Composite(Parse(brushes["Glass.Plate"]), Parse(wallpaper));
+        foreach (var grain in new[] { (12 / 255d, 0d, 0d, 0d), (12 / 255d, 1d, 1d, 1d) })
         {
-            var text = Composite(Parse(brushes[role]), backing);
-            double a = Luminance(text), b = Luminance(backing);
-            Assert.True((Math.Max(a, b) + .05) / (Math.Min(a, b) + .05) >= 4.5, role);
+            var backing = Composite((12 / 255d, 1, 1, 1), Composite(grain, material));
+            foreach (var role in new[] { "Label.Primary", "Label.Secondary", "Label.Tertiary" })
+            {
+                var text = Composite(Parse(brushes[role]), backing);
+                double a = Luminance(text), b = Luminance(backing);
+                Assert.True((Math.Max(a, b) + .05) / (Math.Min(a, b) + .05) >= 4.5, role);
+            }
         }
+    }
+
+    [Fact]
+    public void IconMarkupIsOwnedByTheRegistry()
+    {
+        string source = Path.Combine(Repository(), "src", "Dako");
+        Assert.All(Directory.EnumerateFiles(source, "*.cs", SearchOption.AllDirectories)
+            .Where(file => !file.EndsWith("IconRegistry.cs", StringComparison.Ordinal)),
+            file => Assert.DoesNotContain("Geometry.Parse(", File.ReadAllText(file)));
     }
 
     private static (double A, double R, double G, double B) Parse(string hex)

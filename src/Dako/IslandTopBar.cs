@@ -117,7 +117,7 @@ internal sealed class IslandTopBar : IDisposable
 
         systemButton = Button("", ShellStrings.Text("SystemMenu"), () => ToggleSystemMenu(false));
         var systemMark = new System.Windows.Shapes.Path { Width = 14, Height = 14,
-            Data = Geometry.Parse("M0,0h6v6h-6z M8,0h6v6h-6z M0,8h6v6h-6z M8,8h6v6h-6z") };
+            Data = Dako.Icons.IconRegistry.SystemTilesMark };
         systemMark.SetBinding(System.Windows.Shapes.Shape.FillProperty, new Binding(nameof(Control.Foreground)) { Source = systemButton });
         systemButton.Content = systemMark;
         application = new TextBlock { Text = Text("TopBarDesktop"), FontSize = 13,
@@ -153,9 +153,7 @@ internal sealed class IslandTopBar : IDisposable
         controlCenterButton = Button("", ShellStrings.Text("ControlCenterTitle"), ToggleControlCenter);
         var controlCenterIcon = new System.Windows.Shapes.Path
         {
-            Data = Geometry.Parse("M4.5,2.25 H11.5 A2.25,2.25 0 0 1 11.5,6.75 H4.5 A2.25,2.25 0 0 1 4.5,2.25 Z " +
-                "M4.5,9.25 H11.5 A2.25,2.25 0 0 1 11.5,13.75 H4.5 A2.25,2.25 0 0 1 4.5,9.25 Z " +
-                "M4.5,4.5 H5.5 M10.5,11.5 H11.5"),
+            Data = Dako.Icons.IconRegistry.ControlCenterMark,
             Width = 16, Height = 16, StrokeThickness = 1.25, StrokeStartLineCap = PenLineCap.Round,
             StrokeEndLineCap = PenLineCap.Round, IsHitTestVisible = false
         };
@@ -860,7 +858,7 @@ internal sealed class IslandTopBar : IDisposable
         };
         controlCenter = panel;
         window.LayoutUpdated += ControlCenterAnchorChanged;
-        if (Theme.Environment.MotionOn)
+        if ((Theme.Environment.Motion == Dako.Motion.MotionLevel.Full))
         {
             var translation = new TranslateTransform(0, 8);
             content.Root.RenderTransform = translation;

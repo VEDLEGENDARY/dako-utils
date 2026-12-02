@@ -113,8 +113,8 @@ internal sealed class IslandSectionSearch : Border
     private void UpdateField()
     {
         bool expanded = hovered || Query.Length > 0;
-        bool animate = opened != expanded && SystemParameters.ClientAreaAnimation;
-        if (!SystemParameters.ClientAreaAnimation) StopMotion();
+        bool animate = opened != expanded && (Theme.Environment.Motion == Dako.Motion.MotionLevel.Full);
+        if (!(Theme.Environment.Motion == Dako.Motion.MotionLevel.Full)) StopMotion();
         clear.Visibility = Query.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         var color = Color.FromArgb(expanded ? (byte)18 : (byte)0, 255, 255, 255);
         if (!Equals(fill.GetAnimationBaseValue(SolidColorBrush.ColorProperty), color))
@@ -168,7 +168,7 @@ internal sealed class IslandSectionSearch : Border
     private static Image ClearIcon()
     {
         var circle = new EllipseGeometry(new Point(6, 6), 6, 6);
-        var cross = Geometry.Parse("M 3.8,3.8 L 8.2,8.2 M 8.2,3.8 L 3.8,8.2")
+        var cross = Dako.Icons.IconRegistry.SearchCloseMark
             .GetWidenedPathGeometry(new Pen(Brushes.Black, 1.1) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round });
         var cutout = new CombinedGeometry(GeometryCombineMode.Exclude, circle, cross);
         var drawing = new DrawingImage(new GeometryDrawing(new SolidColorBrush(Color.FromArgb(153, 255, 255, 255)), null, cutout));
@@ -215,7 +215,7 @@ internal sealed class IslandSectionSearch : Border
         var drawing = new DrawingGroup();
         var pen = new Pen(Brushes.White, 1.3) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
         drawing.Children.Add(new GeometryDrawing(null, pen, new EllipseGeometry(new Point(4.7, 4.7), 3.6, 3.6)));
-        drawing.Children.Add(new GeometryDrawing(null, pen, Geometry.Parse("M 7.4,7.4 L 11,11")));
+        drawing.Children.Add(new GeometryDrawing(null, pen, Dako.Icons.IconRegistry.SearchHandleMark));
         drawing.Freeze();
         return new Image { Source = new DrawingImage(drawing), Width = 12, Height = 12, IsHitTestVisible = false };
     }

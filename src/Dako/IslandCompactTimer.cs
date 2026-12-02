@@ -13,10 +13,10 @@ internal sealed class IslandCompactTimer : Grid
     internal const double MinimumRoom = 64;
     private const double CameraPadding = 6;
     private static readonly Brush Orange = new SolidColorBrush(Color.FromRgb(255, 149, 0));
-    private static readonly ImageSource TimerMark = Mark("M10,6 V11 L13,13 M8,1 H12");
-    private static readonly ImageSource StopwatchMark = Mark("M10,6 V11 M8,1 H12 M15,4 L17,2");
-    private static readonly ImageSource PausedMark = Mark("M8,7 V13 M12,7 V13");
-    private static readonly ImageSource CompleteMark = Mark("M6,10 L9,13 14,7");
+    private static readonly ImageSource TimerMark = Mark(Dako.Icons.IconRegistry.TimerHandMark);
+    private static readonly ImageSource StopwatchMark = Mark(Dako.Icons.IconRegistry.StopwatchHandMark);
+    private static readonly ImageSource PausedMark = Mark(Dako.Icons.IconRegistry.TimerPauseMark);
+    private static readonly ImageSource CompleteMark = Mark(Dako.Icons.IconRegistry.TimerCheckMark);
 
     private readonly Button leading;
     private readonly Image timerIcon;
@@ -26,8 +26,8 @@ internal sealed class IslandCompactTimer : Grid
     private readonly Viewbox calendarReading;
     private readonly Ellipse calendarDot = IslandCompactCalendar.CreateDot(4);
     private readonly Path agentMark;
-    private readonly IslandRollingDigits calendarClock = new(fontSize: 13, lineHeight: 17, weight: FontWeights.Medium);
-    private readonly IslandRollingDigits digits = new(fontSize: 16, lineHeight: 20,
+    private readonly Dako.Controls.RollingText calendarClock = new(fontSize: 13, lineHeight: 17, weight: FontWeights.Medium);
+    private readonly Dako.Controls.RollingText digits = new(fontSize: 16, lineHeight: 20,
         weight: FontWeights.Medium, foreground: Orange);
     private readonly double readingInset;
     private double calendarPreferredWidth;
@@ -69,7 +69,6 @@ internal sealed class IslandCompactTimer : Grid
             HorizontalAlignment = HorizontalAlignment.Right
         };
         Reading = Wing(new Border { Padding = new Thickness(CameraPadding, 0, readingInset, 0), Child = reading }, openTimer);
-        AutomationProperties.SetLiveSetting(Reading, AutomationLiveSetting.Polite);
         SetColumn(Reading, 2);
         Children.Add(Reading);
     }
@@ -138,7 +137,7 @@ internal sealed class IslandCompactTimer : Grid
         return Math.Clamp(Math.Ceiling(Math.Max(digits.DesiredSize.Width + readingInset, markWidth) + CameraPadding), 44, 64);
     }
 
-    private static ImageSource Mark(string details)
+    private static ImageSource Mark(Geometry details)
     {
         var pen = new Pen(Orange, 1.5) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round,
             LineJoin = PenLineJoin.Round };
@@ -148,7 +147,7 @@ internal sealed class IslandCompactTimer : Grid
             {
                 new GeometryDrawing(Brushes.Transparent, null, new RectangleGeometry(new Rect(0, 0, 20, 20))),
                 new GeometryDrawing(null, pen, new EllipseGeometry(new Point(10, 11), 7, 7)),
-                new GeometryDrawing(null, pen, Geometry.Parse(details))
+                new GeometryDrawing(null, pen, details)
             }
         });
         image.Freeze();

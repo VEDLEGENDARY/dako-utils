@@ -57,10 +57,7 @@
         <DockPanel Height="82" Margin="{DynamicResource Spacing.After8}">
             <Button x:Name="RunPause" DockPanel.Dock="Left" Width="52" Height="52" Margin="0,0,16,0"
                     VerticalAlignment="Center" Style="{DynamicResource TimerRoundButton}" Visibility="Collapsed" Click="ToggleRunning"/>
-            <Viewbox x:Name="Reading" DockPanel.Dock="Right" Width="84" StretchDirection="DownOnly">
-                <TextBlock x:Name="Clock" Style="{DynamicResource Type.Display}" Foreground="{DynamicResource Island.TimerInk}"
-                           FontWeight="Thin" Typography.NumeralAlignment="Tabular" TextAlignment="Right"/>
-            </Viewbox>
+            <Viewbox x:Name="Reading" DockPanel.Dock="Right" Width="84" StretchDirection="DownOnly"/>
             <local:IslandTimerRuler x:Name="Ruler" AutomationProperties.Name="{controls:Localized IslandTimer}"
                                     AutomationProperties.HelpText="{controls:Localized IslandTimerKeyboardHelp}"/>
         </DockPanel>

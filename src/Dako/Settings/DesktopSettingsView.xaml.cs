@@ -20,6 +20,9 @@ internal partial class DesktopSettingsView : UserControl
         ClockPicker.SetMenu(() => Enum.GetValues<MenuBarClock>().Select(clock => new MenuEntry(
             Text(DesktopSettingsModel.ClockKey(clock)), MenuKind.Radio, Checked: model.Clock == clock,
             Invoke: () => model.SetClock(clock))).ToArray());
+        MotionPicker.SetMenu(() => Enum.GetValues<Motion.MotionLevel>().Select(level => new MenuEntry(
+            Text(DesktopSettingsModel.MotionKey(level)), MenuKind.Radio, Checked: model.MotionLevel == level,
+            Invoke: () => model.SetMotion(level))).ToArray());
         AccentPicker.SetMenu(() => new[] { false, true }.Select(blue => new MenuEntry(
             Text(blue ? "AccentBlue" : "AccentWindows"), MenuKind.Radio, Checked: model.UseBlueAccent == blue,
             Invoke: () => model.SetAccent(blue))).ToArray());

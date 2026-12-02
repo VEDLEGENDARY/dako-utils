@@ -6,6 +6,8 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Shapes;
+using Dako.Icons;
+using Dako.Controls;
 using static Dako.ShellStrings;
 
 namespace Dako;
@@ -20,6 +22,8 @@ internal partial class IslandTimerPage : UserControl
     private readonly List<Action> refreshOptions = [];
     private TimerMode selected;
     private bool updatingRuler;
+    internal RollingText Clock { get; } = new(weight: FontWeights.Thin);
+    private readonly IconMorph runGlyph = new() { Width = 28, Height = 28, Symbol = Icon.Play };
 
     internal IslandTimerPage(IslandTimer clock, Func<AppSettings> read, Action<AppSettings> save, Action changed)
     {
@@ -29,6 +33,9 @@ internal partial class IslandTimerPage : UserControl
         this.changed = changed;
         selected = clock.Mode;
         InitializeComponent();
+        Reading.Child = Clock;
+        runGlyph.SetResourceReference(IconMorph.InkProperty, "Island.TimerInk");
+        RunPause.Content = runGlyph;
 
         modes = [TimerModeTab, PomodoroModeTab, StopwatchModeTab];
         Ruler.ValueChanged += (_, _) =>
@@ -105,22 +112,18 @@ internal partial class IslandTimerPage : UserControl
         if (sameMode && selected == TimerMode.Pomodoro)
             Phase.Text += $"  {clock.SessionNumber}/{clock.TotalSessions}";
 
-        Clock.SetResourceReference(TextBlock.FontSizeProperty, sameMode ? "Font.TimerReading" : "Font.Display");
+        if (TryFindResource(sameMode ? "Font.TimerReading" : "Font.Display") is double size)
+            Clock.SetSize(size, size * 1.16);
+        if (TryFindResource("Island.TimerInk") is Brush ink) Clock.Ink = ink;
         Reading.Width = sameMode ? double.NaN : 84;
         int preset = Preset;
-        Clock.Text = sameMode ? clock.Display : selected == TimerMode.Stopwatch ? "00:00" :
-            preset >= 60 ? $"{preset / 60}:{preset % 60:00}:00" : $"{preset:00}:00";
+        Clock.Update(sameMode ? clock.Display : selected == TimerMode.Stopwatch ? "00:00" :
+            preset >= 60 ? $"{preset / 60}:{preset % 60:00}:00" : $"{preset:00}:00", selected != TimerMode.Stopwatch);
         StartReset.Content = sameMode ? "×" : Text("IslandTimerStart");
         LabelAction(StartReset, Text(sameMode ? "IslandTimerReset" : "IslandTimerStart"));
 
         RunPause.Visibility = sameMode && !clock.Completed ? Visibility.Visible : Visibility.Collapsed;
-        if (RunPause.Tag is not bool previous || previous != clock.Running)
-        {
-            var icon = IslandMusicCard.TransportIcon(clock.Running ? "pause" : "play");
-            if (icon is Shape glyph) glyph.SetResourceReference(Shape.FillProperty, "Island.TimerInk");
-            RunPause.Content = icon;
-            RunPause.Tag = clock.Running;
-        }
+        runGlyph.Symbol = clock.Running ? Icon.Pause : Icon.Play;
         LabelAction(RunPause, Text((clock.Finished, selected, clock.IsBreak, clock.Running) switch
         {
             (true, TimerMode.Pomodoro, true, _) => "IslandTimerStartFocus",

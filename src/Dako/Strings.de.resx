@@ -710,4 +710,8 @@
   <data name="FeatureOptionsFor" xml:space="preserve"><value>Optionen für {0}</value></data>
   <data name="ContentRestoreBackup" xml:space="preserve"><value>Notizen, Textbausteine und Ablageelemente aus der Sicherung wiederherstellen?</value></data>
   <data name="ClipboardHistoryWriteWarning" xml:space="preserve"><value>Der Zwischenablageverlauf konnte nicht gespeichert werden. Änderungen können beim Schließen von Dako verloren gehen.</value></data>
+  <data name="MotionSetting" xml:space="preserve"><value>Bewegung</value></data>
+  <data name="MotionFull" xml:space="preserve"><value>Vollständig</value></data>
+  <data name="MotionCalm" xml:space="preserve"><value>Reduziert</value></data>
+  <data name="MotionOff" xml:space="preserve"><value>Aus</value></data>
 </root>

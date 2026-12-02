@@ -10,6 +10,7 @@ namespace Dako;
 
 internal sealed record AppSettings
 {
+    public Motion.MotionLevel MotionLevel { get; init; }
     public string? FfmpegPath { get; init; }
     public int Version { get; init; } = 1;
     public bool FirstRunCompleted { get; init; }

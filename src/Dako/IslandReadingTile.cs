@@ -17,8 +17,8 @@ internal class IslandReadingTile : Button
     private readonly TextBlock value;
     private readonly TextBlock caption;
     private readonly Border circle;
-    private readonly IslandColorTransition fill;
-    private readonly IslandRollingDigits rolling = new();
+    private readonly Dako.Motion.ColorSpring fill;
+    private readonly Dako.Controls.RollingText rolling = new();
     private readonly Viewbox readingHost;
     private (string Symbol, bool Active)? appearance;
     internal string Reading { get; private set; } = string.Empty;
@@ -28,7 +28,7 @@ internal class IslandReadingTile : Button
         IslandControlTile.Configure(this, symbol, title, action);
         var content = (StackPanel)Content;
         circle = (Border)content.Children[0];
-        fill = new IslandColorTransition(this, Color.FromArgb(19, 255, 255, 255));
+        fill = new Dako.Motion.ColorSpring(this, Color.FromArgb(19, 255, 255, 255));
         circle.Background = fill.Brush;
         plain = (TextBlock)content.Children[1];
         labels = new StackPanel { Height = 28, Width = 68, Margin = new Thickness(0, 6, 0, 0) };

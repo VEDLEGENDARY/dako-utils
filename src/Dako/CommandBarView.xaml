@@ -1,41 +1,38 @@
 <UserControl x:Class="Dako.CommandBarView" x:ClassModifier="internal"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:local="clr-namespace:Dako"
-             xmlns:controls="clr-namespace:Dako.Controls"
+             xmlns:local="clr-namespace:Dako" xmlns:icons="clr-namespace:Dako.Icons"
+             xmlns:controls="clr-namespace:Dako.Controls" xmlns:motion="clr-namespace:Dako.Motion"
              Foreground="{DynamicResource Label.Primary}" Focusable="False">
     <UserControl.Resources>
         <ResourceDictionary>
-            <ResourceDictionary.MergedDictionaries>
-                <ResourceDictionary Source="ShellTheme.xaml"/>
-            </ResourceDictionary.MergedDictionaries>
             <Style x:Key="Chip" TargetType="RadioButton">
                 <Setter Property="Padding" Value="7,3"/>
                 <Setter Property="FontSize" Value="{DynamicResource Font.Caption}"/>
-                <Setter Property="Foreground" Value="{DynamicResource Label.Secondary}"/>
+                <Setter Property="motion:StateSurface.Ink" Value="{DynamicResource Label.Secondary}"/>
                 <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
                 <Setter Property="Margin" Value="0,0,5,0"/>
                 <Setter Property="Template">
                     <Setter.Value>
                         <ControlTemplate TargetType="RadioButton">
                             <Border x:Name="Capsule" CornerRadius="{DynamicResource Radius.Pill}" Padding="{TemplateBinding Padding}"
-                                BorderThickness="{DynamicResource Focus.Thickness}" BorderBrush="Transparent" Background="{DynamicResource Fill.Control}">
+                                BorderThickness="{DynamicResource Focus.Thickness}" motion:StateSurface.Stroke="Transparent" motion:StateSurface.Fill="{DynamicResource Fill.Control}">
                                 <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                             </Border>
                             <ControlTemplate.Triggers>
                                 <Trigger Property="IsChecked" Value="True">
-                                    <Setter TargetName="Capsule" Property="BorderBrush" Value="{DynamicResource Selection.Stroke}"/>
-                                    <Setter TargetName="Capsule" Property="Background" Value="{DynamicResource ShellSelection}"/>
-                                    <Setter Property="Foreground" Value="{DynamicResource Selection.Text}"/>
+                                    <Setter TargetName="Capsule" Property="motion:StateSurface.Stroke" Value="{DynamicResource Selection.Stroke}"/>
+                                    <Setter TargetName="Capsule" Property="motion:StateSurface.Fill" Value="{DynamicResource ShellSelection}"/>
+                                    <Setter Property="motion:StateSurface.Ink" Value="{DynamicResource Selection.Text}"/>
                                     <Setter Property="FontWeight" Value="SemiBold"/>
                                 </Trigger>
                                 <Trigger Property="IsKeyboardFocused" Value="True">
-                                    <Setter TargetName="Capsule" Property="BorderBrush" Value="{DynamicResource Focus.Stroke}"/>
+                                    <Setter TargetName="Capsule" Property="motion:StateSurface.Stroke" Value="{DynamicResource Focus.Stroke}"/>
                                 </Trigger>
                                 <Trigger Property="IsEnabled" Value="False">
-                                    <Setter TargetName="Capsule" Property="Background" Value="{DynamicResource Fill.Control}"/>
-                                    <Setter TargetName="Capsule" Property="BorderBrush" Value="{DynamicResource Label.Disabled}"/>
-                                    <Setter Property="Foreground" Value="{DynamicResource Label.Disabled}"/>
+                                    <Setter TargetName="Capsule" Property="motion:StateSurface.Fill" Value="{DynamicResource Fill.Control}"/>
+                                    <Setter TargetName="Capsule" Property="motion:StateSurface.Stroke" Value="{DynamicResource Label.Disabled}"/>
+                                    <Setter Property="motion:StateSurface.Ink" Value="{DynamicResource Label.Disabled}"/>
                                 </Trigger>
                             </ControlTemplate.Triggers>
                         </ControlTemplate>
@@ -50,42 +47,43 @@
                     <Setter.Value>
                         <ControlTemplate TargetType="ListBoxItem">
                             <Border x:Name="Fill" CornerRadius="{DynamicResource Radius.Tile}" Padding="8,4" MinHeight="{DynamicResource Control.Touch}"
-                                Background="Transparent" BorderBrush="Transparent" BorderThickness="{DynamicResource Focus.Thickness}">
+                                motion:StateSurface.Fill="Transparent" motion:StateSurface.Stroke="Transparent" BorderThickness="{DynamicResource Focus.Thickness}">
                                 <DockPanel>
                                     <local:CommandResultIcon DockPanel.Dock="Left" Margin="0,0,9,0" VerticalAlignment="Center"/>
-                                    <TextBlock x:Name="Return" DockPanel.Dock="Right" Text="↵" Opacity="0" Margin="8,0,0,0"
-                                               VerticalAlignment="Center" Foreground="{DynamicResource Label.Primary}"/>
+                                    <TextBlock x:Name="Return" DockPanel.Dock="Right" Text="↵" motion:StateSurface.Alpha="0" Margin="8,0,0,0"
+                                               VerticalAlignment="Center" motion:StateSurface.Ink="{DynamicResource Label.Primary}"/>
                                     <TextBlock x:Name="Kind" DockPanel.Dock="Right" Text="{Binding Kind}" Margin="12,0,0,0"
-                                               FontSize="{DynamicResource Font.Caption}" VerticalAlignment="Center" Foreground="{DynamicResource Label.Secondary}"/>
+                                               FontSize="{DynamicResource Font.Caption}" VerticalAlignment="Center" motion:StateSurface.Ink="{DynamicResource Label.Secondary}"/>
                                     <StackPanel VerticalAlignment="Center">
                                         <TextBlock x:Name="Title" Text="{Binding Title}" FontSize="{DynamicResource Font.Body}" TextTrimming="CharacterEllipsis"/>
+                                        <controls:CalculationText x:Name="Calculation" Visibility="Collapsed"/>
                                         <TextBlock x:Name="Detail" Text="{Binding Detail}" FontSize="{DynamicResource Font.Caption}" TextTrimming="CharacterEllipsis"
-                                                   Foreground="{DynamicResource Label.Secondary}"/>
+                                                   motion:StateSurface.Ink="{DynamicResource Label.Secondary}"/>
                                     </StackPanel>
                                 </DockPanel>
                             </Border>
                             <ControlTemplate.Triggers>
                                 <Trigger Property="IsSelected" Value="True">
-                                    <Setter TargetName="Fill" Property="Background" Value="{DynamicResource ShellSelection}"/>
-                                    <Setter TargetName="Fill" Property="BorderBrush" Value="{DynamicResource Selection.Stroke}"/>
-                                    <Setter TargetName="Return" Property="Opacity" Value="1"/>
-                                    <Setter TargetName="Title" Property="Foreground" Value="{DynamicResource Selection.Text}"/>
-                                    <Setter TargetName="Detail" Property="Foreground" Value="{DynamicResource Selection.Text}"/>
-                                    <Setter TargetName="Kind" Property="Foreground" Value="{DynamicResource Selection.Text}"/>
-                                    <Setter TargetName="Return" Property="Foreground" Value="{DynamicResource Selection.Text}"/>
+                                    <Setter TargetName="Fill" Property="motion:StateSurface.Stroke" Value="{DynamicResource Selection.Stroke}"/>
+                                    <Setter TargetName="Return" Property="motion:StateSurface.Alpha" Value="1"/>
+                                    <Setter TargetName="Title" Property="motion:StateSurface.Ink" Value="{DynamicResource Selection.Text}"/>
+                                    <Setter TargetName="Detail" Property="motion:StateSurface.Ink" Value="{DynamicResource Selection.Text}"/>
+                                    <Setter TargetName="Kind" Property="motion:StateSurface.Ink" Value="{DynamicResource Selection.Text}"/>
+                                    <Setter TargetName="Return" Property="motion:StateSurface.Ink" Value="{DynamicResource Selection.Text}"/>
                                 </Trigger>
                                 <Trigger Property="IsKeyboardFocused" Value="True">
-                                    <Setter TargetName="Fill" Property="BorderBrush" Value="{DynamicResource Focus.Stroke}"/>
+                                    <Setter TargetName="Fill" Property="motion:StateSurface.Stroke" Value="{DynamicResource Focus.Stroke}"/>
                                 </Trigger>
                                 <Trigger Property="IsEnabled" Value="False">
-                                    <Setter TargetName="Fill" Property="Background" Value="Transparent"/>
-                                    <Setter TargetName="Title" Property="Foreground" Value="{DynamicResource Label.Disabled}"/>
-                                    <Setter TargetName="Detail" Property="Foreground" Value="{DynamicResource Label.Disabled}"/>
-                                    <Setter TargetName="Kind" Property="Foreground" Value="{DynamicResource Label.Disabled}"/>
-                                    <Setter TargetName="Return" Property="Opacity" Value="0"/>
+                                    <Setter TargetName="Fill" Property="motion:StateSurface.Fill" Value="Transparent"/>
+                                    <Setter TargetName="Title" Property="motion:StateSurface.Ink" Value="{DynamicResource Label.Disabled}"/>
+                                    <Setter TargetName="Detail" Property="motion:StateSurface.Ink" Value="{DynamicResource Label.Disabled}"/>
+                                    <Setter TargetName="Kind" Property="motion:StateSurface.Ink" Value="{DynamicResource Label.Disabled}"/>
+                                    <Setter TargetName="Return" Property="motion:StateSurface.Alpha" Value="0"/>
                                 </Trigger>
                                 <DataTrigger Binding="{Binding Category}" Value="{x:Static local:QuickCategory.Calculations}">
-                                    <Setter TargetName="Title" Property="FontSize" Value="{DynamicResource Font.Header}"/>
+                                    <Setter TargetName="Title" Property="Visibility" Value="Collapsed"/>
+                                    <Setter TargetName="Calculation" Property="Visibility" Value="Visible"/>
                                     <Setter TargetName="Detail" Property="Visibility" Value="Collapsed"/>
                                 </DataTrigger>
                             </ControlTemplate.Triggers>
@@ -103,28 +101,27 @@
                 <RowDefinition Height="Auto"/>
             </Grid.RowDefinitions>
             <DockPanel Margin="16,0" MinHeight="50" LastChildFill="True">
-                <TextBlock DockPanel.Dock="Left" Text="&#xE721;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
-                           FontSize="{DynamicResource Icon.Standard}" Width="22" VerticalAlignment="Center" Margin="0,0,10,0"
-                           Foreground="{DynamicResource Label.Primary}"/>
+                <icons:IconMorph DockPanel.Dock="Left" Symbol="Search" Width="22" Height="22"
+                                VerticalAlignment="Center" Margin="0,0,10,0" Ink="{DynamicResource Label.Primary}"/>
                 <TextBlock x:Name="Hints" DockPanel.Dock="Right" Text="{controls:Localized CommandHintSuggestions}" FontSize="{DynamicResource Font.Caption}"
                            VerticalAlignment="Center" Foreground="{DynamicResource Label.Secondary}" Visibility="Collapsed"/>
                 <Button x:Name="Clear" DockPanel.Dock="Right" Content="×" AutomationProperties.Name="{controls:Localized CommandClearSearch}"
                         Width="25" Height="25" Visibility="Collapsed" ToolTip="{controls:Localized CommandClearSearch}"
                         Foreground="{DynamicResource Label.Secondary}" FontSize="{DynamicResource Font.Title}" FocusVisualStyle="{x:Null}">
                     <Button.Template><ControlTemplate TargetType="Button">
-                        <Border x:Name="Fill" Background="Transparent" CornerRadius="{DynamicResource Radius.Control}" BorderBrush="Transparent"
+                        <Border x:Name="Fill" motion:StateSurface.Fill="Transparent" CornerRadius="{DynamicResource Radius.Control}" motion:StateSurface.Stroke="Transparent"
                                 BorderThickness="{DynamicResource Focus.Thickness}">
                             <ContentPresenter x:Name="ClearGlyph" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Fill" Property="Background" Value="{DynamicResource Fill.Hover}"/>
+                                <Setter TargetName="Fill" Property="motion:StateSurface.Fill" Value="{DynamicResource Fill.Hover}"/>
                             </Trigger>
                             <Trigger Property="IsKeyboardFocused" Value="True">
-                                <Setter TargetName="Fill" Property="BorderBrush" Value="{DynamicResource Focus.Stroke}"/>
+                                <Setter TargetName="Fill" Property="motion:StateSurface.Stroke" Value="{DynamicResource Focus.Stroke}"/>
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
-                                <Setter TargetName="ClearGlyph" Property="TextElement.Foreground" Value="{DynamicResource Label.Disabled}"/>
+                                <Setter TargetName="ClearGlyph" Property="motion:StateSurface.Ink" Value="{DynamicResource Label.Disabled}"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate></Button.Template>
@@ -135,13 +132,13 @@
                              BorderThickness="0" Padding="0" MinHeight="{DynamicResource Control.Standard}" AutomationProperties.Name="{controls:Localized CommandSearchName}"
                              VerticalContentAlignment="Center">
                         <TextBox.Template><ControlTemplate TargetType="TextBox">
-                            <Border x:Name="FocusOutline" Background="Transparent" BorderBrush="Transparent" CornerRadius="{DynamicResource Radius.Control}"
+                            <Border x:Name="FocusOutline" motion:StateSurface.Fill="Transparent" motion:StateSurface.Stroke="Transparent" CornerRadius="{DynamicResource Radius.Control}"
                                     BorderThickness="{DynamicResource Focus.Thickness}" Padding="2,0">
                                 <ScrollViewer x:Name="PART_ContentHost" Focusable="False" VerticalAlignment="Center"/>
                             </Border>
                             <ControlTemplate.Triggers>
                                 <Trigger Property="IsKeyboardFocused" Value="True">
-                                    <Setter TargetName="FocusOutline" Property="BorderBrush" Value="{DynamicResource Focus.Stroke}"/>
+                                    <Setter TargetName="FocusOutline" Property="motion:StateSurface.Stroke" Value="{DynamicResource Focus.Stroke}"/>
                                 </Trigger>
                             </ControlTemplate.Triggers>
                         </ControlTemplate></TextBox.Template>
@@ -157,7 +154,12 @@
                     <StackPanel x:Name="Chips" Orientation="Horizontal" Margin="16,9"/>
                 </ScrollViewer>
             </Border>
-            <ListBox x:Name="Results" Grid.Row="2" Background="Transparent" BorderThickness="0" Foreground="{DynamicResource Label.Primary}"
+            <Grid x:Name="ResultArea" Grid.Row="2" ClipToBounds="True">
+                <Canvas IsHitTestVisible="False">
+                    <controls:SelectionPill x:Name="ResultPill" CornerRadius="{DynamicResource Radius.Tile}"
+                                            Background="{DynamicResource ShellSelection}"/>
+                </Canvas>
+            <ListBox x:Name="Results" Background="Transparent" BorderThickness="0" Foreground="{DynamicResource Label.Primary}"
                      Padding="8" MaxHeight="452" ItemContainerStyle="{StaticResource Row}"
                      ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.CanContentScroll="True"
                      VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
@@ -174,12 +176,14 @@
                     </GroupStyle>
                 </ListBox.GroupStyle>
             </ListBox>
+                <Canvas x:Name="ResultExits" IsHitTestVisible="False"/>
+            </Grid>
             <Border x:Name="Footer" Grid.Row="3" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource Separator}" Padding="16,6">
                 <StackPanel>
                     <StackPanel x:Name="AppActions" Orientation="Horizontal" Margin="0,0,0,6" Visibility="Collapsed">
-                        <Button x:Name="OpenApp" Content="{controls:Localized CommandOpenApp}" Style="{StaticResource ShellButton}" Margin="0,0,5,0"/>
-                        <Button x:Name="RevealApp" Content="{controls:Localized CommandRevealApp}" Style="{StaticResource ShellButton}" Margin="0,0,5,0"/>
-                        <Button x:Name="ElevateApp" Content="{controls:Localized CommandElevate}" Style="{StaticResource ShellButton}"/>
+                        <Button x:Name="OpenApp" Content="{controls:Localized CommandOpenApp}" Style="{DynamicResource ShellButton}" Margin="0,0,5,0"/>
+                        <Button x:Name="RevealApp" Content="{controls:Localized CommandRevealApp}" Style="{DynamicResource ShellButton}" Margin="0,0,5,0"/>
+                        <Button x:Name="ElevateApp" Content="{controls:Localized CommandElevate}" Style="{DynamicResource ShellButton}"/>
                     </StackPanel>
                     <DockPanel x:Name="FooterLine" LastChildFill="True">
                         <TextBlock x:Name="Count" FontSize="{DynamicResource Font.Caption}" Foreground="{DynamicResource Label.Secondary}"
