@@ -16,10 +16,12 @@ internal sealed class HistoryStore(string legacyPath, Action<Exception> reportEr
     private readonly string directory = Path.Combine(Path.GetDirectoryName(legacyPath)!, "clipboard-items");
     private readonly Dictionary<Guid, EntryVersion> saved = [];
     private readonly HashSet<Guid> unread = [];
+    private readonly HashSet<Guid> pendingDeletes = [];
     private Guid[] order = [];
     private bool? loaded;
     private bool needsInitialIndex;
     private string Index => Path.Combine(directory, "index.json");
+    private string DeleteJournal => Path.Combine(directory, "pending-deletes.json");
     internal static string DefaultPath => Path.Combine(SettingsStore.LocalDirectoryPath, "clipboard.bin");
 
     internal bool HasUnreadItems
@@ -35,6 +37,7 @@ internal sealed class HistoryStore(string legacyPath, Action<Exception> reportEr
             needsInitialIndex = false;
             saved.Clear();
             unread.Clear();
+            pendingDeletes.Clear();
             order = [];
             var entries = LoadCore();
             loaded = true;
@@ -53,6 +56,9 @@ internal sealed class HistoryStore(string legacyPath, Action<Exception> reportEr
             ?? throw new InvalidDataException("Clipboard index is invalid.");
         if (order.Contains(Guid.Empty))
             throw new InvalidDataException("Clipboard index contains an invalid item ID.");
+        ReadPendingDeletes();
+        try { CompletePendingDeletes(); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { reportError(error); }
         var entries = new List<ClipboardItem>(order.Length);
         long bytes = 0;
         foreach (var id in order)
@@ -138,22 +144,52 @@ internal sealed class HistoryStore(string legacyPath, Action<Exception> reportEr
             AtomicFile.Write(ItemPath(item.Id), ProtectedData.Protect(serialized, null, DataProtectionScope.CurrentUser));
             saved[item.Id] = version;
         }
+        var retained = next.ToHashSet();
+        var removals = saved.Keys.Concat(before).Where(id => !retained.Contains(id)).ToArray();
+        if (removals.Any(id => !pendingDeletes.Contains(id)))
+        {
+            var journal = pendingDeletes.Concat(removals).Distinct().ToArray();
+            var journalBytes = JsonSerializer.SerializeToUtf8Bytes(journal);
+            if (journalBytes.Length > MaximumVaultBytes)
+                throw new InvalidDataException("Clipboard deletion journal exceeds its size limit.");
+            AtomicFile.Write(DeleteJournal, journalBytes);
+            pendingDeletes.UnionWith(journal);
+        }
         if (index is not null)
         {
             AtomicFile.Write(Index, index);
             order = next;
         }
-        var retained = next.ToHashSet();
-        // Include unread blobs from an earlier attempt that committed the index before a deletion failed.
-        var removals = saved.Keys.Concat(before).Concat(deleteUnread ? unread : []);
-        foreach (var id in removals.Where(id => !retained.Contains(id)).Distinct().ToArray())
+        CompletePendingDeletes();
+        if (File.Exists(legacyPath))
+            File.Delete(legacyPath);
+    }
+
+    private void ReadPendingDeletes()
+    {
+        byte[] bytes;
+        try { bytes = ReadBounded(DeleteJournal, MaximumVaultBytes); }
+        catch (FileNotFoundException) { return; }
+        catch (DirectoryNotFoundException) { return; }
+        var ids = JsonSerializer.Deserialize<Guid[]>(bytes) ?? throw new InvalidDataException("Clipboard deletion journal is invalid.");
+        if (ids.Contains(Guid.Empty))
+            throw new InvalidDataException("Clipboard deletion journal contains an invalid item ID.");
+        pendingDeletes.UnionWith(ids);
+    }
+
+    private void CompletePendingDeletes()
+    {
+        if (pendingDeletes.Count == 0) return;
+        // The index is the commit point. A journal written before an interrupted index update cannot delete an indexed item.
+        var retained = order.ToHashSet();
+        foreach (var id in pendingDeletes.Where(id => !retained.Contains(id)))
         {
             File.Delete(ItemPath(id));
             saved.Remove(id);
             unread.Remove(id);
         }
-        if (File.Exists(legacyPath))
-            File.Delete(legacyPath);
+        File.Delete(DeleteJournal);
+        pendingDeletes.Clear();
     }
 
     private string ItemPath(Guid id) => Path.Combine(directory, id.ToString("N") + ".bin");

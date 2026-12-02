@@ -14,6 +14,7 @@ internal sealed class ContentStore(string path)
 
     internal static IEnumerable<string> ContentKeys => Keys;
     internal string BackupPath => path + ".bak";
+    internal bool CanRestoreBackup => !File.Exists(path) && File.Exists(BackupPath);
 
     internal void ReadInto(JsonObject settings)
     {
@@ -27,6 +28,19 @@ internal sealed class ContentStore(string path)
             catch (DirectoryNotFoundException) { return; }
             throw new InvalidDataException("The user content file is missing and a backup exists.", error);
         }
+        persisted = Apply(bytes, settings);
+    }
+
+    internal void RestoreBackup(JsonObject settings, Action<JsonObject> validate)
+    {
+        var bytes = File.ReadAllBytes(BackupPath);
+        Apply(bytes, settings);
+        validate(settings);
+        AtomicFile.Write(path, bytes, overwrite: false);
+    }
+
+    private static JsonObject Apply(byte[] bytes, JsonObject settings)
+    {
         var content = JsonNode.Parse(bytes) as JsonObject
             ?? throw new InvalidDataException("Expected a user content object.");
         if (content["Version"]?.GetValue<int>() != 1)
@@ -34,7 +48,7 @@ internal sealed class ContentStore(string path)
         foreach (var key in Keys)
             if (content.ContainsKey(key))
                 settings[key] = content[key]?.DeepClone();
-        persisted = content;
+        return content;
     }
 
     internal void SaveAndRemoveFrom(JsonObject settings)

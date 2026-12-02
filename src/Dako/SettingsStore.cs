@@ -126,6 +126,7 @@ internal sealed class SettingsStore(string? settingsPath = null, string? sharedS
     private JsonObject? loadedPreferences;
     private bool? preferencesLoaded;
     internal Exception? ContentLoadError { get; private set; }
+    internal bool CanRestoreContentBackup => preferencesLoaded == true && ContentLoadError is not null && content.CanRestoreBackup;
     private readonly HashSet<string> managed = new(StringComparer.Ordinal);
     private JsonObject? effective;
     private AppSettings local = new();
@@ -339,6 +340,15 @@ internal sealed class SettingsStore(string? settingsPath = null, string? sharedS
         if (IsSharedPath(SettingsPath) || IsSharedPath(Path.ChangeExtension(SettingsPath, ".content.json")) ||
             IsSharedPath(content.BackupPath))
             throw new InvalidOperationException("The shared settings file is read-only.");
+    }
+
+    internal AppSettings RestoreContentBackup()
+    {
+        ValidateWritePath();
+        if (!CanRestoreContentBackup)
+            throw new InvalidOperationException("The content backup can only be restored when the content file is missing.");
+        content.RestoreBackup((JsonObject)loadedPreferences!.DeepClone(), combined => Decode(combined));
+        return Load();
     }
 
     internal void Persist(AppSettings next)

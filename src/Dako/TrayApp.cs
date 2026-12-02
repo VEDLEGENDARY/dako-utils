@@ -114,7 +114,13 @@ internal sealed class TrayApp : IDisposable
         try
         {
             settings = store.Load();
-            if (store.ContentLoadError is not null)
+            if (store.CanRestoreContentBackup)
+            {
+                if (MessageBox.Show(Text("ContentRestoreBackup"), Program.AppName, MessageBoxButton.YesNo,
+                    MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes)
+                    Try(() => settings = store.RestoreContentBackup());
+            }
+            else if (store.ContentLoadError is not null)
                 MessageBox.Show(Text("ContentLoadError"), Program.AppName, MessageBoxButton.OK, MessageBoxImage.Error);
         }
         catch (Exception error)

@@ -708,4 +708,6 @@
   <data name="SnippetApplicationFilter" xml:space="preserve"><value>Windows applications (*.exe)</value></data>
   <data name="FeatureOptions" xml:space="preserve"><value>Options</value></data>
   <data name="FeatureOptionsFor" xml:space="preserve"><value>Options for {0}</value></data>
+  <data name="ContentRestoreBackup" xml:space="preserve"><value>Restore your notes, snippets and shelf items from the backup?</value></data>
+  <data name="ClipboardHistoryWriteWarning" xml:space="preserve"><value>Clipboard history could not be saved. Changes may be lost when Dako closes.</value></data>
 </root>

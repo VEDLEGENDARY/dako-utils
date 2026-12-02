@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -16,25 +18,25 @@ internal sealed class CleaningModeFeature(InputHookService hooks) : IFeature
     private TextBlock? status;
     private Session? session;
 
-    internal sealed class Session(long ends)
+    internal sealed class Session(long ends, IEnumerable<int> heldBefore)
     {
-        private bool escapePressed;
+        private readonly HashSet<int> heldBeforeSession = new(heldBefore);
+        private readonly HashSet<int> blockedKeys = [];
         internal long Ends { get; } = ends;
 
         internal bool FilterKey(InputHookService.InputEvent key, long now, Action requestEnd)
         {
             if ((key.Flags & 0x10) != 0 || now >= Ends)
                 return false;
-            if (key.Code == 0x1B)
+            if ((key.Flags & 0x80) != 0)
             {
-                if ((key.Flags & 0x80) == 0)
-                    escapePressed = true;
-                else if (escapePressed)
-                {
-                    escapePressed = false;
+                if (heldBeforeSession.Remove(key.Code) || !blockedKeys.Remove(key.Code))
+                    return false;
+                if (key.Code == 0x1B)
                     requestEnd();
-                }
             }
+            else if (!heldBeforeSession.Contains(key.Code))
+                blockedKeys.Add(key.Code);
             return true;
         }
     }
@@ -64,7 +66,8 @@ internal sealed class CleaningModeFeature(InputHookService hooks) : IFeature
     {
         if (block is not null)
             return;
-        var current = new Session(Environment.TickCount64 + seconds * 1000L);
+        var current = new Session(Environment.TickCount64 + seconds * 1000L,
+            Enumerable.Range(1, 254).Where(InputInjection.Held));
         block = hooks.Subscribe(key => current.FilterKey(key, Environment.TickCount64, RequestEnd),
             mouse => (mouse.Flags & 1) == 0 && Environment.TickCount64 < current.Ends, priority: true);
         session = current;

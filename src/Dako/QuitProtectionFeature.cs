@@ -43,21 +43,18 @@ internal sealed class QuitProtectionFeature(InputHookService input, Func<AppSett
             RefreshTarget(WindowService.Foreground);
         }
         else
-        {
-            targetWatch?.Dispose();
-            targetWatch = null;
-            subscription?.Dispose();
-            subscription = null;
-            Volatile.Write(ref protectedProcesses, new());
-        }
+            Detach();
     }
 
-    public void Dispose()
+    public void Dispose() => Detach();
+
+    private void Detach()
     {
         targetWatch?.Dispose();
         targetWatch = null;
         subscription?.Dispose();
         subscription = null;
+        Volatile.Write(ref protectedProcesses, new());
         lastWindow = IntPtr.Zero;
         lastKey = 0;
         lastPress = 0;

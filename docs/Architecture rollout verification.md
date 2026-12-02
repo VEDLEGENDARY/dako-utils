@@ -76,6 +76,20 @@ A newer idle run using a temporary profile ended when work shifted to the report
 
 The process CPU counter read 4.671875 seconds at both ends of the 60.691-second sample window. The displayed CPU figure reflects that counter's resolution in this single idle run.
 
+### Moving-pointer follow-up
+
+`packaging/Measure-Dako.ps1` ran the Release build with clipboard deletion recovery and backup restoration in a temporary default Island profile. The pointer moved below the Island at an observed average of 59.56 moves per second. The run used the Balanced power plan on a host with 22 logical processors. The 13 samples below span 15.262 to 75.880 seconds after launch.
+
+| Metric | Measured value |
+| --- | ---: |
+| Additional process CPU time over 60.618 seconds | 0.734375 s |
+| Average CPU, percent of the whole PC | 0.0551% |
+| Median private memory | 110.59 MiB |
+| Handles at end | 674 |
+| GDI objects at end | 24 |
+
+This moving-pointer run used its own startup exclusion. It provides a single measurement for that input pattern.
+
 
 ## Headless utility measurements
 
@@ -90,7 +104,7 @@ Each layout result is the median of seven Release samples after one warmup. Each
 
 ## Repeatable checks
 
-The December 1, 2026 Release build on Windows x64 reported zero warnings and zero errors. The portable target passed 20 test cases and the Windows target passed 54. The rollout previously published framework-dependent Release builds for x64 and ARM64.
+The Release build with clipboard deletion recovery and backup restoration reported zero warnings and zero errors on Windows x64. The portable target passed 20 test cases and the Windows target passed 57. The rollout previously published framework-dependent Release builds for x64 and ARM64.
 
 ### Scheduler and view-lifetime changes
 

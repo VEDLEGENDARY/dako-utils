@@ -31,8 +31,7 @@ namespace Dako;
 internal sealed class IslandTopBar : IDisposable
 {
     private const double Height = 28;
-    private static readonly int AppBarMessage = RegisterWindowMessage("Dako.IslandTopBar.AppBar");
-    private static readonly int TaskbarCreated = RegisterWindowMessage("TaskbarCreated");
+    private readonly AppBarReservation appBar = new("Dako.IslandTopBar.AppBar");
     private readonly Window window;
     private readonly TextBlock clock;
     private readonly TextBlock compactClock;
@@ -68,8 +67,6 @@ internal sealed class IslandTopBar : IDisposable
     private readonly Action? compactRoomChanged;
     private double previousCompactRoom = double.NaN;
     private readonly Action reposition;
-    private Rectangle reserved;
-    private bool registered;
     private bool positionQueued;
     private uint foregroundProcess;
     private IntPtr nativeMenuOwner;
@@ -106,7 +103,7 @@ internal sealed class IslandTopBar : IDisposable
         OverlayHost.ExcludeFromCapture(window);
         window.WindowStartupLocation = WindowStartupLocation.Manual;
         window.DpiChanged += (_, _) => QueuePosition();
-        window.Closing += (_, _) => ReleaseReservation();
+        window.Closing += (_, _) => appBar.Release();
         window.SourceInitialized += (_, _) =>
         {
             HwndSource.FromHwnd(new WindowInteropHelper(window).Handle)?.AddHook(OnMessage);
@@ -258,15 +255,15 @@ internal sealed class IslandTopBar : IDisposable
             RefreshClock();
         }
         // Use the visible HWND as the anchor after WPF and the shell have applied placement.
-        return GetWindowRect(handle, out var placed) && placed.Rectangle is { Width: > 0, Height: > 0 } bounds
+        return AppBarReservation.TryGetWindowBounds(handle, out var bounds) && bounds is { Width: > 0, Height: > 0 }
             ? bounds : area;
 
         Rectangle Move(uint dpi)
         {
             int height = (int)Math.Round(window.Height * (dpi == 0 ? 1 : dpi / 96d));
-            var area = Reserve(handle, display, height) ?? new Rectangle(workingArea.Location,
+            var area = appBar.ReserveTop(handle, display, height) ?? new Rectangle(workingArea.Location,
                 new System.Drawing.Size(workingArea.Width, height));
-            if (GetWindowRect(handle, out var actual) && actual.Rectangle == area)
+            if (AppBarReservation.TryGetWindowBounds(handle, out var actual) && actual == area)
                 return area;
             PInvoke.SetWindowPos(hwnd, new HWND(new IntPtr(-1)), area.Left, area.Top, area.Width, area.Height,
                 SET_WINDOW_POS_FLAGS.SWP_NOACTIVATE);
@@ -274,44 +271,10 @@ internal sealed class IslandTopBar : IDisposable
         }
     }
 
-    private Rectangle? Reserve(IntPtr handle, Rectangle display, int height)
-    {
-        var data = new AppBarData(handle);
-        if (!registered)
-        {
-            data.Callback = (uint)AppBarMessage;
-            registered = AppBarMessage != 0 && SHAppBarMessage(0, ref data) != 0;
-            if (!registered)
-                return null;
-        }
-        data.Edge = 1; // ABE_TOP
-        data.Bounds = new NativeRect(display.Left, display.Top, display.Right, display.Bottom);
-        if (SHAppBarMessage(2, ref data) == 0)
-            return null;
-        data.Bounds.Bottom = data.Bounds.Top + height;
-        if (data.Bounds.Rectangle == reserved)
-            return reserved;
-        if (SHAppBarMessage(3, ref data) == 0)
-            return null;
-        reserved = data.Bounds.Rectangle;
-        return reserved;
-    }
-
     private IntPtr OnMessage(IntPtr hwnd, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
-        if (message == TaskbarCreated && TaskbarCreated != 0)
-        {
-            registered = false;
-            reserved = Rectangle.Empty;
+        if (appBar.HandleMessage(message, wParam))
             QueuePosition();
-        }
-        else if (message == AppBarMessage && registered && wParam == (IntPtr)1)
-            QueuePosition();
-        else if (registered && message is 0x0006 or 0x0047)
-        {
-            var data = new AppBarData(hwnd);
-            SHAppBarMessage(message == 0x0006 ? 6u : 9u, ref data);
-        }
         return IntPtr.Zero;
     }
 
@@ -338,7 +301,7 @@ internal sealed class IslandTopBar : IDisposable
         SetMenuInput(null);
         controlCenter?.Close();
         window.Hide();
-        ReleaseReservation();
+        appBar.Release();
     }
 
     private void RefreshClock()
@@ -1049,43 +1012,9 @@ internal sealed class IslandTopBar : IDisposable
         layout.LayoutUpdated -= CompactLayoutUpdated;
         Theme.Environment.Changed -= RefreshBackdrop;
         controlCenter?.Close();
-        ReleaseReservation();
+        appBar.Release();
         window.Close();
     }
-
-    private void ReleaseReservation()
-    {
-        if (!registered)
-            return;
-        registered = false;
-        reserved = Rectangle.Empty;
-        var data = new AppBarData(new WindowInteropHelper(window).Handle);
-        SHAppBarMessage(1, ref data);
-    }
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct AppBarData(IntPtr handle)
-    {
-        internal uint Size = (uint)Marshal.SizeOf<AppBarData>();
-        internal IntPtr Window = handle;
-        internal uint Callback;
-        internal uint Edge;
-        internal NativeRect Bounds;
-        internal IntPtr Parameter;
-    }
-
-    [StructLayout(LayoutKind.Sequential)]
-    private record struct NativeRect(int Left, int Top, int Right, int Bottom)
-    {
-        internal readonly Rectangle Rectangle => Rectangle.FromLTRB(Left, Top, Right, Bottom);
-    }
-
-    [DllImport("shell32.dll")]
-    private static extern nuint SHAppBarMessage(uint message, ref AppBarData data);
-    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
-    private static extern int RegisterWindowMessage(string name);
-    [DllImport("user32.dll")]
-    private static extern bool GetWindowRect(IntPtr hwnd, out NativeRect bounds);
 
     [StructLayout(LayoutKind.Sequential)]
     private readonly record struct Margins(int Left, int Right, int Top, int Bottom);

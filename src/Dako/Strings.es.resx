@@ -708,4 +708,6 @@
   <data name="SnippetApplicationFilter" xml:space="preserve"><value>Aplicaciones de Windows (*.exe)</value></data>
   <data name="FeatureOptions" xml:space="preserve"><value>Opciones</value></data>
   <data name="FeatureOptionsFor" xml:space="preserve"><value>Opciones de {0}</value></data>
+  <data name="ContentRestoreBackup" xml:space="preserve"><value>¿Restaurar tus notas, fragmentos y elementos de la bandeja desde la copia de seguridad?</value></data>
+  <data name="ClipboardHistoryWriteWarning" xml:space="preserve"><value>No se pudo guardar el historial del portapapeles. Es posible que se pierdan los cambios al cerrar Dako.</value></data>
 </root>

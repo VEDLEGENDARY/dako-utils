@@ -708,4 +708,6 @@
   <data name="SnippetApplicationFilter" xml:space="preserve"><value>Applications Windows (*.exe)</value></data>
   <data name="FeatureOptions" xml:space="preserve"><value>Options</value></data>
   <data name="FeatureOptionsFor" xml:space="preserve"><value>Options de {0}</value></data>
+  <data name="ContentRestoreBackup" xml:space="preserve"><value>Restaurer vos notes, extraits de texte et éléments de l’étagère depuis la sauvegarde ?</value></data>
+  <data name="ClipboardHistoryWriteWarning" xml:space="preserve"><value>Impossible d’enregistrer l’historique du presse-papiers. Les modifications peuvent être perdues à la fermeture de Dako.</value></data>
 </root>

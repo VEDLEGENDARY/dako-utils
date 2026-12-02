@@ -72,6 +72,7 @@ public sealed class WindowsTests(ITestOutputHelper output)
                     CheckIslandPages();
                     CheckConstrainedTopBarLayout();
                     CheckIslandWindowPlacement();
+                    CheckIslandShape();
                     CheckIslandAgentWidth();
                     CheckTrayCardAccessibility();
                     CheckKeepAwakeDeadline();
@@ -81,6 +82,7 @@ public sealed class WindowsTests(ITestOutputHelper output)
                     MeasureHeadlessLayouts();
                     await MeasureClipboardPersistenceAsync();
                     await CheckClipboardSaveWarningAsync();
+                    await CheckClipboardWriteWarningAsync();
                     completion.SetResult();
                 }
                 catch (Exception error) { completion.SetException(error); }
@@ -123,6 +125,35 @@ public sealed class WindowsTests(ITestOutputHelper output)
         }
         finally { System.Globalization.CultureInfo.CurrentUICulture = previous; }
         Assert.Equal("{broken", File.ReadAllText(index));
+    }
+
+    private static async Task CheckClipboardWriteWarningAsync()
+    {
+        using var temp = new TemporaryDirectory();
+        var path = Path.Combine(temp.Path, "clipboard.bin");
+        new HistoryStore(path, _ => { }).Save([TextClip("fixture")]);
+        var index = Path.Combine(temp.Path, "clipboard-items", "index.json");
+        using var hotkeys = new HotkeyService();
+        using var feature = new ClipboardFeature(hotkeys, () => new(), _ => { }, () => IntPtr.Zero,
+            historyStore: new HistoryStore(path, _ => { }));
+        await feature.LoadHistory();
+        Assert.Null(feature.SaveWarning);
+
+        using (File.Open(index, FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            feature.ClearHistory(() => throw new InvalidOperationException("No unread item should prompt."));
+            await WaitUntil(() => feature.SaveWarning is not null);
+            Assert.Equal(ShellStrings.Text("ClipboardHistoryWriteWarning"), feature.SaveWarning);
+        }
+        feature.ClearHistory(() => false);
+        await WaitUntil(() => feature.SaveWarning is null);
+        Assert.Empty(new HistoryStore(path, _ => { }).Load());
+
+        static async Task WaitUntil(Func<bool> condition)
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+            while (!condition()) await Task.Delay(25, timeout.Token);
+        }
     }
 
     private static void CheckFirstRunChoices()
@@ -533,6 +564,17 @@ public sealed class WindowsTests(ITestOutputHelper output)
     }
 
     private static void Click(Button button) => button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+
+    private static void CheckIslandShape()
+    {
+        var notch = IslandShape.Outline(166, 32, attached: true, margin: 3);
+        var capsule = IslandShape.Outline(166, 32, attached: false, margin: 3);
+        Assert.True(notch.IsFrozen && capsule.IsFrozen);
+        Assert.True(notch.FillContains(new Point(83, 1)));
+        Assert.False(capsule.FillContains(new Point(83, 1)));
+        Assert.True(capsule.FillContains(new Point(83, 16)));
+        Assert.False(notch.FillContains(new Point(1, 31)));
+    }
 
     private static void CheckIslandWindowPlacement()
     {
@@ -1027,6 +1069,32 @@ public sealed class WindowsTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void ContentBackupRestoreValidatesAndPreservesTheBackup()
+    {
+        using var temp = new TemporaryDirectory();
+        var path = Path.Combine(temp.Path, "settings.json");
+        var contentPath = Path.ChangeExtension(path, ".content.json");
+        var backupPath = contentPath + ".bak";
+        var note = new ScratchNote(Guid.NewGuid(), "Saved", "Original");
+        var store = new SettingsStore(path, string.Empty);
+        store.Persist(store.Load() with { ScratchNotes = [note] });
+        var good = File.ReadAllBytes(backupPath);
+        File.Delete(contentPath);
+        File.WriteAllText(backupPath, """{"Version":1,"TextSnippets":[null]}""");
+        store.Load();
+        Assert.True(store.CanRestoreContentBackup);
+        Assert.Throws<InvalidDataException>(() => store.RestoreContentBackup());
+        Assert.False(File.Exists(contentPath));
+
+        File.WriteAllBytes(backupPath, good);
+        Assert.Equal(note, Assert.Single(store.RestoreContentBackup().ScratchNotes));
+        Assert.Null(store.ContentLoadError);
+        Assert.Equal(good, File.ReadAllBytes(contentPath));
+        Assert.Equal(good, File.ReadAllBytes(backupPath));
+        Assert.Throws<InvalidOperationException>(() => store.RestoreContentBackup());
+    }
+
+    [Fact]
     public void MissingContentWithABackupBlocksContentWrites()
     {
         using var temp = new TemporaryDirectory();
@@ -1231,6 +1299,59 @@ public sealed class WindowsTests(ITestOutputHelper output)
             Assert.False(File.Exists(blob));
         else
             Assert.Equal(original, File.ReadAllBytes(blob));
+    }
+
+    [Fact]
+    public void CleaningModePassesReleaseOfKeysHeldBeforeItStarted()
+    {
+        const int enter = 0x0D, escape = 0x1B, release = 0x80, injected = 0x10;
+        var session = new CleaningModeFeature.Session(100, [enter, escape]);
+        int stopped = 0;
+        bool Filter(int key, int flags, long now = 10) => session.FilterKey(new(0, key, flags), now, () => stopped++);
+
+        Assert.True(Filter(enter, 0));
+        Assert.False(Filter(enter, release));
+        Assert.True(Filter(escape, 0));
+        Assert.False(Filter(escape, release));
+        Assert.Equal(0, stopped);
+        Assert.False(Filter(escape, injected));
+        Assert.True(Filter(enter, 0));
+        Assert.True(Filter(enter, release));
+        Assert.True(Filter(escape, 0));
+        Assert.True(Filter(escape, release));
+        Assert.Equal(1, stopped);
+        Assert.False(Filter(enter, 0, 100));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ClipboardDeletionRecoveryRespectsTheCommittedIndex(bool lockIndex)
+    {
+        using var temp = new TemporaryDirectory();
+        var path = Path.Combine(temp.Path, "clipboard.bin");
+        var directory = Path.Combine(temp.Path, "clipboard-items");
+        var index = Path.Combine(directory, "index.json");
+        var journal = Path.Combine(directory, "pending-deletes.json");
+        var unread = TextClip("unread", pinned: true);
+        var blob = BlobPath(directory, unread);
+        new HistoryStore(path, _ => { }).Save([unread]);
+        var store = new HistoryStore(path, _ => { });
+        using (File.Open(blob, FileMode.Open, FileAccess.Read, FileShare.None))
+            Assert.Empty(store.Load());
+        using (File.Open(lockIndex ? index : blob, FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            var error = Record.Exception(() => store.Save([], deleteUnread: true));
+            Assert.True(error is IOException or UnauthorizedAccessException, error?.ToString());
+        }
+        Assert.True(File.Exists(journal));
+        var reloaded = new HistoryStore(path, _ => { }).Load();
+        if (lockIndex)
+            Assert.Equal(unread.Id, Assert.Single(reloaded).Id);
+        else
+            Assert.Empty(reloaded);
+        Assert.Equal(lockIndex, File.Exists(blob));
+        Assert.False(File.Exists(journal));
     }
 
     private static ClipboardItem TextClip(string text, bool pinned = false) =>

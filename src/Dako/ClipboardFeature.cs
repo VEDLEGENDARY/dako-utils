@@ -46,7 +46,10 @@ internal sealed class ClipboardFeature(HotkeyService hotkeys, Func<AppSettings> 
     private bool historyReady;
     private bool hasUnreadHistory;
     private bool deleteUnreadHistory;
-    internal string? SaveWarning => historyReady && writer is null ? Text("ClipboardHistorySaveWarning") : null;
+    private bool saveFailed;
+    private bool writerReportedFailure;
+    internal string? SaveWarning => historyReady && writer is null ? Text("ClipboardHistorySaveWarning") :
+        saveFailed ? Text("ClipboardHistoryWriteWarning") : null;
 
     public void Start(FeatureContext context)
     {
@@ -81,7 +84,7 @@ internal sealed class ClipboardFeature(HotkeyService hotkeys, Func<AppSettings> 
             if (disposed) return;
             entries = loaded;
             hasUnreadHistory = history.HasUnreadItems;
-            writer = new LatestWriter<HistorySnapshot>(TimeSpan.FromMilliseconds(500), PersistHistory, SettingsStore.Log);
+            writer = new LatestWriter<HistorySnapshot>(TimeSpan.FromMilliseconds(500), PersistHistory, ReportSaveError);
         }
         catch (Exception error) { SettingsStore.Log(error); }
         if (disposed)
@@ -96,6 +99,7 @@ internal sealed class ClipboardFeature(HotkeyService hotkeys, Func<AppSettings> 
     private void PersistHistory(HistorySnapshot snapshot)
     {
         history.Save(snapshot.Items, snapshot.DeleteUnread);
+        PublishSaveStatus(false);
         var stored = snapshot.Items.Where(item => item.Image is not null).Select(item => (item.Id, item.Time)).ToHashSet();
         if (stored.Count == 0) return;
         ui.InvokeAsync(() =>
@@ -108,6 +112,24 @@ internal sealed class ClipboardFeature(HotkeyService hotkeys, Func<AppSettings> 
                     entries[index] = item with { Image = null };
             }
             RebuildHashIndex();
+        }, DispatcherPriority.Background);
+    }
+
+    private void ReportSaveError(Exception error)
+    {
+        SettingsStore.Log(error);
+        PublishSaveStatus(true);
+    }
+
+    private void PublishSaveStatus(bool failed)
+    {
+        if (writerReportedFailure == failed) return;
+        writerReportedFailure = failed;
+        ui.InvokeAsync(() =>
+        {
+            if (disposed) return;
+            saveFailed = failed;
+            refresh?.Invoke();
         }, DispatcherPriority.Background);
     }
 
@@ -569,14 +591,9 @@ internal sealed class ClipboardFeature(HotkeyService hotkeys, Func<AppSettings> 
         {
             if (MessageBox.Show(window, Text("ClipboardClearConfirm"), Program.AppName, MessageBoxButton.YesNo) != MessageBoxResult.Yes)
                 return;
-            if (ClearUnpinned(entries, hasUnreadHistory, () => MessageBox.Show(window,
+            ClearHistory(() => MessageBox.Show(window,
                 Text("ClipboardClearUnreadConfirm"), Program.AppName, MessageBoxButton.YesNo,
-                MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes))
-            {
-                hasUnreadHistory = false;
-                deleteUnreadHistory = true;
-            }
-            Changed();
+                MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes);
         }));
         list.MouseDoubleClick += (_, _) => Copy();
         search.PreviewKeyDown += (_, keys) =>
@@ -607,6 +624,16 @@ internal sealed class ClipboardFeature(HotkeyService hotkeys, Func<AppSettings> 
         UpdatePreview();
         UpdateActions();
         return root;
+    }
+
+    internal void ClearHistory(Func<bool> confirmDeleteUnread)
+    {
+        if (ClearUnpinned(entries, hasUnreadHistory, confirmDeleteUnread))
+        {
+            hasUnreadHistory = false;
+            deleteUnreadHistory = true;
+        }
+        Changed();
     }
 
     internal static bool ClearUnpinned(List<ClipboardItem> items, bool hasUnread, Func<bool> confirmDeleteUnread)

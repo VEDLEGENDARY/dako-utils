@@ -708,4 +708,6 @@
   <data name="SnippetApplicationFilter" xml:space="preserve"><value>Windows-Anwendungen (*.exe)</value></data>
   <data name="FeatureOptions" xml:space="preserve"><value>Optionen</value></data>
   <data name="FeatureOptionsFor" xml:space="preserve"><value>Optionen für {0}</value></data>
+  <data name="ContentRestoreBackup" xml:space="preserve"><value>Notizen, Textbausteine und Ablageelemente aus der Sicherung wiederherstellen?</value></data>
+  <data name="ClipboardHistoryWriteWarning" xml:space="preserve"><value>Der Zwischenablageverlauf konnte nicht gespeichert werden. Änderungen können beim Schließen von Dako verloren gehen.</value></data>
 </root>

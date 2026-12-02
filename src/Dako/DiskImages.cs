@@ -57,8 +57,8 @@ internal static class DiskImages
         try { await process.WaitForExitAsync(timeout.Token); }
         catch (OperationCanceledException)
         {
-            if (!process.HasExited)
-                process.Kill();
+            try { process.Kill(entireProcessTree: true); }
+            catch (InvalidOperationException) when (process.HasExited) { }
             throw new TimeoutException("Windows Storage took too long. Refresh the image status before retrying.");
         }
 

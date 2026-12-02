@@ -47,10 +47,15 @@ internal sealed class UiaMenuProvider : IDisposable
             target = active!;
         }
 
-        var elapsed = Stopwatch.StartNew();
-        var work = TryStart(target, () => ReadMenuBar(target, elapsed), Array.Empty<MenuEntry>());
-        if (work is null)
-            return [];
+        var waitForWorker = Stopwatch.StartNew();
+        IReadOnlyList<MenuEntry> Read() => ReadMenuBar(target, Stopwatch.StartNew());
+        Task<IReadOnlyList<MenuEntry>>? work;
+        while ((work = TryStart(target, Read, Array.Empty<MenuEntry>())) is null)
+        {
+            if (!IsCurrent(target) || waitForWorker.Elapsed >= Budget)
+                return [];
+            await Task.Delay(20).ConfigureAwait(false);
+        }
 
         IReadOnlyList<MenuEntry> result;
         try { result = await work.WaitAsync(Budget).ConfigureAwait(false); }

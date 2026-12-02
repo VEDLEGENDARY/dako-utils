@@ -75,7 +75,7 @@ internal sealed class InputFeature : IFeature
             return;
         }
 
-        foreground ??= WindowCatalog.WatchForeground(UpdateTarget);
+        foreground ??= WindowCatalog.WatchForeground(UpdateTarget, includeOwnProcess: true);
         try
         {
             var previous = subscription;
@@ -102,7 +102,10 @@ internal sealed class InputFeature : IFeature
             var executable = WindowAppInfo.Executable(WindowService.ProcessId(window));
             allowed = executable is not null && !settings.ExcludedApps.Contains(executable, StringComparer.OrdinalIgnoreCase);
         }
-        Volatile.Write(ref state, new(settings, allowed ? window : IntPtr.Zero));
+        var authorizedWindow = allowed ? window : IntPtr.Zero;
+        if (Volatile.Read(ref state).Window != authorizedWindow)
+            Interlocked.Increment(ref generation);
+        Volatile.Write(ref state, new(settings, authorizedWindow));
     }
 
     private bool FilterKeyboard(InputHookService.InputEvent input)
