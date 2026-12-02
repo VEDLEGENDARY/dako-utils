@@ -1,82 +1,98 @@
 using System;
-using System.Windows.Media;
+using Dako.Core;
 
 namespace Dako.Motion;
 
 internal sealed class SpringDriver : IDisposable
 {
     private readonly Action<double> apply;
+    private readonly Action<TimeSpan> tick;
     private readonly double tolerance;
-    private Spring spring;
+    private readonly FrameClock clock;
+    private SpringSpec spec;
+    private SpringTrajectory trajectory;
     private double value;
     private double velocity;
-    private double target;
-    private bool running;
+    private TimeSpan? started;
     private TimeSpan? lastFrame;
+    private double settleTime;
+    private bool running;
+    private MotionLevel level;
+    private readonly bool calmFade;
 
-    internal SpringDriver(double initial, Spring spring, Action<double> apply, double tolerance = .01)
+    internal SpringDriver(double initial, SpringSpec spec, Action<double> apply, double tolerance = .01, bool calmFade = false)
     {
-        value = target = initial;
-        this.spring = spring;
+        value = initial;
+        this.spec = spec;
         this.apply = apply;
         this.tolerance = tolerance;
+        this.calmFade = calmFade;
+        trajectory = spec.Retarget(initial, 0, initial);
+        clock = MotionClock.Current;
+        tick = Tick;
     }
 
+    internal SpringDriver(double initial, Spring spring, Action<double> apply, double tolerance = .01)
+        : this(initial, new SpringSpec(spring.Response, spring.Damping), apply, tolerance) { }
+
+    internal void To(double target, Spring spring, double? velocity = null) =>
+        To(target, new SpringSpec(spring.Response, spring.Damping), velocity);
+
     internal double Value => value;
+    internal double Velocity => velocity;
 
-    internal void To(double target, Spring? spring = null, double? velocity = null)
+    internal void To(double target, SpringSpec? spring = null, double? velocity = null)
     {
-        if (spring is { } nextSpring)
-            this.spring = nextSpring;
-        if (velocity is { } nextVelocity)
-            this.velocity = nextVelocity;
-        this.target = target;
-
-        if (IsSettled || !Theme.Environment.MotionOn)
+        var nextLevel = Theme.Environment.Motion;
+        var next = spring ?? spec;
+        if (running && trajectory.Target == target && next == spec && nextLevel == level && velocity is null) return;
+        level = nextLevel;
+        spec = next;
+        trajectory = spec.Retarget(value, velocity ?? this.velocity, target);
+        if (level == MotionLevel.Off || (level == MotionLevel.Calm && !calmFade) || trajectory.IsSettled(value, trajectory.Velocity, tolerance))
         {
             SnapTo(target);
             return;
         }
-        if (running)
-            return;
 
+        settleTime = level == MotionLevel.Calm ? Tokens.SmallFade.TimeSpan.TotalSeconds : trajectory.SettleTime(tolerance);
+        started = lastFrame;
+        if (running) return;
         running = true;
-        lastFrame = null;
-        CompositionTarget.Rendering += Tick;
+        clock.Start(tick);
     }
 
     internal void SnapTo(double target)
     {
         Stop();
-        value = this.target = target;
+        value = target;
+        trajectory = spec.Retarget(target, 0, target);
         apply(value);
     }
 
-    private bool IsSettled => Math.Abs(value - target) < tolerance &&
-        Math.Abs(velocity) < tolerance * 2 * Math.PI / spring.Response;
-
-    private void Tick(object? sender, EventArgs args)
+    private void Tick(TimeSpan now)
     {
-        if (!running) return;
-        var now = ((RenderingEventArgs)args).RenderingTime;
-        if (lastFrame == now) return;
-        double seconds = lastFrame is { } last
-            ? Math.Clamp((now - last).TotalSeconds, 0, 1d / 20)
-            : 1d / 120;
         lastFrame = now;
-        spring.Advance(ref value, ref velocity, target, seconds);
-        if (IsSettled)
-            SnapTo(target);
+        started ??= now - TimeSpan.FromSeconds(1d / 120);
+        double seconds = (now - started.Value).TotalSeconds;
+        if (Theme.Environment.Motion != level || seconds >= settleTime)
+            SnapTo(trajectory.Target);
         else
+        {
+            if (level == MotionLevel.Calm)
+                value = trajectory.From + (trajectory.Target - trajectory.From) * Math.Clamp(seconds / settleTime, 0, 1);
+            else
+                (value, velocity) = trajectory.Sample(seconds);
             apply(value);
+        }
     }
 
     private void Stop()
     {
-        if (running)
-            CompositionTarget.Rendering -= Tick;
+        if (running) clock.Stop(tick);
         running = false;
         velocity = 0;
+        started = lastFrame = null;
     }
 
     public void Dispose() => Stop();

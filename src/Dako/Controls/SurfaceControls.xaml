@@ -1,5 +1,5 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:motion="clr-namespace:Dako.Motion">
     <ResourceDictionary.MergedDictionaries>
         <ResourceDictionary Source="../ShellTheme.xaml"/>
     </ResourceDictionary.MergedDictionaries>
@@ -33,7 +33,7 @@
     <Style x:Key="Surface.ContextMenu" TargetType="ContextMenu">
         <Style.Resources>
             <Style TargetType="MenuItem">
-                <Setter Property="Foreground" Value="{DynamicResource Label.Primary}"/>
+                <Setter Property="motion:StateSurface.Ink" Value="{DynamicResource Label.Primary}"/>
                 <Setter Property="FontSize" Value="{DynamicResource Font.Body}"/>
                 <Setter Property="MinHeight" Value="{DynamicResource Control.Standard}"/>
                 <Setter Property="Padding" Value="{DynamicResource Spacing.4}"/>
@@ -43,7 +43,7 @@
                         <Setter Property="Template">
                             <Setter.Value>
                                 <ControlTemplate TargetType="MenuItem">
-                                    <Border x:Name="Row" Background="Transparent" BorderBrush="Transparent"
+                                    <Border x:Name="Row" motion:StateSurface.Fill="Transparent" motion:StateSurface.Stroke="Transparent"
                                             BorderThickness="{DynamicResource Focus.Thickness}"
                                             CornerRadius="{DynamicResource Radius.Control}" Padding="{TemplateBinding Padding}">
                                         <DockPanel>
@@ -62,18 +62,18 @@
                                     </Border>
                                     <ControlTemplate.Triggers>
                                         <Trigger Property="IsHighlighted" Value="True">
-                                            <Setter TargetName="Row" Property="Background" Value="{DynamicResource ShellSelection}"/>
-                                            <Setter Property="Foreground" Value="{DynamicResource Selection.Text}"/>
+                                            <Setter TargetName="Row" Property="motion:StateSurface.Fill" Value="{DynamicResource ShellSelection}"/>
+                                            <Setter Property="motion:StateSurface.Ink" Value="{DynamicResource Selection.Text}"/>
                                         </Trigger>
                                         <Trigger Property="IsKeyboardFocused" Value="True">
-                                            <Setter TargetName="Row" Property="BorderBrush" Value="{DynamicResource Focus.Stroke}"/>
+                                            <Setter TargetName="Row" Property="motion:StateSurface.Stroke" Value="{DynamicResource Focus.Stroke}"/>
                                         </Trigger>
                                         <Trigger Property="IsChecked" Value="True">
                                             <Setter TargetName="Check" Property="Visibility" Value="Visible"/>
                                             <Setter TargetName="ItemIcon" Property="Visibility" Value="Collapsed"/>
                                         </Trigger>
                                         <Trigger Property="IsEnabled" Value="False">
-                                            <Setter Property="Foreground" Value="{DynamicResource Label.Disabled}"/>
+                                            <Setter Property="motion:StateSurface.Ink" Value="{DynamicResource Label.Disabled}"/>
                                         </Trigger>
                                     </ControlTemplate.Triggers>
                                 </ControlTemplate>
@@ -140,24 +140,24 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="RadioButton">
-                    <Border x:Name="Tile" CornerRadius="{DynamicResource Radius.Control}" Background="Transparent"
-                            BorderThickness="{DynamicResource Focus.Thickness}" BorderBrush="Transparent">
+                    <Border x:Name="Tile" CornerRadius="{DynamicResource Radius.Control}" motion:StateSurface.Fill="Transparent"
+                            BorderThickness="{DynamicResource Focus.Thickness}" motion:StateSurface.Stroke="Transparent">
                         <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="Tile" Property="Background" Value="{DynamicResource Fill.Hover}"/>
+                            <Setter TargetName="Tile" Property="motion:StateSurface.Fill" Value="{DynamicResource Fill.Hover}"/>
                         </Trigger>
                         <Trigger Property="IsChecked" Value="True">
-                            <Setter TargetName="Tile" Property="Background" Value="{DynamicResource ShellSelection}"/>
-                            <Setter TargetName="Tile" Property="BorderBrush" Value="{DynamicResource Selection.Stroke}"/>
+                            <Setter TargetName="Tile" Property="motion:StateSurface.Fill" Value="{DynamicResource ShellSelection}"/>
+                            <Setter TargetName="Tile" Property="motion:StateSurface.Stroke" Value="{DynamicResource Selection.Stroke}"/>
                         </Trigger>
                         <Trigger Property="IsKeyboardFocused" Value="True">
-                            <Setter TargetName="Tile" Property="BorderBrush" Value="{DynamicResource Focus.Stroke}"/>
+                            <Setter TargetName="Tile" Property="motion:StateSurface.Stroke" Value="{DynamicResource Focus.Stroke}"/>
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
-                            <Setter TargetName="Tile" Property="Background" Value="Transparent"/>
-                            <Setter TargetName="Tile" Property="BorderBrush" Value="{DynamicResource Separator}"/>
+                            <Setter TargetName="Tile" Property="motion:StateSurface.Fill" Value="Transparent"/>
+                            <Setter TargetName="Tile" Property="motion:StateSurface.Stroke" Value="{DynamicResource Separator}"/>
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -167,18 +167,18 @@
     <Style x:Key="QuickButton" TargetType="Button">
         <Setter Property="Cursor" Value="Hand"/>
         <Setter Property="Foreground" Value="{DynamicResource Label.Primary}"/>
-        <Setter Property="Background" Value="{DynamicResource Fill.Control}"/>
-        <Setter Property="BorderBrush" Value="Transparent"/>
+        <Setter Property="motion:StateSurface.Fill" Value="{DynamicResource Fill.Control}"/>
+        <Setter Property="motion:StateSurface.Stroke" Value="Transparent"/>
         <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
         <Style.Triggers>
             <Trigger Property="IsMouseOver" Value="True">
-                <Setter Property="Background" Value="{DynamicResource Fill.Hover}"/>
+                <Setter Property="motion:StateSurface.Fill" Value="{DynamicResource Fill.Hover}"/>
             </Trigger>
             <Trigger Property="IsPressed" Value="True">
-                <Setter Property="Background" Value="{DynamicResource Fill.Pressed}"/>
+                <Setter Property="motion:StateSurface.Fill" Value="{DynamicResource Fill.Pressed}"/>
             </Trigger>
             <Trigger Property="IsKeyboardFocused" Value="True">
-                <Setter Property="BorderBrush" Value="{DynamicResource Focus.Stroke}"/>
+                <Setter Property="motion:StateSurface.Stroke" Value="{DynamicResource Focus.Stroke}"/>
             </Trigger>
         </Style.Triggers>
     </Style>
@@ -212,24 +212,24 @@
     <Style x:Key="SettingsSidebarTab" TargetType="TabItem">
         <Setter Property="Padding" Value="7,4"/>
         <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
-        <Setter Property="Foreground" Value="{DynamicResource Label.Primary}"/>
+        <Setter Property="motion:StateSurface.Ink" Value="{DynamicResource Label.Primary}"/>
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="TabItem">
-                    <Border x:Name="Row" Background="Transparent" BorderBrush="Transparent" BorderThickness="1" MinHeight="32"
+                    <Border x:Name="Row" motion:StateSurface.Fill="Transparent" motion:StateSurface.Stroke="Transparent" BorderThickness="1" MinHeight="32"
                             CornerRadius="{DynamicResource Radius.Control}" Margin="0,1" Padding="{TemplateBinding Padding}">
                         <ContentPresenter ContentSource="Header"/>
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="Row" Property="Background" Value="{DynamicResource Fill.Hover}"/>
+                            <Setter TargetName="Row" Property="motion:StateSurface.Fill" Value="{DynamicResource Fill.Hover}"/>
                         </Trigger>
                         <Trigger Property="IsSelected" Value="True">
-                            <Setter TargetName="Row" Property="Background" Value="{DynamicResource ShellSelection}"/>
-                            <Setter Property="Foreground" Value="{DynamicResource Selection.Text}"/>
+                            <Setter TargetName="Row" Property="motion:StateSurface.Fill" Value="{DynamicResource ShellSelection}"/>
+                            <Setter Property="motion:StateSurface.Ink" Value="{DynamicResource Selection.Text}"/>
                         </Trigger>
                         <Trigger Property="IsKeyboardFocused" Value="True">
-                            <Setter TargetName="Row" Property="BorderBrush" Value="{DynamicResource Focus.Stroke}"/>
+                            <Setter TargetName="Row" Property="motion:StateSurface.Stroke" Value="{DynamicResource Focus.Stroke}"/>
                             <Setter TargetName="Row" Property="BorderThickness" Value="{DynamicResource Focus.Thickness}"/>
                         </Trigger>
                     </ControlTemplate.Triggers>
@@ -270,22 +270,22 @@
         <Setter Property="Height" Value="32"/>
         <Setter Property="FontFamily" Value="Segoe Fluent Icons, Segoe MDL2 Assets"/>
         <Setter Property="FontSize" Value="{DynamicResource Font.Caption}"/>
-        <Setter Property="Foreground" Value="{DynamicResource Label.Primary}"/>
+        <Setter Property="motion:StateSurface.Ink" Value="{DynamicResource Label.Primary}"/>
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
-                    <Border x:Name="Target" Background="Transparent" BorderBrush="Transparent" BorderThickness="1">
+                    <Border x:Name="Target" motion:StateSurface.Fill="Transparent" motion:StateSurface.Stroke="Transparent" BorderThickness="1">
                         <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="Target" Property="Background" Value="{DynamicResource Fill.Hover}"/>
+                            <Setter TargetName="Target" Property="motion:StateSurface.Fill" Value="{DynamicResource Fill.Hover}"/>
                         </Trigger>
                         <Trigger Property="IsPressed" Value="True">
-                            <Setter TargetName="Target" Property="Background" Value="{DynamicResource Fill.Pressed}"/>
+                            <Setter TargetName="Target" Property="motion:StateSurface.Fill" Value="{DynamicResource Fill.Pressed}"/>
                         </Trigger>
                         <Trigger Property="IsKeyboardFocused" Value="True">
-                            <Setter TargetName="Target" Property="BorderBrush" Value="{DynamicResource Focus.Stroke}"/>
+                            <Setter TargetName="Target" Property="motion:StateSurface.Stroke" Value="{DynamicResource Focus.Stroke}"/>
                             <Setter TargetName="Target" Property="BorderThickness" Value="{DynamicResource Focus.Thickness}"/>
                         </Trigger>
                         <MultiTrigger>
@@ -293,8 +293,8 @@
                                 <Condition Property="Tag" Value="Close"/>
                                 <Condition Property="IsMouseOver" Value="True"/>
                             </MultiTrigger.Conditions>
-                            <Setter TargetName="Target" Property="Background" Value="{DynamicResource Caption.Close}"/>
-                            <Setter Property="Foreground" Value="{DynamicResource Caption.CloseText}"/>
+                            <Setter TargetName="Target" Property="motion:StateSurface.Fill" Value="{DynamicResource Caption.Close}"/>
+                            <Setter Property="motion:StateSurface.Ink" Value="{DynamicResource Caption.CloseText}"/>
                         </MultiTrigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>

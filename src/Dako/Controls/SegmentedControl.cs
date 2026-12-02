@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Specialized;
 using System.Windows;
 using System.Windows.Controls;
@@ -9,16 +10,21 @@ namespace Dako.Controls;
 internal sealed class SegmentedControl : ListBox
 {
     private readonly TranslateTransform selectionOffset = new();
-    private readonly SpringDriver motion;
+    private readonly SpringDriver leading;
+    private readonly SpringDriver trailing;
+    private readonly ScaleTransform stretch = new(1, 1);
+    private double width;
     private FrameworkElement? selection;
     private FrameworkElement? segments;
 
     public SegmentedControl()
     {
         Style = ControlTheme.Get("SegmentedStyle");
-        motion = new SpringDriver(0, Spring.Select, value => selectionOffset.X = value, .05);
+        leading = new SpringDriver(0, Tokens.Glide, _ => Position(), .05);
+        trailing = new SpringDriver(0, Tokens.Settle, _ => Position(), .05);
+        IsVisibleChanged += (_, _) => { if (!IsVisible) UpdateSelection(snap: true); };
         Loaded += (_, _) => UpdateSelection(snap: true);
-        Unloaded += (_, _) => motion.SnapTo(motion.Value);
+        Unloaded += (_, _) => UpdateSelection(snap: true);
     }
 
     public override void OnApplyTemplate()
@@ -29,7 +35,12 @@ internal sealed class SegmentedControl : ListBox
         selection = GetTemplateChild("PART_Selection") as FrameworkElement;
         segments = GetTemplateChild("PART_Segments") as FrameworkElement;
         if (selection is not null)
-            selection.RenderTransform = selectionOffset;
+        {
+            var transform = new TransformGroup();
+            transform.Children.Add(stretch);
+            transform.Children.Add(selectionOffset);
+            selection.RenderTransform = transform;
+        }
         if (segments is not null)
             segments.SizeChanged += SegmentsSizeChanged;
         UpdateSelection(snap: true);
@@ -57,14 +68,28 @@ internal sealed class SegmentedControl : ListBox
         selection.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
         if (!visible)
         {
-            motion.SnapTo(0);
+            leading.SnapTo(0);
+            trailing.SnapTo(0);
             return;
         }
-        selection.Width = segments.ActualWidth / Items.Count;
-        var offset = selection.Width * SelectedIndex;
-        if (snap || Theme.Environment.HighContrast)
-            motion.SnapTo(offset);
+        selection.Width = width = segments.ActualWidth / Items.Count;
+        double offset = width * SelectedIndex;
+        if (snap || Theme.Environment.ContrastActive || Theme.Environment.Motion != MotionLevel.Full)
+        {
+            leading.SnapTo(offset);
+            trailing.SnapTo(offset);
+        }
         else
-            motion.To(offset);
+        {
+            leading.To(offset);
+            trailing.To(offset);
+        }
+    }
+    private void Position()
+    {
+        if (width <= 0) return;
+        double front = leading.Value, back = trailing.Value;
+        selectionOffset.X = Math.Min(front, back);
+        stretch.ScaleX = 1 + Math.Abs(front - back) / width;
     }
 }
