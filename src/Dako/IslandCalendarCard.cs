@@ -5,12 +5,15 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media;
 using Dako.Icons;
+using Dako.Controls;
 using static Dako.ShellStrings;
 
 namespace Dako;
 
 internal sealed partial class IslandCalendarCard : Button
 {
+    private readonly RollingText? countdownReading;
+    private readonly DateTime countdownStart;
     internal IslandCalendarCard(IslandAppointment item, DateTime now, bool next, Action open,
         bool? countdown = null, Action<bool>? chooseCountdown = null, Action<bool>? menuChanged = null)
     {
@@ -47,7 +50,14 @@ internal sealed partial class IslandCalendarCard : Button
         }
         if (countdown == true)
         {
-            CountdownIcon.Content = IconRegistry.Create(Icon.Clock, 12, "Island.TimerInk");
+            countdownStart = item.Start;
+            countdownReading = new RollingText(fontSize: 11, lineHeight: 14, announceChanges: false);
+            if (TryFindResource("Island.TimerInk") is Brush ink) countdownReading.Ink = ink;
+            var row = new StackPanel { Orientation = Orientation.Horizontal };
+            row.Children.Add(IconRegistry.Create(Icon.Clock, 12, "Island.TimerInk"));
+            row.Children.Add(countdownReading);
+            CountdownIcon.Content = row;
+            UpdateCountdown(now);
             CountdownIcon.Visibility = Visibility.Visible;
             AutomationProperties.SetItemStatus(this, Text("IslandCalendarCountdownSelected"));
         }
@@ -65,6 +75,13 @@ internal sealed partial class IslandCalendarCard : Button
             menu.Closed += (_, _) => menuChanged?.Invoke(false);
             ContextMenu = menu;
         }
+    }
+
+    internal void UpdateCountdown(DateTime now)
+    {
+        if (countdownReading is null) return;
+        var remaining = countdownStart > now ? countdownStart - now : TimeSpan.Zero;
+        countdownReading.Update(remaining.TotalHours >= 1 ? ((long)remaining.TotalHours).ToString(System.Globalization.CultureInfo.CurrentCulture) + remaining.ToString(@"\:mm") : remaining.ToString(@"m\:ss"), true);
     }
 
     private static SolidColorBrush Frozen(Color color)

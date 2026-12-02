@@ -8,17 +8,23 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Shapes;
+using Dako.Motion;
 
 namespace Dako;
 
 internal sealed class IslandCalendarWeekStrip : Grid
 {
     private readonly Action<DateTime> select;
+    private readonly TranslateTransform timeOffset = new();
+    private readonly SpringDriver timeLine;
     private (DateTime First, DateTime? Selected, DateTime Today, IReadOnlyList<IslandAppointment> Items)? rendered;
 
     internal IslandCalendarWeekStrip(Action<DateTime> select)
     {
         this.select = select;
+        timeLine = new SpringDriver(0, Tokens.Glide, value => timeOffset.X = value, .05);
+        Unloaded += (_, _) => timeLine.Dispose();
+        IsVisibleChanged += (_, _) => { if (!IsVisible) timeLine.Dispose(); };
         PreviewKeyDown += (_, args) => IslandCalendarDayNavigation.Handle(this, args);
     }
 
@@ -26,6 +32,9 @@ internal sealed class IslandCalendarWeekStrip : Grid
     {
         var first = IslandCalendar.WeekStart(focus);
         var display = (first, selected?.Date, now.Date, events);
+        double marker = 24 * now.TimeOfDay.TotalDays;
+        if (IsVisible && IsLoaded && Theme.Environment.Motion == MotionLevel.Full) timeLine.To(marker);
+        else timeLine.SnapTo(marker);
         if (rendered == display)
             return;
         rendered = display;
@@ -63,6 +72,14 @@ internal sealed class IslandCalendarWeekStrip : Grid
                 dots.Children.Add(new Ellipse { Width = 3, Height = 3, Fill = new SolidColorBrush(colors[color]),
                     Margin = new Thickness(color == 0 ? 0 : 2, 0, 0, 0), IsHitTestVisible = false });
             content.Children.Add(dots);
+            if (today)
+            {
+                var timeline = new Canvas { Width = 26, Height = 2, IsHitTestVisible = false };
+                var tick = new Border { Width = 2, Height = 2, RenderTransform = timeOffset };
+                tick.SetResourceReference(Border.BackgroundProperty, "Island.Label");
+                timeline.Children.Add(tick);
+                content.Children.Add(timeline);
+            }
             var button = new Button { Content = content, Height = 52, Padding = new Thickness(0), Tag = date,
                 Style = OverlayHost.ShellStyle("CalendarDayButton"), Background = Brushes.Transparent };
             AutomationProperties.SetName(button, date.ToString("D", CultureInfo.CurrentUICulture));

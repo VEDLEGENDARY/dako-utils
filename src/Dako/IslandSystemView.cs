@@ -1,4 +1,5 @@
 using System;
+using Dako.Motion;
 using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
@@ -128,8 +129,8 @@ internal sealed class IslandSystemView : Panel
 
     private sealed class MetricCard : Button
     {
-        private readonly IslandRollingDigits value = new(fontSize: 22, lineHeight: 26, seconds: .25, weight: FontWeights.Medium);
-        private readonly IslandRollingDigits compact = new(fontSize: 15, lineHeight: 18, seconds: .25, weight: FontWeights.Medium);
+        private readonly Dako.Controls.RollingText value = new(fontSize: 22, lineHeight: 26, weight: FontWeights.Medium);
+        private readonly Dako.Controls.RollingText compact = new(fontSize: 15, lineHeight: 18, weight: FontWeights.Medium);
         private readonly MetricValueHost valueHost;
         private readonly Image icon;
         private readonly ImageSource? externalPowerIcon;
@@ -228,15 +229,63 @@ internal sealed class IslandSystemView : Panel
 
     private sealed class LevelMeter : FrameworkElement
     {
-        private double level; private bool attention;
-        internal LevelMeter() { Height = 5; IsHitTestVisible = false; }
-        internal void Set(double value, bool alert) { level = Math.Clamp(value, 0, 1); attention = alert; InvalidateVisual(); }
+        private static readonly Brush Track = Brush(Color.FromArgb(36, 255, 255, 255));
+        private static readonly Color Normal = Color.FromArgb(230, 255, 255, 255);
+        private static readonly Color Alert = Color.FromArgb(230, 255, 159, 10);
+        private readonly ColorSpring ink;
+        private readonly SpringDriver motion;
+        private readonly SpringDriver peak;
+        private double target;
+
+        internal LevelMeter()
+        {
+            Height = 5;
+            IsHitTestVisible = false;
+            ink = new ColorSpring(this, Normal);
+            motion = new SpringDriver(0, Tokens.Tap, _ => InvalidateVisual(), .002);
+            peak = new SpringDriver(0, Tokens.Settle, _ => InvalidateVisual(), .002);
+            Unloaded += (_, _) => Stop();
+            IsVisibleChanged += (_, _) => { if (!IsVisible) Stop(); };
+        }
+
+        internal void Set(double value, bool alert)
+        {
+            ink.Retarget(alert ? Alert : Normal);
+            value = Math.Clamp(value, 0, 1);
+            if (target == value) return;
+            bool rise = value > target;
+            target = value;
+            if (!IsLoaded || !IsVisible || Theme.Environment.Motion != MotionLevel.Full || Theme.Environment.ContrastActive)
+            {
+                Stop();
+                return;
+            }
+            motion.To(value, rise ? Tokens.Tap : Tokens.Settle);
+            if (value >= peak.Value) peak.SnapTo(value);
+            else peak.To(value);
+        }
+
+        private void Stop()
+        {
+            motion.SnapTo(target);
+            peak.SnapTo(target);
+        }
+
+        private static SolidColorBrush Brush(Color color)
+        {
+            var brush = new SolidColorBrush(color);
+            brush.Freeze();
+            return brush;
+        }
         protected override void OnRender(DrawingContext context)
         {
-            context.DrawRoundedRectangle(new SolidColorBrush(Color.FromArgb(36, 255, 255, 255)), null, new Rect(0, 0, ActualWidth, 5), 2.5, 2.5);
+            context.DrawRoundedRectangle(Track, null, new Rect(0, 0, ActualWidth, 5), 2.5, 2.5);
+            double level = Math.Clamp(motion.Value, 0, 1);
             double width = Math.Min(ActualWidth, Math.Max(level > 0 ? 5 : 0, ActualWidth * level));
-            if (width > 0) context.DrawRoundedRectangle(new SolidColorBrush(attention ? Color.FromArgb(230, 255, 159, 10) : Color.FromArgb(230, 255, 255, 255)), null,
+            if (width > 0) context.DrawRoundedRectangle(ink.Brush, null,
                 new Rect(0, 0, width, 5), 2.5, 2.5);
+            if (ActualWidth > 1 && peak.Value - level > .008)
+                context.DrawRectangle(ink.Brush, null, new Rect(Math.Clamp(ActualWidth * peak.Value, 0, ActualWidth - 1), 0, 1, 5));
         }
     }
 }

@@ -2,8 +2,10 @@ using System;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 using Dako.Icons;
+using Dako.Motion;
 
 namespace Dako.ControlCenter;
 
@@ -13,10 +15,19 @@ internal sealed class ModuleTile : Button
     private readonly TextBlock subtitle;
     private readonly FrameworkElement offIcon;
     private readonly FrameworkElement onIcon;
+    private readonly IconMorph? morph;
+    private readonly Icon baseSymbol;
+    private readonly Icon? activeSymbol;
     private bool? activeState;
+    private IDisposable? hold;
+    private bool held;
+    internal Action? ShowDetail { get; set; }
 
-    internal ModuleTile(Icon icon, string title, string detail, Action action)
+    internal ModuleTile(Icon icon, string title, string detail, Action action, Icon? activeSymbol = null)
     {
+        baseSymbol = icon;
+        this.activeSymbol = activeSymbol;
+        if (activeSymbol.HasValue) morph = new IconMorph { Width = 20, Height = 20, Symbol = icon };
         Style = OverlayHost.ShellStyle("ShellButton");
         HorizontalContentAlignment = HorizontalAlignment.Stretch;
         VerticalContentAlignment = VerticalAlignment.Center;
@@ -39,9 +50,38 @@ internal sealed class ModuleTile : Button
         row.Children.Add(text);
         Content = row;
         AutomationProperties.SetName(this, title);
-        Click += (_, _) => action();
+        Click += (_, _) =>
+        {
+            if (held) { held = false; return; }
+            action();
+        };
+        PreviewMouseLeftButtonDown += (_, _) =>
+        {
+            held = false;
+            if (ShowDetail is null) return;
+            CancelHold();
+            hold = UiScheduler.Current.After(Dispatcher, Tokens.Hold, () =>
+            {
+                hold = null;
+                if (!IsPressed || !IsMouseOver || !IsVisible) return;
+                held = true;
+                ShowDetail?.Invoke();
+            });
+        };
+        PreviewMouseLeftButtonUp += (_, _) => CancelHold();
+        LostMouseCapture += (_, _) => CancelHold();
+        MouseLeave += (_, _) => CancelHold();
+        Unloaded += (_, _) => CancelHold();
+        PreviewKeyDown += (_, e) =>
+        {
+            if (e.Key != Key.Enter || Keyboard.Modifiers != ModifierKeys.Shift || ShowDetail is null) return;
+            e.Handled = true;
+            ShowDetail();
+        };
         Update(detail);
     }
+
+    private void CancelHold() { hold?.Dispose(); hold = null; }
 
     internal void Update(string detail, bool active = false)
     {
@@ -50,7 +90,13 @@ internal sealed class ModuleTile : Button
         AutomationProperties.SetHelpText(this, detail);
         if (activeState == active) return;
         activeState = active;
-        badge.Child = active ? onIcon : offIcon;
-        badge.SetResourceReference(Border.BackgroundProperty, active ? "Accent" : "Fill.Control");
+        if (morph is not null && activeSymbol is { } alternate)
+        {
+            morph.Symbol = active ? alternate : baseSymbol;
+            morph.SetResourceReference(IconMorph.InkProperty, active ? "Accent.Text" : "Label.Primary");
+            if (badge.Child is null) badge.Child = morph;
+        }
+        else badge.Child = active ? onIcon : offIcon;
+        badge.SetResourceReference(StateSurface.FillProperty, active ? "Accent" : "Fill.Control");
     }
 }

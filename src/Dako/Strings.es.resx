@@ -710,4 +710,11 @@
   <data name="FeatureOptionsFor" xml:space="preserve"><value>Opciones de {0}</value></data>
   <data name="ContentRestoreBackup" xml:space="preserve"><value>¿Restaurar tus notas, fragmentos y elementos de la bandeja desde la copia de seguridad?</value></data>
   <data name="ClipboardHistoryWriteWarning" xml:space="preserve"><value>No se pudo guardar el historial del portapapeles. Es posible que se pierdan los cambios al cerrar Dako.</value></data>
+  <data name="MotionSetting" xml:space="preserve"><value>Movimiento</value></data>
+  <data name="MotionFull" xml:space="preserve"><value>Completo</value></data>
+  <data name="MotionCalm" xml:space="preserve"><value>Reducido</value></data>
+  <data name="MotionOff" xml:space="preserve"><value>Desactivado</value></data>
+  <data name="NotificationClearAll" xml:space="preserve"><value>Borrar todo</value></data>
+  <data name="FirstRunMotionIntro" xml:space="preserve"><value>Compara las vistas previas y elige el nivel de movimiento.</value></data>
+  <data name="FirstRunReplay" xml:space="preserve"><value>Repetir vista previa</value></data>
 </root>

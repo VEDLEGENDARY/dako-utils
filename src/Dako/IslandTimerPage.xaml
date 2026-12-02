@@ -2,7 +2,7 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:local="clr-namespace:Dako"
-             xmlns:controls="clr-namespace:Dako.Controls">
+             xmlns:controls="clr-namespace:Dako.Controls" xmlns:motion="clr-namespace:Dako.Motion">
     <UserControl.Resources>
         <Style x:Key="ModeTab" TargetType="Button">
             <Setter Property="MinHeight" Value="{DynamicResource Control.Compact}"/>
@@ -15,8 +15,8 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="ControlOutline" Padding="{TemplateBinding Padding}" Background="Transparent"
-                                BorderThickness="{DynamicResource Focus.Thickness}" BorderBrush="Transparent"
+                        <Border x:Name="ControlOutline" Padding="{TemplateBinding Padding}" motion:StateSurface.Fill="Transparent"
+                                BorderThickness="{DynamicResource Focus.Thickness}" motion:StateSurface.Stroke="Transparent"
                                 CornerRadius="{DynamicResource Radius.Control}">
                             <Grid>
                                 <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center"/>
@@ -26,14 +26,14 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="Tag" Value="True">
-                                <Setter Property="Foreground" Value="{DynamicResource Island.Label}"/>
+                                <Setter Property="motion:StateSurface.Ink" Value="{DynamicResource Island.Label}"/>
                                 <Setter TargetName="Indicator" Property="Visibility" Value="Visible"/>
                             </Trigger>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="ControlOutline" Property="Background" Value="{DynamicResource Island.StateHover}"/>
+                                <Setter TargetName="ControlOutline" Property="motion:StateSurface.Fill" Value="{DynamicResource Island.StateHover}"/>
                             </Trigger>
                             <Trigger Property="IsKeyboardFocused" Value="True">
-                                <Setter TargetName="ControlOutline" Property="BorderBrush" Value="{DynamicResource Focus.Stroke}"/>
+                                <Setter TargetName="ControlOutline" Property="motion:StateSurface.Stroke" Value="{DynamicResource Focus.Stroke}"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -57,10 +57,7 @@
         <DockPanel Height="82" Margin="{DynamicResource Spacing.After8}">
             <Button x:Name="RunPause" DockPanel.Dock="Left" Width="52" Height="52" Margin="0,0,16,0"
                     VerticalAlignment="Center" Style="{DynamicResource TimerRoundButton}" Visibility="Collapsed" Click="ToggleRunning"/>
-            <Viewbox x:Name="Reading" DockPanel.Dock="Right" Width="84" StretchDirection="DownOnly">
-                <TextBlock x:Name="Clock" Style="{DynamicResource Type.Display}" Foreground="{DynamicResource Island.TimerInk}"
-                           FontWeight="Thin" Typography.NumeralAlignment="Tabular" TextAlignment="Right"/>
-            </Viewbox>
+            <Viewbox x:Name="Reading" DockPanel.Dock="Right" Width="84" StretchDirection="DownOnly"/>
             <local:IslandTimerRuler x:Name="Ruler" AutomationProperties.Name="{controls:Localized IslandTimer}"
                                     AutomationProperties.HelpText="{controls:Localized IslandTimerKeyboardHelp}"/>
         </DockPanel>

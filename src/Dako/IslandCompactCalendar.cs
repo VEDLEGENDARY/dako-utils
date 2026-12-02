@@ -27,7 +27,7 @@ internal sealed class IslandCompactCalendar : Grid
     private readonly IslandCompactArtwork music = new();
     private readonly TextBlock title = new() { FontSize = 11, FontWeight = FontWeights.SemiBold, Foreground = Brushes.White,
         TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
-    private readonly IslandRollingDigits clock = new(fontSize: 13, lineHeight: 17, weight: FontWeights.Medium);
+    private readonly Dako.Controls.RollingText clock = new(fontSize: 13, lineHeight: 17, weight: FontWeights.Medium);
     private readonly TextBlock eventTime = new() { FontSize = 11, FontWeight = FontWeights.Medium, Foreground = Brushes.White,
         Opacity = .55, Margin = new Thickness(4, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
     private IslandCompactActivity shownCompanion;

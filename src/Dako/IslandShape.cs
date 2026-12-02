@@ -18,7 +18,7 @@ internal static class IslandShape
         return Math.Max(shoulder + gap, shoulder + corner - radius - span);
     }
 
-    private static (double Shoulder, double Bottom) NotchCorners(double width, double height)
+    internal static (double Shoulder, double Bottom) NotchCorners(double width, double height)
     {
         double shoulder = Math.Min(Math.Min(14, height * 0.19), width / 2);
         return (shoulder, Math.Min(Math.Min(28, height * 0.34), (width - 2 * shoulder) / 2));

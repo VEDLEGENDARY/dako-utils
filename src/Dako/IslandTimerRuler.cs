@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using Dako.Motion;
 
 namespace Dako;
 
@@ -16,9 +17,14 @@ internal sealed class IslandTimerRuler : Slider
     private bool selecting;
     private double? wheelValue;
     private long lastWheel;
+    private readonly SpringDriver detent;
+    private readonly StreamGeometry marker = new();
 
     public IslandTimerRuler()
     {
+        detent = new SpringDriver(0, Tokens.Tap, _ => InvalidateVisual(), .002, calmFade: true);
+        Unloaded += (_, _) => detent.Dispose();
+        IsVisibleChanged += (_, _) => { if (!IsVisible) detent.SnapTo(0); };
         Minimum = 1;
         Maximum = 180;
         SmallChange = 1;
@@ -33,6 +39,11 @@ internal sealed class IslandTimerRuler : Slider
             {
                 wheelValue = null;
                 if (IsMouseCaptured) ReleaseMouseCapture();
+            }
+            if (IsVisible && IsLoaded && Theme.Environment.Motion != MotionLevel.Off && !Theme.Environment.ContrastActive)
+            {
+                detent.SnapTo(1);
+                detent.To(0);
             }
             InvalidateVisual();
         };
@@ -76,7 +87,6 @@ internal sealed class IslandTimerRuler : Slider
                 drawing.DrawText(text, new Point(x - text.Width / 2, 0));
             }
         }
-        var marker = new StreamGeometry();
         using (var path = marker.Open())
         {
             path.BeginFigure(new Point(xSelected, 70 * scale), true, true);
@@ -85,6 +95,12 @@ internal sealed class IslandTimerRuler : Slider
         }
         var orange = new SolidColorBrush(Color.FromArgb(IsEnabled ? (byte)255 : (byte)102, 255, 159, 10));
         drawing.DrawGeometry(orange, null, marker);
+        if (detent.Value > 0)
+        {
+            drawing.PushOpacity(Math.Clamp(detent.Value * .65, 0, .65));
+            drawing.DrawRoundedRectangle(orange, null, new Rect(xSelected - 4, 25 * scale, 8, 41 * scale), 4, 4);
+            drawing.Pop();
+        }
         if (IsKeyboardFocused && keyboardFocus)
             drawing.DrawRoundedRectangle(null, new Pen(orange, 1), new Rect(1, 1, Math.Max(0, ActualWidth - 2), Math.Max(0, ActualHeight - 2)), 7, 7);
         drawing.Pop();

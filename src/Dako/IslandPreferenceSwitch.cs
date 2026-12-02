@@ -10,13 +10,13 @@ namespace Dako;
 internal sealed class IslandPreferenceSwitch : CheckBox
 {
     private readonly TranslateTransform offset = new();
-    private readonly IslandColorTransition color;
+    private readonly Dako.Motion.ColorSpring color;
     private readonly Func<bool> motion;
     internal IslandPreferenceSwitch(Func<bool>? motion = null)
     {
-        this.motion = motion ?? (() => SystemParameters.ClientAreaAnimation);
+        this.motion = motion ?? (() => Theme.Environment.Motion == Dako.Motion.MotionLevel.Full);
         Style = OverlayHost.ShellStyle("IslandPreferenceSwitch");
-        color = new IslandColorTransition(this, Color.FromRgb(91, 91, 96), this.motion);
+        color = new Dako.Motion.ColorSpring(this, Color.FromRgb(91, 91, 96), this.motion);
         Background = color.Brush;
         Checked += (_, _) => Refresh(true);
         Unchecked += (_, _) => Refresh(true);

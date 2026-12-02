@@ -15,6 +15,7 @@ namespace Dako;
 internal sealed class IslandVolumeControls : Grid
 {
     private readonly Button mute;
+    private readonly Dako.Icons.IconMorph muteGlyph = new() { Width = 14, Height = 14 };
     private readonly Slider level;
     private readonly Button picker;
     private IDisposable? audioWatch;
@@ -117,8 +118,9 @@ internal sealed class IslandVolumeControls : Grid
         {
             refreshing = false;
             mute.IsEnabled = level.IsEnabled = current is not null;
-            var ink = current?.Muted == true ? Brushes.IndianRed : Brushes.White;
-            mute.Content = Icon(current?.Muted == true ? "muted" : "speaker", ink, 12);
+            muteGlyph.Symbol = current?.Muted == true ? Dako.Icons.Icon.Mute : Dako.Icons.Icon.Sound;
+            muteGlyph.SetResourceReference(Dako.Icons.IconMorph.InkProperty, "Island.Label");
+            if (!ReferenceEquals(mute.Content, muteGlyph)) mute.Content = muteGlyph;
             var muteLabel = Text(current?.Muted == true ? "IslandUnmuteOutput" : "IslandMuteOutput");
             mute.ToolTip = muteLabel;
             AutomationProperties.SetName(mute, muteLabel);
@@ -179,13 +181,13 @@ internal sealed class IslandVolumeControls : Grid
         var drawing = new DrawingGroup();
         var pen = new Pen(ink, 1.2) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round, LineJoin = PenLineJoin.Round };
         if (name == "chevron")
-            drawing.Children.Add(new GeometryDrawing(null, pen, Geometry.Parse("M 1,4 L 6,9 11,4")));
+            drawing.Children.Add(new GeometryDrawing(null, pen, Dako.Icons.IconRegistry.VolumeChevronMark));
         else
         {
-            drawing.Children.Add(new GeometryDrawing(ink, null, Geometry.Parse("M 1,4 L 3,4 6,1 6,11 3,8 1,8 Z")));
-            drawing.Children.Add(new GeometryDrawing(null, pen, Geometry.Parse(name == "muted"
-                ? "M 8,4 L 11,8 M 11,4 L 8,8"
-                : "M 8,3 Q 11,6 8,9 M 10,1 Q 15,6 10,11")));
+            drawing.Children.Add(new GeometryDrawing(ink, null, Dako.Icons.IconRegistry.SpeakerFillMark));
+            drawing.Children.Add(new GeometryDrawing(null, pen, name == "muted"
+                ? Dako.Icons.IconRegistry.MutedWavesMark
+                : Dako.Icons.IconRegistry.SpeakerWavesMark));
         }
         // Stable view box keeps different speaker states from shifting their optical center.
         drawing.Children.Add(new GeometryDrawing(Brushes.Transparent, null, new RectangleGeometry(new Rect(0, 0, 14, 12))));

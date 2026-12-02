@@ -124,7 +124,7 @@ internal sealed class IslandActivityPicker : StackPanel
             Grid.SetRow(highlight, row);
             translate.BeginAnimation(TranslateTransform.XProperty, null);
             translate.BeginAnimation(TranslateTransform.YProperty, null);
-            if (!changed && !paired && wasVisible && SystemParameters.ClientAreaAnimation)
+            if (!changed && !paired && wasVisible && (Theme.Environment.Motion == Dako.Motion.MotionLevel.Full))
             {
                 double stride = buttons[selected].Button.ActualWidth + Gap;
                 Slide(TranslateTransform.XProperty, previousX + (previousColumn - column) / 2d * stride);
@@ -161,7 +161,7 @@ internal sealed class IslandActivityPicker : StackPanel
     }
 
     private void Slide(DependencyProperty property, double distance) =>
-        translate.BeginAnimation(property, IslandTiming.Smooth(distance, 0, .26));
+        translate.BeginAnimation(property, IslandTiming.Smooth(distance, 0, Dako.Motion.Tokens.Glide));
 
     private static string PairTitle(IslandCompactActivity primary, IslandCompactActivity companion) => Title(primary) + " + " + Title(companion);
 

@@ -2,6 +2,9 @@ using System;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
+using System.Threading;
+using System.Windows.Threading;
+using Dako.Motion;
 using System.Windows;
 using System.Windows.Controls;
 using static Dako.ShellStrings;
@@ -13,7 +16,9 @@ internal partial class IslandCameraPage : UserControl, IIslandPage
     private readonly Func<AppSettings> read;
     private readonly Action<AppSettings> save;
     private IslandCamera? camera;
-    private IDisposable? frames;
+    private IDisposable? noFrames;
+    private Action<TimeSpan>? renderFrame;
+    private static readonly TimeSpan FrameTimeout = TimeSpan.FromSeconds(8);
     private bool active;
     private bool scanning;
     private bool canStart;
@@ -26,6 +31,7 @@ internal partial class IslandCameraPage : UserControl, IIslandPage
         this.read = read;
         this.save = save;
         InitializeComponent();
+        IsVisibleChanged += (_, _) => { if (!IsVisible && camera is not null) StopPreview("IslandCameraOff"); };
         UpdateControls();
         SetStatus("IslandCameraOff");
     }
@@ -80,24 +86,48 @@ internal partial class IslandCameraPage : UserControl, IIslandPage
         {
             await session.StartAsync((Devices.SelectedItem as IslandCameraDevice)?.Id);
             if (camera != session) return;
-            var lastFrame = Environment.TickCount64;
-            frames = UiScheduler.Current.Every(Dispatcher, TimeSpan.FromMilliseconds(100), () =>
+            int queued = 0;
+            var lastFrame = System.Diagnostics.Stopwatch.GetTimestamp();
+            Action<TimeSpan> show = null!;
+            show = _ =>
             {
-                if (camera != session) return;
+                MotionClock.Current.Stop(show);
+                Interlocked.Exchange(ref queued, 0);
+                if (camera != session || !IsVisible) return;
                 try
                 {
-                    if (session.LatestFrame() is { } frame)
-                    {
-                        Preview.Source = frame;
-                        Preview.Visibility = Visibility.Visible;
-                        StatusCard.Visibility = Visibility.Collapsed;
-                        lastFrame = Environment.TickCount64;
-                    }
-                    else if (Environment.TickCount64 - lastFrame >= 8000)
-                        StopPreview("IslandCameraNoFrames");
+                    if (session.LatestFrame() is not { } frame) return;
+                    lastFrame = System.Diagnostics.Stopwatch.GetTimestamp();
+                    bool first = Preview.Source is null;
+                    if (!ReferenceEquals(Preview.Source, frame)) Preview.Source = frame;
+                    Preview.Visibility = Visibility.Visible;
+                    StatusCard.Visibility = Visibility.Collapsed;
+                    if (first) MotionEffects.Enter(Preview);
                 }
                 catch (Exception error) { ShowFailure(error); }
-            });
+            };
+            renderFrame = show;
+            session.FrameAvailable += QueueFrame;
+            QueueFrame();
+            WatchFrames();
+
+            void QueueFrame()
+            {
+                if (Interlocked.Exchange(ref queued, 1) != 0 || Dispatcher.HasShutdownStarted) return;
+                _ = Dispatcher.InvokeAsync(() =>
+                {
+                    if (camera == session && IsVisible) MotionClock.Current.Start(show);
+                    else Interlocked.Exchange(ref queued, 0);
+                }, DispatcherPriority.Render);
+            }
+
+            void WatchFrames()
+            {
+                if (camera != session) return;
+                var remaining = FrameTimeout - System.Diagnostics.Stopwatch.GetElapsedTime(lastFrame);
+                if (remaining <= TimeSpan.Zero) StopPreview("IslandCameraNoFrames");
+                else noFrames = UiScheduler.Current.After(Dispatcher, remaining, WatchFrames);
+            }
         }
         catch (Exception error)
         {
@@ -155,8 +185,10 @@ internal partial class IslandCameraPage : UserControl, IIslandPage
 
     private void StopPreview(string status)
     {
-        frames?.Dispose();
-        frames = null;
+        noFrames?.Dispose();
+        noFrames = null;
+        if (renderFrame is { } tick) MotionClock.Current.Stop(tick);
+        renderFrame = null;
         var stop = camera;
         camera = null;
         try { stop?.Dispose(); }

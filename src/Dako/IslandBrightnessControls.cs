@@ -83,7 +83,7 @@ internal sealed class IslandBrightnessControls : Grid
             VerticalAlignment = VerticalAlignment.Center };
         controls.Children.Add(unavailable);
         picker = new Button { Width = 16, Height = 24, Margin = new Thickness(6, 0, 0, 0),
-            Content = new System.Windows.Shapes.Path { Data = Geometry.Parse("M 1,3 L 5,7 9,3"), Stroke = Brushes.White,
+            Content = new System.Windows.Shapes.Path { Data = Dako.Icons.IconRegistry.BrightnessChevronMark, Stroke = Brushes.White,
                 StrokeThickness = 1, Width = 9, Height = 9, Stretch = Stretch.Uniform },
             Style = OverlayHost.ShellStyle("IslandIconButton") };
         AutomationProperties.SetName(picker, Text("IslandBrightnessDisplay"));

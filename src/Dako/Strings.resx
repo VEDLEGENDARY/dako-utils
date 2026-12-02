@@ -710,4 +710,162 @@
   <data name="FeatureOptionsFor" xml:space="preserve"><value>Options for {0}</value></data>
   <data name="ContentRestoreBackup" xml:space="preserve"><value>Restore your notes, snippets and shelf items from the backup?</value></data>
   <data name="ClipboardHistoryWriteWarning" xml:space="preserve"><value>Clipboard history could not be saved. Changes may be lost when Dako closes.</value></data>
+  <data name="MotionSetting" xml:space="preserve"><value>Motion</value></data>
+  <data name="MotionFull" xml:space="preserve"><value>Full</value></data>
+  <data name="MotionCalm" xml:space="preserve"><value>Calm</value></data>
+  <data name="MotionOff" xml:space="preserve"><value>Off</value></data>
+  <data name="NotificationClearAll" xml:space="preserve"><value>Clear all</value></data>
+  <data name="UtilityCaptureAutomaticallyZoomAroundClicks" xml:space="preserve"><value>Automatically zoom around clicks</value></data>
+  <data name="UtilityCaptureBlurPartOfTheVideo" xml:space="preserve"><value>Blur part of the video</value></data>
+  <data name="UtilityCaptureCancelExport" xml:space="preserve"><value>Cancel Export</value></data>
+  <data name="UtilityCaptureCenterZoom" xml:space="preserve"><value>Center zoom</value></data>
+  <data name="UtilityCaptureColorPicker" xml:space="preserve"><value>Color Picker</value></data>
+  <data name="UtilityCaptureCopy" xml:space="preserve"><value>Copy {0}</value></data>
+  <data name="UtilityCaptureCopyCSSColorDeclaration" xml:space="preserve"><value>Copy CSS color declaration</value></data>
+  <data name="UtilityCaptureCopyImage" xml:space="preserve"><value>Copy Image</value></data>
+  <data name="UtilityCaptureCopyTextFromScreen" xml:space="preserve"><value>Copy Text from Screen</value></data>
+  <data name="UtilityCaptureCopyXAMLBrush" xml:space="preserve"><value>Copy XAML brush</value></data>
+  <data name="UtilityCaptureCreateQRCode" xml:space="preserve"><value>Create QR Code</value></data>
+  <data name="UtilityCaptureEndBlankForFullLength" xml:space="preserve"><value>End (blank for full length)</value></data>
+  <data name="UtilityCaptureFinish" xml:space="preserve"><value>Finish</value></data>
+  <data name="UtilityCaptureGenerate" xml:space="preserve"><value>Generate</value></data>
+  <data name="UtilityCaptureGIFFrameRate" xml:space="preserve"><value>GIF frame rate</value></data>
+  <data name="UtilityCaptureGrayscale" xml:space="preserve"><value>Grayscale</value></data>
+  <data name="UtilityCaptureIncludeMicrophoneInMP" xml:space="preserve"><value>Include microphone in MP4</value></data>
+  <data name="UtilityCaptureIncludeSystemAudioInMP" xml:space="preserve"><value>Include system audio in MP4</value></data>
+  <data name="UtilityCaptureReadQRFromImage" xml:space="preserve"><value>Read QR from Image…</value></data>
+  <data name="UtilityCaptureReadTextFromImage" xml:space="preserve"><value>Read Text from Image…</value></data>
+  <data name="UtilityCaptureRecordArea" xml:space="preserve"><value>Record Area</value></data>
+  <data name="UtilityCaptureRecordDisplay" xml:space="preserve"><value>Record Display</value></data>
+  <data name="UtilityCaptureRecording" xml:space="preserve"><value>● Recording</value></data>
+  <data name="UtilityCaptureSavePNG" xml:space="preserve"><value>Save PNG…</value></data>
+  <data name="UtilityCaptureSaveText" xml:space="preserve"><value>Save Text…</value></data>
+  <data name="UtilityCaptureScreenRecorder" xml:space="preserve"><value>Screen Recorder</value></data>
+  <data name="UtilityCaptureScrollDownALittleLeaving" xml:space="preserve"><value>Scroll down a little, leaving part of the previous view visible.</value></data>
+  <data name="UtilityCaptureSoftenEntireVideoWithBlur" xml:space="preserve"><value>Soften entire video with blur</value></data>
+  <data name="UtilityCaptureStartSeconds" xml:space="preserve"><value>Start (seconds)</value></data>
+  <data name="UtilityCaptureTextOrLink" xml:space="preserve"><value>Text or link</value></data>
+  <data name="UtilityCaptureTrackClicksForAutomaticZoom" xml:space="preserve"><value>Track clicks for automatic zoom</value></data>
+  <data name="UtilityCaptureUnpin" xml:space="preserve"><value>Unpin</value></data>
+  <data name="UtilityCleaningModeOpenCleaningMode" xml:space="preserve"><value>Open Cleaning Mode</value></data>
+  <data name="UtilityCleaningModePauseKeyboardAndMouseInput" xml:space="preserve"><value>Pause keyboard and mouse input briefly. Press Esc to end it early.</value></data>
+  <data name="UtilityCleaningModeStartSeconds" xml:space="preserve"><value>Start {0} Seconds</value></data>
+  <data name="UtilityCleanupCancelScan" xml:space="preserve"><value>Cancel Scan</value></data>
+  <data name="UtilityCleanupChooseDownloadsFolder" xml:space="preserve"><value>Choose Downloads Folder…</value></data>
+  <data name="UtilityCleanupCopyAppDetails" xml:space="preserve"><value>Copy App Details</value></data>
+  <data name="UtilityCleanupCopySelectedPaths" xml:space="preserve"><value>Copy Selected Paths</value></data>
+  <data name="UtilityCleanupForgetSavedFolder" xml:space="preserve"><value>Forget Saved Folder</value></data>
+  <data name="UtilityCleanupNoFilesSelected" xml:space="preserve"><value>No files selected</value></data>
+  <data name="UtilityCleanupOpenCleanerAndUninstaller" xml:space="preserve"><value>Open Cleaner and Uninstaller</value></data>
+  <data name="UtilityCleanupOpenInstalledApps" xml:space="preserve"><value>Open Installed Apps</value></data>
+  <data name="UtilityCleanupRecycleSelected" xml:space="preserve"><value>Recycle Selected</value></data>
+  <data name="UtilityCleanupRunUninstaller" xml:space="preserve"><value>Run Uninstaller</value></data>
+  <data name="UtilityCleanupSavedDownloadFolders" xml:space="preserve"><value>Saved download folders</value></data>
+  <data name="UtilityCleanupSaveLastFolderAndAge" xml:space="preserve"><value>Save Last Folder and Age</value></data>
+  <data name="UtilityCleanupScanBrowserCaches" xml:space="preserve"><value>Scan Browser Caches</value></data>
+  <data name="UtilityCleanupScanDownloads" xml:space="preserve"><value>Scan Downloads</value></data>
+  <data name="UtilityCleanupScanSavedFolder" xml:space="preserve"><value>Scan Saved Folder</value></data>
+  <data name="UtilityCleanupScanUserTemp" xml:space="preserve"><value>Scan User Temp</value></data>
+  <data name="UtilityCleanupScanWindowsTemp" xml:space="preserve"><value>Scan Windows Temp</value></data>
+  <data name="UtilityCleanupSelectVisibleFiles" xml:space="preserve"><value>Select Visible Files</value></data>
+  <data name="UtilityCommandShortcutsChooseFile" xml:space="preserve"><value>Choose File…</value></data>
+  <data name="UtilityCommandShortcutsFileFolderOrLink" xml:space="preserve"><value>File, folder, or link</value></data>
+  <data name="UtilityCommandShortcutsName" xml:space="preserve"><value>Name</value></data>
+  <data name="UtilityCommandShortcutsRemove" xml:space="preserve"><value>Remove</value></data>
+  <data name="UtilityDiskImageChooseAnISOVHDOr" xml:space="preserve"><value>Choose an ISO, VHD or VHDX file.</value></data>
+  <data name="UtilityDiskImageChooseImage" xml:space="preserve"><value>Choose Image…</value></data>
+  <data name="UtilityDiskImageCopyImagePath" xml:space="preserve"><value>Copy Image Path</value></data>
+  <data name="UtilityDiskImageCopyVolumePath" xml:space="preserve"><value>Copy Volume Path</value></data>
+  <data name="UtilityDiskImageEject" xml:space="preserve"><value>Eject</value></data>
+  <data name="UtilityDiskImageMountReadOnly" xml:space="preserve"><value>Mount Read-only</value></data>
+  <data name="UtilityDiskImageOpenDiskImages" xml:space="preserve"><value>Open Disk Images</value></data>
+  <data name="UtilityDiskImageOpenImageFolder" xml:space="preserve"><value>Open Image Folder</value></data>
+  <data name="UtilityDiskImageRun" xml:space="preserve"><value>Run {0}</value></data>
+  <data name="UtilityDisplaysApplyBrightness" xml:space="preserve"><value>Apply Brightness</value></data>
+  <data name="UtilityDisplaysApplyVolume" xml:space="preserve"><value>Apply Volume</value></data>
+  <data name="UtilityDisplaysBrightnessShortcutStep" xml:space="preserve"><value>Brightness shortcut step</value></data>
+  <data name="UtilityDisplaysChooseShortcutDisplayAutomatically" xml:space="preserve"><value>Choose Shortcut Display Automatically</value></data>
+  <data name="UtilityDisplaysLabel" xml:space="preserve"><value>{0}%</value></data>
+  <data name="UtilityDisplaysLookingForBrightnessControls" xml:space="preserve"><value>Looking for brightness controls…</value></data>
+  <data name="UtilityDisplaysOpenDisplays" xml:space="preserve"><value>Open Displays</value></data>
+  <data name="UtilityDisplaysRefreshDisplays" xml:space="preserve"><value>Refresh Displays</value></data>
+  <data name="UtilityDisplaysSaveVolumeLimits" xml:space="preserve"><value>Save Volume Limits</value></data>
+  <data name="UtilityDisplaysScanDisplays" xml:space="preserve"><value>Scan Displays</value></data>
+  <data name="UtilityDisplaysUseSelectedDisplayForShortcuts" xml:space="preserve"><value>Use Selected Display for Shortcuts</value></data>
+  <data name="UtilityDisplaysVolumeDown" xml:space="preserve"><value>Volume Down</value></data>
+  <data name="UtilityDisplaysVolumeUp" xml:space="preserve"><value>Volume Up</value></data>
+  <data name="UtilityDisplaysWindowsDisplaySettings" xml:space="preserve"><value>Windows Display Settings</value></data>
+  <data name="UtilityExplorerImageSaveClipboardImageInFile" xml:space="preserve"><value>Save Clipboard Image in File Explorer</value></data>
+  <data name="UtilityMediaToolsChooseMedia" xml:space="preserve"><value>Choose Media…</value></data>
+  <data name="UtilityMediaToolsChooseOneOrMoreLocal" xml:space="preserve"><value>Choose one or more local media files.</value></data>
+  <data name="UtilityMediaToolsChoosePNGWatermark" xml:space="preserve"><value>Choose PNG Watermark…</value></data>
+  <data name="UtilityMediaToolsClearMediaSelection" xml:space="preserve"><value>Clear Media Selection</value></data>
+  <data name="UtilityMediaToolsClearWatermark" xml:space="preserve"><value>Clear Watermark</value></data>
+  <data name="UtilityMediaToolsMPQuality" xml:space="preserve"><value>MP4 quality</value></data>
+  <data name="UtilityMediaToolsNoWatermark" xml:space="preserve"><value>No watermark</value></data>
+  <data name="UtilityMediaToolsOpenMediaTools" xml:space="preserve"><value>Open Media Tools</value></data>
+  <data name="UtilityMediaToolsOutputFormat" xml:space="preserve"><value>Output format</value></data>
+  <data name="UtilityPackagesAvailableVersions" xml:space="preserve"><value>Available Versions</value></data>
+  <data name="UtilityPackagesCancelQuery" xml:space="preserve"><value>Cancel Query</value></data>
+  <data name="UtilityPackagesCheckUpdates" xml:space="preserve"><value>Check Updates</value></data>
+  <data name="UtilityPackagesCopyOutput" xml:space="preserve"><value>Copy Output</value></data>
+  <data name="UtilityPackagesInstalledApps" xml:space="preserve"><value>Installed Apps</value></data>
+  <data name="UtilityPackagesListSources" xml:space="preserve"><value>List Sources</value></data>
+  <data name="UtilityPackagesMicrosoftStoreUpdates" xml:space="preserve"><value>Microsoft Store Updates</value></data>
+  <data name="UtilityPackagesOpenAppUpdatesAndPackages" xml:space="preserve"><value>Open App Updates and Packages</value></data>
+  <data name="UtilityPackagesPackageDetails" xml:space="preserve"><value>Package Details</value></data>
+  <data name="UtilityPackagesSearchPackages" xml:space="preserve"><value>Search Packages</value></data>
+  <data name="UtilityPortManagerCopyEndpoint" xml:space="preserve"><value>Copy Endpoint</value></data>
+  <data name="UtilityPortManagerCopyPID" xml:space="preserve"><value>Copy PID</value></data>
+  <data name="UtilityPortManagerCopyVisibleEndpoints" xml:space="preserve"><value>Copy Visible Endpoints</value></data>
+  <data name="UtilityPortManagerOpenPortManager" xml:space="preserve"><value>Open Port Manager</value></data>
+  <data name="UtilityPortManagerStopSelectedProcess" xml:space="preserve"><value>Stop Selected Process</value></data>
+  <data name="UtilityProgramDakoComponentGallery" xml:space="preserve"><value>Dako Component Gallery</value></data>
+  <data name="UtilityQuickToolsCommandShortcuts" xml:space="preserve"><value>Command Shortcuts</value></data>
+  <data name="UtilityQuickToolsManageRadialProfiles" xml:space="preserve"><value>Manage radial profiles</value></data>
+  <data name="UtilityQuickToolsRadialProfiles" xml:space="preserve"><value>Radial Profiles</value></data>
+  <data name="UtilityQuitAppsAppsCanPromptYouTo" xml:space="preserve"><value>Apps can prompt you to save your work.</value></data>
+  <data name="UtilityQuitAppsCloseAllWindows" xml:space="preserve"><value>Close All Windows</value></data>
+  <data name="UtilityQuitAppsCloseSelected" xml:space="preserve"><value>Close Selected</value></data>
+  <data name="UtilityQuitAppsKeepFrontApp" xml:space="preserve"><value>Keep Front App</value></data>
+  <data name="UtilityQuitAppsOpenQuitApps" xml:space="preserve"><value>Open Quit Apps</value></data>
+  <data name="UtilityRadialProfilesAdd" xml:space="preserve"><value>Add</value></data>
+  <data name="UtilityRadialProfilesSaveAndActivate" xml:space="preserve"><value>Save and activate</value></data>
+  <data name="UtilityRadialProfilesUseDefault" xml:space="preserve"><value>Use default</value></data>
+  <data name="UtilityScratchpadDeleteNote" xml:space="preserve"><value>Delete Note</value></data>
+  <data name="UtilityScratchpadDuplicateNote" xml:space="preserve"><value>Duplicate Note</value></data>
+  <data name="UtilityScratchpadExportMarkdown" xml:space="preserve"><value>Export Markdown</value></data>
+  <data name="UtilityScratchpadImportText" xml:space="preserve"><value>Import Text…</value></data>
+  <data name="UtilityScratchpadMarkdownPreview" xml:space="preserve"><value>Markdown preview</value></data>
+  <data name="UtilityScratchpadNewNote" xml:space="preserve"><value>New Note</value></data>
+  <data name="UtilityScratchpadNoteTitle" xml:space="preserve"><value>Note title</value></data>
+  <data name="UtilityScreenshotEditorCopyLink" xml:space="preserve"><value>Copy link</value></data>
+  <data name="UtilityScreenshotEditorCrop" xml:space="preserve"><value>Crop</value></data>
+  <data name="UtilityScreenshotEditorEraseInk" xml:space="preserve"><value>Erase Ink</value></data>
+  <data name="UtilityScreenshotEditorExpiringScreenshotLink" xml:space="preserve"><value>Expiring screenshot link</value></data>
+  <data name="UtilityScreenshotEditorFlipHorizontal" xml:space="preserve"><value>Flip Horizontal</value></data>
+  <data name="UtilityScreenshotEditorFlipVertical" xml:space="preserve"><value>Flip Vertical</value></data>
+  <data name="UtilityScreenshotEditorHighlighter" xml:space="preserve"><value>Highlighter</value></data>
+  <data name="UtilityScreenshotEditorPen" xml:space="preserve"><value>Pen</value></data>
+  <data name="UtilityScreenshotEditorPin" xml:space="preserve"><value>Pin</value></data>
+  <data name="UtilityScreenshotEditorRedact" xml:space="preserve"><value>Redact</value></data>
+  <data name="UtilityScreenshotEditorResetEdits" xml:space="preserve"><value>Reset Edits</value></data>
+  <data name="UtilityScreenshotEditorRotateLeft" xml:space="preserve"><value>Rotate Left</value></data>
+  <data name="UtilityScreenshotEditorRotateRight" xml:space="preserve"><value>Rotate Right</value></data>
+  <data name="UtilityScreenshotEditorSavePNG" xml:space="preserve"><value>Save PNG</value></data>
+  <data name="UtilityScreenshotEditorUndoEdit" xml:space="preserve"><value>Undo Edit</value></data>
+  <data name="UtilityShelfAddClipboard" xml:space="preserve"><value>Add Clipboard</value></data>
+  <data name="UtilityShelfAddFiles" xml:space="preserve"><value>Add Files…</value></data>
+  <data name="UtilityShelfAddFolder" xml:space="preserve"><value>Add Folder…</value></data>
+  <data name="UtilityShelfDropFilesTextOrLinks" xml:space="preserve"><value>Drop files, text, or links here</value></data>
+  <data name="UtilityShelfOpenContainingFolder" xml:space="preserve"><value>Open Containing Folder</value></data>
+  <data name="UtilityShortcutSettingsRecord" xml:space="preserve"><value>Record…</value></data>
+  <data name="UtilityShortcutSettingsResetAllShortcuts" xml:space="preserve"><value>Reset All Shortcuts</value></data>
+  <data name="UtilitySoundLowerVolumeWhenHeadphonesDisconnect" xml:space="preserve"><value>Lower volume when headphones disconnect</value></data>
+  <data name="UtilitySystemMonitorCopyLocalIP" xml:space="preserve"><value>Copy Local IP</value></data>
+  <data name="UtilitySystemMonitorSystemAlerts" xml:space="preserve"><value>System alerts</value></data>
+  <data name="UtilityInputRemoveApplication" xml:space="preserve"><value>Remove {0}</value></data>
+  <data name="UtilityShelfShowingItems" xml:space="preserve"><value>Showing {0} of {1} items</value></data>
+  <data name="FirstRunMotionIntro" xml:space="preserve"><value>Compare the previews and choose your motion setting.</value></data>
+  <data name="FirstRunReplay" xml:space="preserve"><value>Replay preview</value></data>
 </root>

@@ -113,7 +113,7 @@ internal sealed class IslandShortcutRail : ScrollViewer
         var target = fade ? Color.FromArgb(0, 255, 255, 255) : Colors.White;
         stop.BeginAnimation(GradientStop.ColorProperty, null);
         stop.Color = target;
-        if (!animate || !IsLoaded || !SystemParameters.ClientAreaAnimation || current == target) return;
+        if (!animate || !IsLoaded || Theme.Environment.Motion != Dako.Motion.MotionLevel.Full || current == target) return;
         var frames = new ColorAnimationUsingKeyFrames { Duration = TimeSpan.FromSeconds(.18), FillBehavior = FillBehavior.Stop };
         frames.KeyFrames.Add(new DiscreteColorKeyFrame(current, KeyTime.FromTimeSpan(TimeSpan.Zero)));
         frames.KeyFrames.Add(new SplineColorKeyFrame(target, KeyTime.FromTimeSpan(TimeSpan.FromSeconds(.18)), new KeySpline(0, 0, .58, 1)));
@@ -129,6 +129,6 @@ internal sealed class IslandShortcutRail : ScrollViewer
     private void PreferenceChanged(object? sender, PropertyChangedEventArgs args)
     {
         if (args.PropertyName == nameof(SystemParameters.ClientAreaAnimation))
-            Dispatcher.InvokeAsync(() => { if (connected && !SystemParameters.ClientAreaAnimation) StopFade(); });
+            Dispatcher.InvokeAsync(() => { if (connected && Theme.Environment.Motion != Dako.Motion.MotionLevel.Full) StopFade(); });
     }
 }

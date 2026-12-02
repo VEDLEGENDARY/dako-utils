@@ -1,4 +1,5 @@
 using System;
+using Dako.Motion;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Automation.Peers;
@@ -26,19 +27,26 @@ internal sealed class IslandProgressSpinner : FrameworkElement
         }
         spokes.Freeze();
         rotation.Changed += RotationChanged;
-        Loaded += (_, _) => StartMotion();
+        Loaded += (_, _) => { Theme.Environment.Changed += StartMotion; StartMotion(); };
         IsVisibleChanged += (_, _) =>
         {
             if (IsLoaded && IsVisible) StartMotion();
             else rotation.BeginAnimation(RotateTransform.AngleProperty, null);
         };
-        Unloaded += (_, _) => rotation.BeginAnimation(RotateTransform.AngleProperty, null);
+        Unloaded += (_, _) =>
+        {
+            Theme.Environment.Changed -= StartMotion;
+            rotation.BeginAnimation(RotateTransform.AngleProperty, null);
+        };
     }
 
     private void StartMotion()
     {
-        if (!IsLoaded || !IsVisible || !SystemParameters.ClientAreaAnimation)
+        if (!IsLoaded || !IsVisible || Theme.Environment.Motion != MotionLevel.Full || Theme.Environment.ContrastActive)
+        {
+            MotionEffects.Apply(rotation, RotateTransform.AngleProperty, null);
             return;
+        }
         var animation = new DoubleAnimationUsingKeyFrames { Duration = TimeSpan.FromSeconds(1), RepeatBehavior = RepeatBehavior.Forever };
         for (int index = 0; index < 12; index++)
             animation.KeyFrames.Add(new DiscreteDoubleKeyFrame(index * 30, KeyTime.FromTimeSpan(TimeSpan.FromSeconds(index / 12d))));

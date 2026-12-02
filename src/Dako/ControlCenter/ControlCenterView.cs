@@ -12,6 +12,8 @@ using Dako.Controls;
 using Dako.Icons;
 using Dako.Material;
 using Dako.Menus;
+using Dako.Motion;
+using System.Windows.Input;
 using Microsoft.Win32;
 using NAudio.CoreAudioApi;
 using Windows.Networking.Connectivity;
@@ -40,6 +42,10 @@ internal sealed class ControlCenterView : IDisposable
     private readonly PowerModeView power;
     private readonly ModuleSlider volume = Slider(Icon.Sound, Text("IslandOutputVolume"));
     private readonly Button mute;
+    private readonly IconMorph muteGlyph = new() { Width = 20, Height = 20, Symbol = Icon.Sound };
+    private readonly Grid scene = new();
+    private Border? details;
+    private ScrollViewer? dashboard;
     private readonly PopUpButton output = new() { Label = Text("ControlCenterOutput") };
     private readonly PopUpButton input = new() { Label = Text("ControlCenterInput") };
     private readonly TextBlock soundStatus = new() { FontSize = 11, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0) };
@@ -65,12 +71,17 @@ internal sealed class ControlCenterView : IDisposable
         connectivity = new(open);
         brightness = new(displayDevice, open);
         power = new(open);
-        dark = new(Icon.Moon, Text("ControlCenterDarkMode"), Text("ControlCenterChecking"), ToggleDark);
+        dark = new(Icon.Moon, Text("ControlCenterDarkMode"), Text("ControlCenterChecking"), ToggleDark, Icon.Sun);
         ToolTipService.SetShowOnDisabled(dark, true);
         var appearance = new StackPanel();
-        appearance.Children.Add(new ModuleTile(Icon.Focus, Text("IslandPomodoroFocus"), Text("Settings"), () => open("ms-settings:quiethours")));
+        var focus = new ModuleTile(Icon.Focus, Text("IslandPomodoroFocus"), Text("Settings"), () => open("ms-settings:quiethours"));
+        focus.ShowDetail = () => OpenDetail(focus, Icon.Focus, "ms-settings:quiethours");
+        appearance.Children.Add(focus);
         appearance.Children.Add(dark);
-        appearance.Children.Add(new ModuleTile(Icon.Brightness, Text("ControlCenterNightLight"), Text("Settings"), () => open("ms-settings:nightlight")));
+        dark.ShowDetail = () => OpenDetail(dark, Icon.Moon, "ms-settings:colors");
+        var night = new ModuleTile(Icon.Brightness, Text("ControlCenterNightLight"), Text("Settings"), () => open("ms-settings:nightlight"));
+        night.ShowDetail = () => OpenDetail(night, Icon.Brightness, "ms-settings:nightlight");
+        appearance.Children.Add(night);
         darkStatus.SetResourceReference(TextBlock.ForegroundProperty, "Label.Primary");
         AutomationProperties.SetLiveSetting(darkStatus, AutomationLiveSetting.Polite);
         appearance.Children.Add(darkStatus);
@@ -90,6 +101,9 @@ internal sealed class ControlCenterView : IDisposable
         var sound = new StackPanel();
         var volumeRow = new DockPanel();
         mute = UtilityUi.Button(Text("ControlCenterMute"), () => ChangeAudio(null, endpoint?.Muted != true));
+        muteGlyph.SetResourceReference(IconMorph.InkProperty, "Label.Primary");
+        mute.Content = muteGlyph;
+        AutomationProperties.SetName(mute, Text("ControlCenterMute"));
         DockPanel.SetDock(mute, Dock.Right);
         mute.Margin = new Thickness(6, 0, 0, 0);
         volumeRow.Children.Add(mute);
@@ -132,14 +146,80 @@ internal sealed class ControlCenterView : IDisposable
         modules.Children.Add(new Card { Child = shortcutGroup, Padding = new Thickness(4) });
         modules.Children.Add(UtilityUi.Button(Text("ControlCenterSoundSettings"), () => open("ms-settings:sound")));
         modules.Children.Add(UtilityUi.Button(Text("ControlCenterAirplaneSettings"), () => open("ms-settings:network-airplanemode")));
-        Root = new GlassSurface { Padding = new Thickness(12), Child = new ScrollViewer { Content = modules,
-            VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled } };
+        dashboard = new ScrollViewer { Content = modules, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
+        scene.Children.Add(dashboard);
+        Root = new GlassSurface { Padding = new Thickness(12), Child = scene };
+        Root.PreviewKeyDown += (_, e) =>
+        {
+            if (e.Key != Key.Escape || details is null) return;
+            CloseDetail();
+            e.Handled = true;
+        };
         UtilityUi.ApplyTheme(Root.Resources);
         Root.Loaded += OnLoaded;
         Root.Unloaded += OnUnloaded;
     }
 
     internal GlassSurface Root { get; }
+
+    private void SetMuteLabel(bool muted)
+    {
+        muteGlyph.Symbol = muted ? Icon.Mute : Icon.Sound;
+        var label = Text(muted ? "ControlCenterUnmute" : "ControlCenterMute");
+        AutomationProperties.SetName(mute, label);
+        mute.ToolTip = label;
+    }
+
+    private void OpenDetail(ModuleTile tile, Icon icon, string settings)
+    {
+        if (!scene.IsAncestorOf(tile) || dashboard is null) return;
+        var origin = tile.TransformToAncestor(scene).TransformBounds(new Rect(tile.RenderSize));
+        CloseDetail();
+        var body = new StackPanel();
+        var heading = new StackPanel { Orientation = Orientation.Horizontal };
+        heading.Children.Add(IconRegistry.Create(icon, 24));
+        var label = new TextBlock { Text = AutomationProperties.GetName(tile), Margin = new Thickness(8, 0, 0, 0) };
+        label.SetResourceReference(FrameworkElement.StyleProperty, "Type.Header");
+        heading.Children.Add(label);
+        body.Children.Add(heading);
+        var status = new TextBlock { Text = AutomationProperties.GetHelpText(tile), TextWrapping = TextWrapping.Wrap };
+        status.SetResourceReference(FrameworkElement.StyleProperty, "Type.Body");
+        body.Children.Add(status);
+        body.Children.Add(UtilityUi.Button(Text("Settings"), () => open(settings)));
+        var back = UtilityUi.Button(Text("Close"), () => { CloseDetail(); tile.Focus(); });
+        body.Children.Add(back);
+
+        var plate = new GlassSurface { Child = body, Padding = new Thickness(16), Elevation = Elevation.Raised,
+            VerticalAlignment = VerticalAlignment.Top, HorizontalAlignment = HorizontalAlignment.Stretch };
+        details = plate;
+        dashboard.Visibility = Visibility.Hidden;
+        scene.Children.Add(plate);
+        plate.UpdateLayout();
+        back.Focus();
+        MotionEffects.Enter(plate);
+        if (ThemeEnvironment.Motion != MotionLevel.Full || ThemeEnvironment.ContrastActive) return;
+        var shift = new TranslateTransform();
+        var scale = new ScaleTransform(1, 1);
+        var group = new TransformGroup();
+        group.Children.Add(scale);
+        group.Children.Add(shift);
+        plate.RenderTransform = group;
+        MotionEffects.Apply(shift, TranslateTransform.XProperty, SpringAnimation.Bake(Tokens.Settle, origin.X, 0));
+        MotionEffects.Apply(shift, TranslateTransform.YProperty, SpringAnimation.Bake(Tokens.Settle, origin.Y, 0));
+        MotionEffects.Apply(scale, ScaleTransform.ScaleXProperty,
+            SpringAnimation.Bake(Tokens.Settle, Math.Min(1, origin.Width / Math.Max(1, plate.ActualWidth)), 1));
+        MotionEffects.Apply(scale, ScaleTransform.ScaleYProperty,
+            SpringAnimation.Bake(Tokens.Settle, Math.Min(1, origin.Height / Math.Max(1, plate.ActualHeight)), 1));
+    }
+
+    private void CloseDetail()
+    {
+        if (details is null) return;
+        scene.Children.Remove(details);
+        details = null;
+        if (dashboard is not null) dashboard.Visibility = Visibility.Visible;
+    }
 
     private void RefreshDevices()
     {
@@ -173,10 +253,10 @@ internal sealed class ControlCenterView : IDisposable
             {
                 if (!volume.IsMouseCaptureWithin)
                     volume.Value = selected.Volume * 100;
-                mute.Content = Text(selected.Muted ? "ControlCenterUnmute" : "ControlCenterMute");
+                SetMuteLabel(selected.Muted);
             }
             else
-                mute.Content = Text("ControlCenterMute");
+                SetMuteLabel(false);
             UpdateSoundStatus();
         }
         finally { refreshingAudio = false; }

@@ -18,6 +18,7 @@ internal sealed class IslandMusicCard : Border
     private readonly Button toggle;
     private readonly Button next;
     private bool? shownPlaying;
+    private readonly Dako.Material.ArtworkGlow glow = new();
 
     internal IslandMusicCard(Action openMusic, Action<string> command)
     {
@@ -30,7 +31,7 @@ internal sealed class IslandMusicCard : Border
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         var coverLayers = new Grid { Width = 56, Height = 56, Background = Brushes.Black,
             Clip = new RectangleGeometry(new Rect(0, 0, 56, 56), 10.64, 10.64) };
-        var note = new System.Windows.Shapes.Path { Data = Geometry.Parse("M 10,5 L 10,17 C 6,15 3,18 4,21 C 6,24 12,22 12,19 L 12,9 20,7 20,15 C 16,13 13,16 14,19 C 16,22 22,20 22,17 L 22,2 Z"),
+        var note = new System.Windows.Shapes.Path { Data = Dako.Icons.IconRegistry.ArtworkNoteMark,
             Fill = new SolidColorBrush(Color.FromArgb(115, 255, 255, 255)), Width = 17, Height = 17,
             Stretch = Stretch.Uniform, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
         coverLayers.Children.Add(note);
@@ -41,6 +42,8 @@ internal sealed class IslandMusicCard : Border
             Style = OverlayHost.ShellStyle("IslandMusicCoverButton"), VerticalAlignment = VerticalAlignment.Center };
         cover.Click += (_, _) => openMusic();
         SetLabel(cover, Text("IslandNowPlaying"));
+        glow.Margin = new Thickness(-16, 0, -16, 0);
+        row.Children.Add(glow);
         row.Children.Add(cover);
         title = new TextBlock { FontSize = 13, FontWeight = FontWeights.SemiBold, Foreground = Brushes.White,
             TextTrimming = TextTrimming.CharacterEllipsis };
@@ -84,6 +87,7 @@ internal sealed class IslandMusicCard : Border
         artist.Foreground = failed ? Brushes.Orange : new SolidColorBrush(Color.FromArgb(153, 255, 255, 255));
         SetLabel(titles, title.Text + (artist.Text.Length > 0 ? " · " + artist.Text : string.Empty));
         artwork.Source = snapshot?.Artwork;
+        glow.SetTint(snapshot?.Artwork is null ? null : snapshot.Tint);
         transport.Visibility = snapshot is null ? Visibility.Collapsed : Visibility.Visible;
         previous.Visibility = snapshot?.CanPrevious == true ? Visibility.Visible : Visibility.Collapsed;
         next.Visibility = snapshot?.CanNext == true ? Visibility.Visible : Visibility.Collapsed;
@@ -109,15 +113,15 @@ internal sealed class IslandMusicCard : Border
 
     internal static FrameworkElement TransportIcon(string action, bool compact = false)
     {
-        string path = action switch
+        Geometry path = action switch
         {
-            "pause" => "M 5,3 L 10,3 10,21 5,21 Z M 14,3 L 19,3 19,21 14,21 Z",
-            "previous" => "M 12,4 L 1,12 12,20 Z M 23,4 L 12,12 23,20 Z",
-            "next" => "M 1,4 L 12,12 1,20 Z M 12,4 L 23,12 12,20 Z",
-            _ => "M 5,3 L 21,12 5,21 Z"
+            "pause" => Dako.Icons.IconRegistry.TransportPause,
+            "previous" => Dako.Icons.IconRegistry.TransportBack,
+            "next" => Dako.Icons.IconRegistry.TransportNext,
+            _ => Dako.Icons.IconRegistry.TransportPlay
         };
         var size = action is "play" or "pause" or "toggle" ? (compact ? 22 : 28) : (compact ? 16 : 19);
-        return new System.Windows.Shapes.Path { Data = Geometry.Parse(path), Fill = Brushes.White,
+        return new System.Windows.Shapes.Path { Data = path, Fill = Brushes.White,
             Stretch = Stretch.Uniform, Width = size, Height = size, IsHitTestVisible = false };
     }
 

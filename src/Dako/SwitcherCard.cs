@@ -1,4 +1,5 @@
 using System;
+using Dako.Motion;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -49,6 +50,8 @@ internal sealed class SwitcherCard : ListBoxItem
         surface = new Border { Padding = new Thickness(simple ? 4 : 8), BorderThickness = new Thickness(2),
             Background = Brushes.Transparent, BorderBrush = Brushes.Transparent, CornerRadius = new CornerRadius(14),
             RenderTransformOrigin = new Point(.5, .5), RenderTransform = scale, Child = body };
+        StateSurface.SetFill(surface, Brushes.Transparent);
+        StateSurface.SetStroke(surface, Brushes.Transparent);
         Content = surface;
     }
 
@@ -66,14 +69,22 @@ internal sealed class SwitcherCard : ListBoxItem
 
     private void SetHighlight(bool selected)
     {
-        surface.BorderBrush = !selected ? Brushes.Transparent
-            : SystemParameters.HighContrast ? SystemColors.HighlightBrush : OverlayHost.ShellBrush("ShellAccent");
-        surface.Background = selected ? OverlayHost.ShellBrush("ShellSelection") : Brushes.Transparent;
+        if (selected)
+        {
+            surface.SetResourceReference(StateSurface.StrokeProperty, "Selection.Stroke");
+            surface.SetResourceReference(StateSurface.FillProperty, "ShellSelection");
+        }
+        else
+        {
+            StateSurface.SetStroke(surface, Brushes.Transparent);
+            StateSurface.SetFill(surface, Brushes.Transparent);
+        }
         caption.FontWeight = selected ? FontWeights.SemiBold : FontWeights.Normal;
         double target = selected ? 1 : .97;
-        var spring = new IslandButtonMotion.Spring(scale.ScaleX, target, 0, .25, .8);
+        double from = scale.ScaleX;
         scale.ScaleX = scale.ScaleY = target;
-        var animation = SystemParameters.ClientAreaAnimation && IsVisible ? spring.Frames(.0003) : null;
+        var animation = Theme.Environment.Motion == MotionLevel.Full && IsVisible
+            ? SpringAnimation.Bake(Tokens.Glide, from, target, tolerance: .0003) : null;
         scale.BeginAnimation(ScaleTransform.ScaleXProperty, animation);
         scale.BeginAnimation(ScaleTransform.ScaleYProperty, animation);
         if (animation != null) Preview?.FollowMotion(animation.Duration.TimeSpan);

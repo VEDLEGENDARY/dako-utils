@@ -88,7 +88,9 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
     private IDisposable? shortcut;
     private IntPtr keyboardReturnWindow;
     private bool keyboardMode;
-    private Border? capsule;
+    private IslandBody? capsule;
+    private IslandMascot? mascot;
+    private bool compactActivityOn;
     private IslandExpandedView? details;
     private IslandArrival? arrival;
     private TextBlock? strip;
@@ -121,7 +123,9 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
     private readonly DownloadIndex downloadIndex = new();
     private readonly ConcurrentDictionary<string, byte> downloadChanges = new(StringComparer.OrdinalIgnoreCase);
     private bool rebuildDownloads = true;
-    private IDisposable? liveAgentJob;
+    private IslandAgentTurn? completedAgent;
+    private long agentCompletionUntil;
+    private IDisposable? agentCompletionJob;
     private IDisposable? liveAgentWatch;
     private IslandAppointment? calendarReveal;
     private MediaSnapshot? heldCompactTrack;
@@ -311,8 +315,9 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
         dateBoundary?.Dispose();
         dateBoundary = null;
         WatchKeepAwake(null);
-        liveAgentJob?.Dispose();
-        liveAgentJob = null;
+        agentCompletionJob?.Dispose();
+        agentCompletionJob = null;
+        completedAgent = null;
         liveAgentWatch?.Dispose();
         liveAgentWatch = null;
         mediaCommandPending = mediaCommandFailed = false;
@@ -343,6 +348,8 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
         window = null;
         placementQueued = false;
         capsule = null;
+        mascot = null;
+        compactActivityOn = false;
         resizeMotion.Reset();
         resizeInProgress = false;
         resizeWidthLimit = double.PositiveInfinity;
@@ -449,8 +456,9 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
         Reposition();
         RenderActivity();
         ScheduleHover();
-        if (capsule is { } island && island.ActualWidth > 0 && island.ActualHeight > 0)
-            island.Clip = IslandOutline(island.ActualWidth, island.ActualHeight);
+        if (capsule is { } island)
+            island.ShapeAttached = readSettings().IslandAttachedNotch;
+        RefreshMascot();
         if (showingSections && (page?.Content is not IslandSectionGallery gallery ||
             gallery.Compact != readSettings().IslandCompact))
             ShowSections();
@@ -589,6 +597,7 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
         AddRailButton(rightRail, "♫", SectionTitle(IslandSection.Music), () => ShowSection(IslandSection.Music));
         surface.Children.Add(leftRail);
         surface.Children.Add(rightRail);
+        RefreshMascot();
         foreach (var target in new FrameworkElement[] { capsule!, leftRail, rightRail })
         {
             target.MouseEnter += (_, _) => QueuePointer();
@@ -598,6 +607,33 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
             target.LostTouchCapture += (_, _) => QueuePointer();
         }
         return surface;
+    }
+
+    internal Rect? SummonOrigin()
+    {
+        if (capsule is not { IsVisible: true } body || PresentationSource.FromVisual(body) is null) return null;
+        var size = body.Drawn;
+        double left = (body.ActualWidth - size.Width) / 2;
+        return new Rect(body.PointToScreen(new Point(left, 0)), body.PointToScreen(new Point(left + size.Width, size.Height)));
+    }
+
+    internal void CommandOpened() => mascot?.React(Dako.Core.MascotCue.Surprise);
+
+    private void RefreshMascot()
+    {
+        if (rightRail is null || capsule is null) return;
+        bool show = readSettings().IslandShowMascot;
+        capsule.AllowDrop = show;
+        if (show && mascot is null)
+        {
+            mascot = new IslandMascot();
+            rightRail.Children.Add(mascot);
+        }
+        else if (!show && mascot is not null)
+        {
+            rightRail.Children.Remove(mascot);
+            mascot = null;
+        }
     }
 
     private StackPanel Rail(HorizontalAlignment side) => new()
@@ -624,21 +660,18 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
         rail.Children.Add(button);
     }
 
-    private Border BuildPill()
+    private IslandBody BuildPill()
     {
         double height = readSettings().IslandAttachedNotch ? CollapsedHeight : IdleCapsuleHeight;
-        capsule = new Border
+        capsule = new IslandBody(new Size(CollapsedWidth, height), readSettings().IslandAttachedNotch, CapsuleMargin);
+        capsule.SetResourceReference(Panel.BackgroundProperty, "Island.Body");
+        capsule.PreviewMouseMove += (_, e) => mascot?.Look(e);
+        capsule.MouseLeave += (_, _) => mascot?.React(Dako.Core.MascotCue.Leave);
+        capsule.PreviewDragEnter += (_, e) =>
         {
-            Width = CollapsedWidth, Height = height, HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Top,
-            Clip = IslandOutline(CollapsedWidth, height)
+            if (e.Data.GetDataPresent(DataFormats.FileDrop)) mascot?.React(Dako.Core.MascotCue.Surprise);
         };
-        capsule.SetResourceReference(Border.BackgroundProperty, "Island.Body");
         AutomationProperties.SetName(capsule, "Dynamic Island");
-        capsule.SizeChanged += (sender, size) =>
-        {
-            ((Border)sender).Clip = IslandOutline(size.NewSize.Width, size.NewSize.Height);
-        };
         var body = new StackPanel();
         strip = new TextBlock
         {
@@ -938,8 +971,9 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
         if (providersChanged)
         {
             liveAgentProviders = providers;
-            liveAgentJob?.Dispose();
-            liveAgentJob = null;
+            agentCompletionJob?.Dispose();
+            agentCompletionJob = null;
+            completedAgent = null;
             liveAgentWatch?.Dispose();
             liveAgentWatch = null;
             if (providers != default && window is { } host)
@@ -947,7 +981,6 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
                 var (codex, copilot, claude, openCode) = providers;
                 liveAgentWatch = new AgentActivityWatch(IslandAgents.WatchPaths(codex, copilot, claude, openCode)
                     .Distinct(StringComparer.OrdinalIgnoreCase), host.Dispatcher, () => RefreshLiveAgents(force: true));
-                liveAgentJob = UiScheduler.Current.Every(host.Dispatcher, TimeSpan.FromSeconds(30), RefreshLiveAgents);
             }
             liveAgentRevision++;
             liveAgentRetry?.Dispose();
@@ -988,17 +1021,42 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
     private async Task ReadLiveAgents(int revision, (bool Codex, bool Copilot, bool Claude, bool OpenCode) providers)
     {
         IReadOnlyList<IslandAgentTurn> turns = [];
-        try { turns = await IslandAgents.ReadLiveAsync(providers.Codex, providers.Copilot, providers.Claude, providers.OpenCode); }
+        bool read = false;
+        try
+        {
+            turns = await IslandAgents.ReadLiveAsync(providers.Codex, providers.Copilot, providers.Claude, providers.OpenCode);
+            read = true;
+        }
         catch (Exception error) when (error is System.ComponentModel.Win32Exception or IOException or UnauthorizedAccessException)
         { SettingsStore.Log(error); }
         finally { liveAgentReading = false; }
-        if (revision == liveAgentRevision)
+        if (read && revision == liveAgentRevision)
         {
+            ShowFinishedAgent(turns);
             liveAgentTurns = turns;
             RenderActivity();
         }
         if (pendingLiveAgentRefresh)
             RefreshLiveAgents();
+    }
+
+    private void ShowFinishedAgent(IReadOnlyList<IslandAgentTurn> turns)
+    {
+        var now = DateTime.UtcNow;
+        var finished = liveAgentTurns.FirstOrDefault(turn => now - turn.LastActivityUtc < IslandAgents.LiveIdle &&
+            turns.All(next => next.Provider != turn.Provider || next.StartedUtc != turn.StartedUtc));
+        if (finished is null || window?.IsVisible != true) return;
+        completedAgent = finished;
+        var hold = Dako.Motion.Tokens.PanelFade.TimeSpan * 3;
+        agentCompletionUntil = Environment.TickCount64 + (long)hold.TotalMilliseconds;
+        agentCompletionJob?.Dispose();
+        agentCompletionJob = UiScheduler.Current.After(window.Dispatcher, hold, () =>
+        {
+            completedAgent = null;
+            agentCompletionJob = null;
+            RenderActivity();
+        });
+        mascot?.React(Dako.Core.MascotCue.Celebrate);
     }
 
     private void RefreshCountdownChoices()
@@ -1054,9 +1112,6 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
 
     private static double CompactEdgeInset(double boxHeight, double radius) =>
         IslandShape.CompactEdgeInset(CollapsedWidth, CollapsedHeight, boxHeight, radius);
-
-    private Geometry IslandOutline(double width, double height) =>
-        IslandShape.Outline(width, height, readSettings().IslandAttachedNotch, CapsuleMargin);
 
     private void CompleteStripGesture(Vector movement)
     {
@@ -1594,37 +1649,35 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
         var dpi = VisualTreeHelper.GetDpi(capsule);
         target = new Size(Math.Min(maximumWidth, Math.Round(target.Width * dpi.DpiScaleX) / dpi.DpiScaleX),
             Math.Round(target.Height * dpi.DpiScaleY) / dpi.DpiScaleY);
-        var drawn = capsule.RenderSize;
-        animated &= Theme.Environment.MotionOn;
-        bool sameTarget = (double)capsule.GetAnimationBaseValue(FrameworkElement.WidthProperty) == target.Width &&
-            (double)capsule.GetAnimationBaseValue(FrameworkElement.HeightProperty) == target.Height;
+        var drawn = capsule.Drawn;
+        animated &= (Theme.Environment.Motion == Dako.Motion.MotionLevel.Full);
+        bool sameTarget = capsule.Target == target;
         if (sameTarget && (!resizeInProgress || animated && maximumWidth >= resizeWidthLimit))
             return;
         int generation = ++resizeGeneration;
         resizeWidthLimit = maximumWidth;
-        capsule.Width = target.Width;
-        capsule.Height = target.Height;
+        capsule.SetTarget(target);
         if (!animated || drawn.Width <= 0 || drawn.Height <= 0 || drawn == target)
         {
             resizeMotion.Reset();
-            capsule.ApplyAnimationClock(FrameworkElement.WidthProperty, null);
-            capsule.ApplyAnimationClock(FrameworkElement.HeightProperty, null);
+            capsule.ApplyAnimationClock(IslandBody.DrawnWidthProperty, null);
+            capsule.ApplyAnimationClock(IslandBody.DrawnHeightProperty, null);
             SettleResize(target);
             return;
         }
         resizeInProgress = true;
         hoverJob?.Dispose();
         hoverJob = null;
-        ReserveNotch(Math.Min(maximumWidth, Math.Max(drawn.Width, target.Width) + (target.Width > drawn.Width ? 12 : 0)));
-        FitIslandWindow(new Size(Math.Max(drawn.Width, target.Width) + 12, Math.Max(drawn.Height, target.Height) + 12));
+        ReserveNotch(Math.Min(maximumWidth, Math.Max(drawn.Width, target.Width) + (target.Width > drawn.Width ? IslandResizeMotion.ExpansionRoom : 0)));
+        FitIslandWindow(new Size(Math.Max(drawn.Width, target.Width) + IslandResizeMotion.ExpansionRoom, Math.Max(drawn.Height, target.Height) + IslandResizeMotion.ExpansionRoom));
         var resize = resizeMotion.Retarget(drawn, target, maximumWidth);
         resize.Children[0].Completed += (_, _) =>
         {
             if (resizeGeneration == generation)
                 SettleResize(target);
         };
-        capsule.ApplyAnimationClock(FrameworkElement.WidthProperty, (AnimationClock)resize.Children[0]);
-        capsule.ApplyAnimationClock(FrameworkElement.HeightProperty, (AnimationClock)resize.Children[1]);
+        capsule.ApplyAnimationClock(IslandBody.DrawnWidthProperty, (AnimationClock)resize.Children[0]);
+        capsule.ApplyAnimationClock(IslandBody.DrawnHeightProperty, (AnimationClock)resize.Children[1]);
     }
 
     private void SettleResize(Size target)
@@ -1707,6 +1760,7 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
             RenderActivity();
             if (clock.Finished && !completed)
             {
+                mascot?.React(Dako.Core.MascotCue.Celebrate);
                 System.Media.SystemSounds.Asterisk.Play();
                 AnnounceStrip();
             }
@@ -2327,6 +2381,7 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
                         {
                             if (downloadsWatcher != watcher) return;
                             Interlocked.Exchange(ref downloadCompleted, Environment.TickCount64);
+                            mascot?.React(Dako.Core.MascotCue.Celebrate);
                             RenderActivity();
                         });
                     Schedule();
@@ -2456,7 +2511,7 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
         drawing.Children.Add(new GeometryDrawing(active && !filled ? null : color,
             active && !filled ? new Pen(color, 1.3) : null,
             new EllipseGeometry(new Point(8, 8), 7, 7)));
-        var path = Geometry.Parse(active ? "M 8,3 L 8,12 M 4,8 L 8,12 12,8" : "M 4,8 L 7,11 12,5");
+        var path = active ? Dako.Icons.IconRegistry.DownloadArrowMark : Dako.Icons.IconRegistry.DownloadCompleteMark;
         drawing.Children.Add(new GeometryDrawing(null, new Pen(active && !filled ? color : Brushes.Black, 1.5)
             { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round, LineJoin = PenLineJoin.Round }, path));
         drawing.Freeze();
@@ -2676,7 +2731,7 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
         RefreshControlsState();
         var rail = tiles.Count == 0 ? null : new IslandShortcutRail(tiles, OpenWidth - 2 * HorizontalInset,
             Math.Max(0, PageBudget - (music ? 90 : 0)));
-        var display = new IslandControlsPage(controlsMusic, rail, readSettings().IslandShowMascot ? new IslandMascot() : null,
+        var display = new IslandControlsPage(controlsMusic, rail, null,
             !music && rail is null && !visible.Any(id => id is "volume" or "brightness"));
         ObservePageSize(display);
         var contextMenu = new SurfaceContextMenu();
@@ -2809,7 +2864,7 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
             "Claude" => providers.Claude,
             "OpenCode" => providers.OpenCode,
             _ => false
-        });
+        }) ?? (Environment.TickCount64 < agentCompletionUntil ? completedAgent : null);
     }
 
     private IslandCompactActivity AvailableCompactActivities(IslandDownload? download, MediaSnapshot? music,
@@ -2884,7 +2939,10 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
         {
             if ((showAgent || (showPicker && sideRoom >= IslandCompactAgent.MinimumRoom)) && agent is not null)
             {
-                agentWing = Math.Min(sideRoom, agentStrip.Update(agent, now));
+                var visibleTurns = liveAgentTurns.Where(turn => now.ToUniversalTime() - turn.LastActivityUtc < IslandAgents.LiveIdle)
+                    .DistinctBy(turn => turn.Provider).ToArray();
+                bool complete = visibleTurns.Length == 0 && ReferenceEquals(agent, completedAgent);
+                agentWing = Math.Min(sideRoom, agentStrip.Update(agent, now, visibleTurns.Length == 0 ? [agent] : visibleTurns, complete));
                 if (showAgent)
                     wing = agentWing;
             }
@@ -2982,6 +3040,13 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
             else
                 picker.CloseMenu();
         }
+        bool nextCompactActivity = !expanded && !showPicker && showActivity;
+        bool compactChange = !expanded && !showPicker && compactActivityOn != nextCompactActivity;
+        compactActivityOn = nextCompactActivity;
+        capsule?.SetActivities(nextCompactActivity && wing >= 32 &&
+            ((showTimer || showCalendar) && companion != IslandCompactActivity.None ||
+              showAgent && liveAgentTurns.Select(turn => turn.Provider).Distinct().Take(2).Count() == 2),
+            compactChange || !expanded && showCompletion && strip.Visibility == Visibility.Visible && completion != announcedDownload);
         if (!expanded && capsule is { } surface)
         {
             double stripWidth = CollapsedWidth + 2 * wing;
@@ -3005,10 +3070,10 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
                 : 0;
             // Live activities use their existing 32-DIP row so artwork and two-line labels remain readable.
             double idleHeight = settings.IslandAttachedNotch || showActivity ? CollapsedHeight : IdleCapsuleHeight;
-            double maximumWidth = !showPicker && surface.ActualHeight <= CollapsedHeight ? CollapsedWidth + 2 * sideRoom : double.PositiveInfinity;
+            double maximumWidth = !showPicker && surface.Drawn.Height <= CollapsedHeight ? CollapsedWidth + 2 * sideRoom : double.PositiveInfinity;
             AnimateSize(new Size(showPicker ? Math.Min(pickerWidth, Math.Max(1, standaloneDisplayWidth - 24)) : stripWidth,
                 showPicker ? CollapsedHeight + (activityPicker?.BodyHeight ?? 0) : idleHeight),
-                animated: surface.ActualWidth <= maximumWidth, maximumWidth: maximumWidth);
+                animated: surface.Drawn.Width <= maximumWidth, maximumWidth: maximumWidth);
         }
         AutomationProperties.SetName(strip, title);
         if (showCompletion && strip.IsVisible && completion != announcedDownload)
@@ -3069,20 +3134,20 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
                     drawing.Children.Add(new GeometryDrawing(null, pen, new RectangleGeometry(new Rect(x, y, 4, 4), 0.8, 0.8)));
         }
         else if (symbol == "back")
-            drawing.Children.Add(new GeometryDrawing(null, pen, Geometry.Parse("M 8,1 L 3,6 8,11")));
+            drawing.Children.Add(new GeometryDrawing(null, pen, Dako.Icons.IconRegistry.CalendarBackMark));
         else if (symbol == "forward")
-            drawing.Children.Add(new GeometryDrawing(null, pen, Geometry.Parse("M 4,1 L 9,6 4,11")));
+            drawing.Children.Add(new GeometryDrawing(null, pen, Dako.Icons.IconRegistry.CalendarForwardMark));
         else if (symbol == "today")
         {
             drawing.Children.Add(new GeometryDrawing(null, pen, new EllipseGeometry(new Point(6, 6), 5, 5)));
             drawing.Children.Add(new GeometryDrawing(null, pen, new EllipseGeometry(new Point(6, 6), 2, 2)));
         }
         else if (symbol == "external")
-            drawing.Children.Add(new GeometryDrawing(null, pen, Geometry.Parse("M 4,3 L 1,3 1,11 9,11 9,8 M 6,1 L 11,1 11,6 M 11,1 L 5,7")));
+            drawing.Children.Add(new GeometryDrawing(null, pen, Dako.Icons.IconRegistry.CalendarExternalMark));
         else
         {
-            drawing.Children.Add(new GeometryDrawing(ink, null, Geometry.Parse("M 4,1 L 9,1 8,2 8,5 10,7 10,8 3,8 3,7 5,5 5,2 Z")));
-            drawing.Children.Add(new GeometryDrawing(null, pen, Geometry.Parse("M 6.5,8 L 6.5,12")));
+            drawing.Children.Add(new GeometryDrawing(ink, null, Dako.Icons.IconRegistry.PinFillMark));
+            drawing.Children.Add(new GeometryDrawing(null, pen, Dako.Icons.IconRegistry.PinStemMark));
         }
         drawing.Freeze();
         return new Image { Source = new DrawingImage(drawing), Width = 12, Height = 12, IsHitTestVisible = false };
