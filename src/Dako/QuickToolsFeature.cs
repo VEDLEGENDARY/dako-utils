@@ -178,11 +178,8 @@ internal sealed class QuickToolsFeature(QuickSurface surface, HotkeyService hotk
     {
         var search = view.Search;
         var list = view.Results;
-        var baseTools = AvailableTools().ToList();
         var rows = new ObservableCollection<QuickAction>();
-        var grouped = new ListCollectionView(rows);
-        grouped.GroupDescriptions.Add(new PropertyGroupDescription(nameof(QuickAction.Kind)));
-        list.ItemsSource = grouped;
+        List<QuickAction>? baseTools = null;
         var localItems = Array.Empty<QuickAction>();
         var indexedItems = Array.Empty<QuickAction>();
         var lastQuery = string.Empty;
@@ -190,6 +187,12 @@ internal sealed class QuickToolsFeature(QuickSurface surface, HotkeyService hotk
 
         void Update()
         {
+            if (list.ItemsSource is null)
+            {
+                var grouped = new ListCollectionView(rows);
+                grouped.GroupDescriptions.Add(new PropertyGroupDescription(nameof(QuickAction.Kind)));
+                list.ItemsSource = grouped;
+            }
             var query = search.Text.Trim();
             var category = view.Category;
             var matches = new List<QuickAction>();
@@ -207,7 +210,7 @@ internal sealed class QuickToolsFeature(QuickSurface surface, HotkeyService hotk
                             }, Category: QuickCategory.Clipboard)));
             }
 
-            IEnumerable<QuickAction> sources = baseTools;
+            IEnumerable<QuickAction> sources = Tools();
             if (query.Length > 0 || category is QuickCategory.Apps or QuickCategory.Files)
                 sources = sources.Concat(localItems);
             if (category == QuickCategory.Emoji || category == QuickCategory.All && query.Length > 0)
@@ -266,7 +269,7 @@ internal sealed class QuickToolsFeature(QuickSurface surface, HotkeyService hotk
                     var commands = await Task.Run(() => WindowMenuCommands.Read(target, process));
                     if (window.IsVisible)
                     {
-                        baseTools.AddRange(commands.Select(item => new QuickAction("Menu · " + item.Name,
+                        Tools().AddRange(commands.Select(item => new QuickAction("Menu · " + item.Name,
                             () => RunMenuCommand(target, process, item), item.Shortcut, QuickCategory.Menus)));
                         Update();
                     }
@@ -340,8 +343,6 @@ internal sealed class QuickToolsFeature(QuickSurface surface, HotkeyService hotk
             indexSearch?.Cancel();
             view.FilterChanged -= QueueIndex;
         };
-        baseTools.Insert(0, new("Manage Command Shortcuts", OpenCommandShortcuts) { LocalizedTitle = Text("CommandManageShortcuts") });
-        baseTools.InsertRange(0, settings().CommandShortcuts.Select(item => new QuickAction(item.Name, item.Open, item.Target, QuickCategory.Shortcuts)));
         window.Loaded += (_, _) =>
         {
             _ = window.Dispatcher.InvokeAsync(async () =>
@@ -350,7 +351,7 @@ internal sealed class QuickToolsFeature(QuickSurface surface, HotkeyService hotk
                 {
                     var windows = await Task.Run(WindowService.Enumerate);
                     if (!window.IsVisible) return;
-                    baseTools.AddRange(windows.Select(item => new QuickAction("Window · " + item.Title,
+                    Tools().AddRange(windows.Select(item => new QuickAction("Window · " + item.Title,
                         () => { if (WindowService.ProcessId(item.Handle) == item.ProcessId) WindowService.Activate(item.Handle); },
                         Category: QuickCategory.Windows)));
                     Update();
@@ -358,8 +359,6 @@ internal sealed class QuickToolsFeature(QuickSurface surface, HotkeyService hotk
                 catch (Exception error) { SettingsStore.Log(error); }
             }, DispatcherPriority.Background);
         };
-        baseTools.AddRange(settings().TextSnippets.Select(snippet => new QuickAction("Snippet · " + snippet.Trigger,
-            () => Clipboard.SetText(SnippetText.Expand(snippet.Text, DateTime.Now, Clipboard.GetText)), snippet.Text, QuickCategory.Snippets)));
         CommandIndex? mountedIndex = null;
         int refreshQueued = 0;
         int localRequest = 0;
@@ -415,6 +414,19 @@ internal sealed class QuickToolsFeature(QuickSurface surface, HotkeyService hotk
             Execute(window, item);
         };
         view.ShowCount(0);
+
+        List<QuickAction> Tools()
+        {
+            if (baseTools is not null) return baseTools;
+            var current = settings();
+            var entries = current.CommandShortcuts
+                .Select(item => new QuickAction(item.Name, item.Open, item.Target, QuickCategory.Shortcuts)).ToList();
+            entries.Add(new("Manage Command Shortcuts", OpenCommandShortcuts) { LocalizedTitle = Text("CommandManageShortcuts") });
+            entries.AddRange(AvailableTools());
+            entries.AddRange(current.TextSnippets.Select(snippet => new QuickAction("Snippet · " + snippet.Trigger,
+                () => Clipboard.SetText(SnippetText.Expand(snippet.Text, DateTime.Now, Clipboard.GetText)), snippet.Text, QuickCategory.Snippets)));
+            return baseTools = entries;
+        }
         window.Loaded += (_, _) => window.Dispatcher.InvokeAsync(() =>
         {
             if (window.IsVisible) Update();

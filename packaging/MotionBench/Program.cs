@@ -8,6 +8,7 @@ using System.Windows.Interop;
 using RadialPath = System.Windows.Shapes.Path;
 using System.Reflection;
 using System.Runtime.Loader;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using Windows.Media.MediaProperties;
@@ -54,13 +55,14 @@ internal static class Program
         var installed = new List<string> { "dynamic-island", "command-bar", "radial-menu", "app-switcher" };
         if (args[1] == "mixer") installed.Add("volume-mixer");
         if (args[1].StartsWith("utility-capture-", StringComparison.Ordinal)) installed.Add("screen-capture");
+        if (args[1] == "recording-overlays") installed.Add("screen-capture");
         if (args[1] != "utility-first-run")
             File.WriteAllText(Path.Combine(profile, "settings.json"), System.Text.Json.JsonSerializer.Serialize(new
             {
                 Version = 1, InstalledFeatures = installed, IslandTopBar = false, IslandLiveSpectrum = true,
                 IslandShowLiveAgents = false, SwitcherTakeover = false
             }));
-        Type("Program").GetProperty("IslandPreview", Members)!.SetValue(null, true);
+        Type("Program").GetProperty("IslandPreview", Members)!.SetValue(null, args[1] != "recording-overlays");
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         using var scheduler = Create("UiScheduler");
         using var theme = Create("Theme.ThemeService", app);
@@ -150,7 +152,7 @@ internal static class Program
     private static async Task RecordSummons(object command, string path, int repetitions)
     {
         await Task.Delay(600);
-        var rows = new List<string> { "Sample,FocusMs,ShowMs,LoadedMs,ContentRenderedMs,ActivateMs" };
+        var rows = new List<string> { "Sample,FocusMs,ShowMs,LoadedMs,ContentRenderedMs,ActivateMs,ConstructMs,ConfigureMs" };
         for (int i = 0; i < repetitions; i++)
         {
             long start = Stopwatch.GetTimestamp();
@@ -168,8 +170,10 @@ internal static class Program
                 if (!double.IsNaN(phases.Rendered)) break;
                 await Task.Delay(10);
             } while (!timeout.IsCancellationRequested && overlay.IsVisible);
+            var (construct, configure, _) = (ValueTuple<double, double, double>)command.GetType()
+                .GetProperty("CommandOpenTimings", Members)!.GetValue(command)!;
             if (repetitions == 1 || i > 0)
-                rows.Add(FormattableString.Invariant($"{i + 1},{focus:F4},{phases.Show:F4},{phases.Loaded:F4},{phases.Rendered:F4},{phases.Activate:F4}"));
+                rows.Add(FormattableString.Invariant($"{i + 1},{focus:F4},{phases.Show:F4},{phases.Loaded:F4},{phases.Rendered:F4},{phases.Activate:F4},{construct:F4},{configure:F4}"));
             if (overlay.IsVisible) overlay.Close();
             await Task.Delay(70);
         }
@@ -206,9 +210,19 @@ internal static class Program
             await RecordCameraFormats(ready);
             return;
         }
+        if (scenario == "camera-reader")
+        {
+            await RecordCameraReader(ready);
+            return;
+        }
         if (scenario == "recording-exclusion")
         {
             await RecordExclusion(ready);
+            return;
+        }
+        if (scenario == "recording-overlays")
+        {
+            await RecordOverlays(Feature("screen-capture"), Feature("dynamic-island"), ready);
             return;
         }
         if (scenario.StartsWith("utility-", StringComparison.Ordinal))
@@ -219,6 +233,35 @@ internal static class Program
         if (scenario is "command-cold" or "command-warm")
         {
             await RecordSummons(Feature("command-bar"), ready, scenario == "command-warm" ? 21 : 1);
+            return;
+        }
+        if (scenario == "command-first-input")
+        {
+            var command = Feature("command-bar");
+            Call(command, "Open");
+            var popup = (Window)Field(command, "overlay");
+            try
+            {
+                var view = ((Border)popup.Content).Child;
+                var search = (TextBox)Field(view, "Search");
+                var results = (ListBox)Field(view, "Results");
+                var category = view.GetType().GetProperty("Category", Members)!;
+                Press(Key.Right);
+                if (category.GetValue(view)?.ToString() != "Tools")
+                    throw new InvalidOperationException("The first arrow key did not initialize and select the next category.");
+                Press(Key.Escape);
+                if (category.GetValue(view)?.ToString() != "All")
+                    throw new InvalidOperationException("Escape did not restore all categories.");
+                search.Text = "2+2";
+                if (results.SelectedItem is not { } selection ||
+                    selection.GetType().GetProperty("Label")?.GetValue(selection) is not "4")
+                    throw new InvalidOperationException("The first query did not immediately select the calculation result.");
+                File.WriteAllText(ready, "Right selected Tools, Escape restored All, and the first query immediately selected 4.");
+
+                void Press(Key key) => search.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice,
+                    PresentationSource.FromVisual(popup), Environment.TickCount, key) { RoutedEvent = Keyboard.PreviewKeyDownEvent });
+            }
+            finally { if (popup.IsVisible) popup.Close(); }
             return;
         }
         var island = Feature("dynamic-island");
@@ -487,30 +530,14 @@ internal static class Program
                     if (excluded && options is null) await CheckLiveTimer(take);
                     else await Task.Delay(1150, timeout.Token);
                     await (Task)Call(take, "FinishAsync")!;
-                    var path = (string)take.GetType().GetProperty("VideoPath", Members)!.GetValue(take)!;
-                    var decode = new ProcessStartInfo(ffmpeg) { CreateNoWindow = true, UseShellExecute = false,
-                        RedirectStandardOutput = true, RedirectStandardError = true };
-                    foreach (var arg in new[] { "-v", "error", "-i", path, "-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1" })
-                        decode.ArgumentList.Add(arg);
-                    using var decoder = Process.Start(decode) ?? throw new InvalidOperationException("Could not decode fixture.");
-                    var error = decoder.StandardError.ReadToEndAsync(timeout.Token);
-                    int frames = 0, sceneFrames = 0, overlayFrames = 0;
-                    var pixels = new byte[width * height * 3];
-                    try
+                    int sceneFrames = 0, overlayFrames = 0;
+                    int frames = await InspectRecording(ffmpeg, take, width, height, pixels =>
                     {
-                        while (await decoder.StandardOutput.BaseStream.ReadAtLeastAsync(pixels, pixels.Length,
-                            false, timeout.Token) == pixels.Length)
-                        {
-                            frames++;
-                            int scene = (16 * width + 16) * 3;
-                            int center = (64 * width + 96) * 3;
-                            if (pixels[scene] < 45 && pixels[scene + 1] > 210 && pixels[scene + 2] < 45) sceneFrames++;
-                            if (pixels[center] > 210 && pixels[center + 1] < 45 && pixels[center + 2] > 210) overlayFrames++;
-                        }
-                        await decoder.WaitForExitAsync(timeout.Token);
-                        if (decoder.ExitCode != 0) throw new InvalidOperationException(await error);
-                    }
-                    finally { if (!decoder.HasExited) decoder.Kill(); }
+                        int scene = (16 * width + 16) * 3;
+                        int center = (64 * width + 96) * 3;
+                        if (pixels[scene] < 45 && pixels[scene + 1] > 210 && pixels[scene + 2] < 45) sceneFrames++;
+                        if (pixels[center] > 210 && pixels[center + 1] < 45 && pixels[center + 2] > 210) overlayFrames++;
+                    }, timeout.Token);
                     file.WriteLine($"{backend},{(excluded ? "excluded" : "included")},{frames},{sceneFrames},{overlayFrames}");
                     if (frames < 5 || sceneFrames != frames) throw new InvalidOperationException("The synthetic scene was not visible in every captured frame.");
                     if (overlayFrames != (excluded ? 0 : frames)) throw new InvalidOperationException("Recorded overlay visibility did not match the requested capture affinity.");
@@ -564,8 +591,161 @@ internal static class Program
         }
         finally { backdrop.Close(); }
 
-        static void Place(Window window, System.Drawing.Rectangle bounds) =>
-            Type("WindowStateHelper").GetMethod("PlacePhysical", Members)!.Invoke(null, [window, bounds]);
+    }
+
+    private static void Place(Window window, System.Drawing.Rectangle bounds) =>
+        Type("WindowStateHelper").GetMethod("PlacePhysical", Members)!.Invoke(null, [window, bounds]);
+
+    private static async Task RecordOverlays(object capture, object island, string output)
+    {
+        const int width = 768, height = 272;
+        var region = new System.Drawing.Rectangle(96, 160, width, height);
+        var backdrop = new Window { WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize,
+            ShowInTaskbar = false, ShowActivated = false, Topmost = true, Background = Brushes.Lime };
+        var ffmpeg = (string?)Type("Ffmpeg").GetProperty("ExecutablePath", Members)!.GetValue(null)
+            ?? throw new InvalidOperationException("FFmpeg is unavailable.");
+        var previewMotion = Type("Theme.Environment").GetMethod("PreviewMotion", Members)!;
+        previewMotion.Invoke(null, [Enum.Parse(Type("Motion.MotionLevel"), "Full")]);
+        Place(backdrop, region);
+        backdrop.Show();
+        Place(backdrop, region);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(40));
+        try
+        {
+            var tryHardware = (Task)Type("RecordingBackend").GetMethod("TryHardwareAsync", Members)!
+                .Invoke(null, [region, timeout.Token])!;
+            await tryHardware;
+            var hardware = (string[]?)tryHardware.GetType().GetProperty("Result")!.GetValue(tryHardware);
+            using var file = new StreamWriter(output) { AutoFlush = true };
+            file.WriteLine("Backend,ClickFeedback,Frames,SceneFrames,ToolbarFrames,IslandFrames,ThumbnailFrames,RippleFrames");
+            await Sample("gdigrab", null, include: false);
+            await Sample("gdigrab", null, include: true);
+            if (hardware is not null)
+            {
+                await Sample("ddagrab", hardware, include: false);
+                await Sample("ddagrab", hardware, include: true);
+            }
+
+            async Task Sample(string backend, string[]? options, bool include)
+            {
+                Call(capture, "Open");
+                var toolbar = (Window)Field(capture, "menu");
+                var islandWindow = (Window)Field(island, "window");
+                var thumbnails = Activator.CreateInstance(Type("CaptureThumbnails"), nonPublic: true)!;
+                using var ripple = (IDisposable)Activator.CreateInstance(Type("RecordingClickFeedback"), Members,
+                    null, [null, backdrop.Dispatcher, include], null)!;
+                try
+                {
+                    var screenType = System.Type.GetType("System.Windows.Forms.Screen, System.Windows.Forms", throwOnError: true)!;
+                    var screen = screenType.GetMethod("FromHandle")!.Invoke(null, [new WindowInteropHelper(backdrop).Handle]);
+                    var picture = BitmapSource.Create(8, 8, 96, 96, PixelFormats.Bgr32, null, new byte[256], 32);
+                    Type("CaptureThumbnails").GetMethod("Show", Members)!.Invoke(thumbnails, [picture, null, screen, null, (Action)(() => { }), null]);
+                    var thumbnail = ((System.Collections.IEnumerable)Field(thumbnails, "cards")).Cast<System.Runtime.CompilerServices.ITuple>()
+                        .Select(entry => (Window)entry[0]!).Single();
+                    await Task.Delay(350, timeout.Token);
+                    var toolbarBounds = Seat(toolbar, 24, 24, 420, 60);
+                    var islandBounds = Seat(islandWindow, 24, 140, 260, 44);
+                    var thumbBounds = Seat(thumbnail, 544, 24, 164, 110);
+                    var ripplePoint = new System.Drawing.Point(region.X + 452, region.Y + 180);
+                    var rippleBounds = new System.Drawing.Rectangle(428, 156, 48, 48);
+                    using var take = (IDisposable)Activator.CreateInstance(Type("DesktopRecording"), Members,
+                        null, [region, false, false, null, options], null)!;
+                    for (int step = 0; step < 12; step++)
+                    {
+                        CheckPosition(toolbar, toolbarBounds);
+                        CheckPosition(islandWindow, islandBounds);
+                        CheckPosition(thumbnail, thumbBounds);
+                        Call(ripple, "Show", ripplePoint, include);
+                        if (((System.Collections.IEnumerable)Field(ripple, "active")).Cast<Window>().LastOrDefault() is not { } ring)
+                            throw new InvalidOperationException("The live click ripple fixture did not display.");
+                        CheckAffinity(ring, include ? 0u : 0x11u);
+                        await Task.Delay(120, timeout.Token);
+                    }
+                    await (Task)Call(take, "FinishAsync")!;
+                    int scene = 0, bars = 0, islands = 0, thumbs = 0, ripples = 0;
+                    int frames = await InspectRecording(ffmpeg, take, width, height, pixels =>
+                    {
+                        if (Green(pixels, 8, 8)) scene++;
+                        if (ContainsOverlay(pixels, toolbarBounds)) bars++;
+                        if (ContainsOverlay(pixels, islandBounds)) islands++;
+                        if (ContainsOverlay(pixels, thumbBounds)) thumbs++;
+                        if (ContainsOverlay(pixels, rippleBounds)) ripples++;
+                    }, timeout.Token);
+                    file.WriteLine($"{backend},{(include ? "included" : "excluded")},{frames},{scene},{bars},{islands},{thumbs},{ripples}");
+                    if (frames < 10 || scene != frames || bars + islands + thumbs != 0 || (include ? ripples == 0 : ripples != 0))
+                        throw new InvalidOperationException("Captured frames did not match the actual overlay exclusion settings.");
+                }
+                finally { Call(thumbnails, "Clear"); toolbar.Close(); }
+            }
+
+            System.Drawing.Rectangle Seat(Window window, int x, int y, int w, int h)
+            {
+                CheckAffinity(window, 0x11);
+                Place(window, new System.Drawing.Rectangle(region.X + x, region.Y + y, w, h));
+                return new System.Drawing.Rectangle(x + 8, y + 8, w - 16, h - 16);
+            }
+
+            void CheckPosition(Window window, System.Drawing.Rectangle local)
+            {
+                var center = new System.Drawing.Point(region.X + local.X + local.Width / 2, region.Y + local.Y + local.Height / 2);
+                var handle = new WindowInteropHelper(window).Handle;
+                var bounds = (System.Drawing.Rectangle)Type("WindowService").GetMethod("Bounds", Members)!.Invoke(null, [handle])!;
+                if (!window.IsVisible || !bounds.Contains(center))
+                    throw new InvalidOperationException($"Window {window.Title} moved away from its capture sample.");
+            }
+
+            static bool Green(byte[] pixels, int x, int y)
+            {
+                int pixel = (y * width + x) * 3;
+                return pixels[pixel] < 60 && pixels[pixel + 1] > 195 && pixels[pixel + 2] < 60;
+            }
+
+            static bool ContainsOverlay(byte[] pixels, System.Drawing.Rectangle bounds)
+            {
+                int different = 0;
+                for (int y = bounds.Top; y < bounds.Bottom; y += 2)
+                    for (int x = bounds.Left; x < bounds.Right; x += 2)
+                        if (!Green(pixels, x, y) && ++different >= 6) return true;
+                return false;
+            }
+        }
+        finally { previewMotion.Invoke(null, [null]); backdrop.Close(); }
+    }
+
+    private static void CheckAffinity(Window window, uint expected)
+    {
+        if (!window.IsVisible || !GetWindowDisplayAffinity(new WindowInteropHelper(window).Handle, out uint affinity) || affinity != expected)
+            throw new InvalidOperationException($"Window {window.Title} did not have capture affinity 0x{expected:x}.");
+    }
+
+    [DllImport("user32.dll")]
+    private static extern bool GetWindowDisplayAffinity(IntPtr window, out uint affinity);
+
+    private static async Task<int> InspectRecording(string ffmpeg, object take, int width, int height,
+        Action<byte[]> inspect, CancellationToken cancellation)
+    {
+        var path = (string)take.GetType().GetProperty("VideoPath", Members)!.GetValue(take)!;
+        var decode = new ProcessStartInfo(ffmpeg) { CreateNoWindow = true, UseShellExecute = false,
+            RedirectStandardOutput = true, RedirectStandardError = true };
+        foreach (var arg in new[] { "-v", "error", "-i", path, "-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1" })
+            decode.ArgumentList.Add(arg);
+        using var decoder = Process.Start(decode) ?? throw new InvalidOperationException("Could not decode fixture.");
+        var error = decoder.StandardError.ReadToEndAsync(cancellation);
+        var pixels = new byte[width * height * 3];
+        int frames = 0;
+        try
+        {
+            while (await decoder.StandardOutput.BaseStream.ReadAtLeastAsync(pixels, pixels.Length,
+                false, cancellation) == pixels.Length)
+            {
+                inspect(pixels);
+                frames++;
+            }
+            await decoder.WaitForExitAsync(cancellation);
+            if (decoder.ExitCode != 0) throw new InvalidOperationException(await error);
+            return frames;
+        }
+        finally { if (!decoder.HasExited) decoder.Kill(); }
     }
 
     private static void TileSource(string ready)
@@ -619,6 +799,53 @@ internal static class Program
         {
             if (onFrame is not null) CompositionTarget.Rendering -= onFrame;
             window.Close();
+        }
+    }
+
+    private static async Task RecordCameraReader(string output)
+    {
+        using var capture = new Windows.Media.Capture.MediaCapture();
+        await capture.InitializeAsync(new Windows.Media.Capture.MediaCaptureInitializationSettings
+        {
+            SharingMode = Windows.Media.Capture.MediaCaptureSharingMode.SharedReadOnly,
+            StreamingCaptureMode = Windows.Media.Capture.StreamingCaptureMode.Video,
+            MemoryPreference = Windows.Media.Capture.MediaCaptureMemoryPreference.Cpu
+        });
+        var source = capture.FrameSources.Values
+            .Where(candidate => candidate.Info.SourceKind == Windows.Media.Capture.Frames.MediaFrameSourceKind.Color)
+            .OrderByDescending(candidate => candidate.Info.MediaStreamType == Windows.Media.Capture.MediaStreamType.VideoPreview)
+            .First();
+        using var file = new StreamWriter(output) { AutoFlush = true };
+        file.WriteLine("Path,Seconds,Arrivals,AcquiredFrames,ArrivalsPerSecond,AcquiredPerSecond");
+        await Sample("native", await capture.CreateFrameReaderAsync(source));
+        await Sample("scaled-bgra", await capture.CreateFrameReaderAsync(source, MediaEncodingSubtypes.Bgra8,
+            new Windows.Graphics.Imaging.BitmapSize { Width = 320, Height = 180 }));
+
+        async Task Sample(string path, Windows.Media.Capture.Frames.MediaFrameReader reader)
+        {
+            using (reader)
+            {
+                int arrivals = 0, acquired = 0;
+                reader.AcquisitionMode = Windows.Media.Capture.Frames.MediaFrameReaderAcquisitionMode.Realtime;
+                reader.FrameArrived += (sender, _) =>
+                {
+                    Interlocked.Increment(ref arrivals);
+                    using var frame = sender.TryAcquireLatestFrame();
+                    if (frame is not null) Interlocked.Increment(ref acquired);
+                };
+                var status = await reader.StartAsync();
+                if (status != Windows.Media.Capture.Frames.MediaFrameReaderStartStatus.Success)
+                    throw new InvalidOperationException($"Camera reader could not start for {path} ({status}).");
+                await Task.Delay(1500);
+                int firstArrival = Volatile.Read(ref arrivals), firstFrame = Volatile.Read(ref acquired);
+                long start = Stopwatch.GetTimestamp();
+                await Task.Delay(TimeSpan.FromSeconds(30));
+                double wall = Stopwatch.GetElapsedTime(start).TotalSeconds;
+                int arrivalCount = Volatile.Read(ref arrivals) - firstArrival;
+                int acquiredCount = Volatile.Read(ref acquired) - firstFrame;
+                await reader.StopAsync();
+                file.WriteLine(FormattableString.Invariant($"{path},{wall:F3},{arrivalCount},{acquiredCount},{arrivalCount / wall:F2},{acquiredCount / wall:F2}"));
+            }
         }
     }
 

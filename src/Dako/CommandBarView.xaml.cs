@@ -225,6 +225,8 @@ internal partial class CommandBarView : UserControl
         else if (e.Key is Key.Left or Key.Right && modifiers == ModifierKeys.None &&
             Categories.IsVisible && string.IsNullOrWhiteSpace(Search.Text))
         {
+            InitializeCategories();
+            if (Chips.Children.Count == 0) return;
             int offset = e.Key == Key.Left ? -1 : 1;
             int index = ((int)Category + offset + Chips.Children.Count) % Chips.Children.Count;
             ((RadioButton)Chips.Children[index]).IsChecked = true;
