@@ -20,4 +20,6 @@ The local Windows Performance Recorder exposes both the GPU and DesktopCompositi
 
 A new attempt to start Windows Performance Recorder with DesktopComposition in this session returned access denied, `0x80070005`. The session could not collect the DWM events needed to report displayed-frame percentiles or composition cost for the WPF Island, composition prototype, and switcher. The thumbnail-lag result stays unavailable. Keep the Island on WPF while these metrics are unavailable.
 
+The Sets 1–4 follow-up reproduced `0x80070005` with `Performance Log Users` enabled in the current token. The tiling probe captured window-position message intervals in the same session. Displayed-frame percentiles and thumbnail lag still require a compositor trace.
+
 Run `packaging/Measure-Composition.ps1` with the PresentMon console executable and the Release build of `packaging/MotionBench`. The recorded summary is in the `composition` folder.

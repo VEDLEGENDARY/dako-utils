@@ -4,6 +4,7 @@ using System.ComponentModel;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Input;
+using System.Windows.Interop;
 using RadialPath = System.Windows.Shapes.Path;
 using System.Reflection;
 using System.Runtime.Loader;
@@ -32,6 +33,11 @@ internal static class Program
             FixtureWindows(ready);
             return;
         }
+        if (args is ["tile-source", var tileReady])
+        {
+            TileSource(tileReady);
+            return;
+        }
         if (args.Length != 4) throw new ArgumentException("Expected Dako.dll, scenario, ready file and profile path.");
         var folder = Path.GetDirectoryName(Path.GetFullPath(args[0]))!;
         AssemblyLoadContext.Default.Resolving += (_, name) =>
@@ -45,14 +51,15 @@ internal static class Program
         Directory.CreateDirectory(profile);
         Environment.SetEnvironmentVariable("DAKO_TEST_PROFILE", profile);
         Environment.SetEnvironmentVariable("DAKO_SHARED_SETTINGS", null);
-        string[] installed = args[1] == "mixer"
-            ? ["dynamic-island", "command-bar", "radial-menu", "app-switcher", "volume-mixer"]
-            : ["dynamic-island", "command-bar", "radial-menu", "app-switcher"];
-        File.WriteAllText(Path.Combine(profile, "settings.json"), System.Text.Json.JsonSerializer.Serialize(new
-        {
-            Version = 1, InstalledFeatures = installed, IslandTopBar = false, IslandLiveSpectrum = true,
-            IslandShowLiveAgents = false, SwitcherTakeover = false
-        }));
+        var installed = new List<string> { "dynamic-island", "command-bar", "radial-menu", "app-switcher" };
+        if (args[1] == "mixer") installed.Add("volume-mixer");
+        if (args[1].StartsWith("utility-capture-", StringComparison.Ordinal)) installed.Add("screen-capture");
+        if (args[1] != "utility-first-run")
+            File.WriteAllText(Path.Combine(profile, "settings.json"), System.Text.Json.JsonSerializer.Serialize(new
+            {
+                Version = 1, InstalledFeatures = installed, IslandTopBar = false, IslandLiveSpectrum = true,
+                IslandShowLiveAgents = false, SwitcherTakeover = false
+            }));
         Type("Program").GetProperty("IslandPreview", Members)!.SetValue(null, true);
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         using var scheduler = Create("UiScheduler");
@@ -68,13 +75,15 @@ internal static class Program
         Environment.ExitCode = app.Run();
     }
 
-    private static async Task RunUtility(object registry, string id, string ready)
+    private static async Task RunUtility(object tray, object registry, string id, string ready)
     {
         if (id is not ("cleanup" or "display-controls" or "disk-images" or "media-tools" or
             "package-manager" or "scratchpad" or "file-shelf" or "port-manager" or "quit-apps" or
             "keep-awake" or "clipboard-history" or "cleaning-mode" or "quit-protection" or "screenshot-editor" or
             "command-shortcuts" or "radial-profiles" or "settings-app-switcher" or "settings-clipboard-history" or
-            "settings-file-shelf" or "settings-command-bar" or "settings-radial-menu" or "settings-dynamic-island"))
+            "settings-file-shelf" or "settings-command-bar" or "settings-radial-menu" or "settings-dynamic-island" or
+            "settings-auto-quit" or "settings-connected-devices" or "capture-qr" or "capture-color" or "capture-text" or
+            "recording-support" or "updates" or "first-run"))
             throw new ArgumentException("The fixture only opens read-only utility views.");
         if (id == "screenshot-editor")
         {
@@ -87,6 +96,22 @@ internal static class Program
             File.WriteAllText(ready, fixture.Title);
             await Task.Delay(TimeSpan.FromSeconds(50));
             fixture.Close();
+            return;
+        }
+        if (id is "recording-support" or "updates" or "first-run")
+        {
+            Call(tray, id == "recording-support" ? "ShowRecordingSupport" : id == "updates" ? "ShowUpdates" : "ShowFirstRun");
+            await ExportWindow();
+            return;
+        }
+        if (id.StartsWith("capture-", StringComparison.Ordinal))
+        {
+            var capture = Call(registry, "Active", "screen-capture") ?? throw new InvalidOperationException("Capture did not start.");
+            if (id == "capture-qr") Call(capture, "OpenQrCreator");
+            if (id == "capture-color") Call(capture, "ShowColor", BitmapSource.Create(1, 1, 96, 96, PixelFormats.Bgra32, null,
+                new byte[] { 41, 75, 150, 255 }, 4));
+            if (id == "capture-text") Call(capture, "ShowText", "Dako text output fixture", "Fixture OCR text");
+            await ExportWindow();
             return;
         }
         var catalog = (System.Collections.IEnumerable)registry.GetType().GetProperty("Catalog", Members)!.GetValue(registry)!;
@@ -110,11 +135,16 @@ internal static class Program
             button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         }
         else Call(feature, "Open");
-        await Task.Delay(700);
-        var window = Application.Current.Windows.Cast<Window>().Last(view => view.IsVisible && view.ShowActivated);
-        File.WriteAllText(ready, window.Title);
-        await Task.Delay(TimeSpan.FromSeconds(50));
-        if (window.IsVisible) window.Close();
+        await ExportWindow();
+
+        async Task ExportWindow()
+        {
+            await Task.Delay(700);
+            var window = Application.Current.Windows.Cast<Window>().Last(view => view.IsVisible && view.ShowActivated);
+            File.WriteAllText(ready, window.Title);
+            await Task.Delay(TimeSpan.FromSeconds(50));
+            if (window.IsVisible) window.Close();
+        }
     }
 
     private static async Task RecordSummons(object command, string path, int repetitions)
@@ -156,9 +186,24 @@ internal static class Program
             await RecordMixer(tray, Feature("volume-mixer"), ready, profile);
             return;
         }
+        if (scenario == "tiling")
+        {
+            await RecordTiling(ready, profile);
+            return;
+        }
+        if (scenario == "rich-list")
+        {
+            await RecordList(ready);
+            return;
+        }
+        if (scenario == "camera")
+        {
+            await RecordCamera(tray, ready);
+            return;
+        }
         if (scenario.StartsWith("utility-", StringComparison.Ordinal))
         {
-            await RunUtility(registry, scenario["utility-".Length..], ready);
+            await RunUtility(tray, registry, scenario["utility-".Length..], ready);
             return;
         }
         if (scenario is "command-cold" or "command-warm")
@@ -384,6 +429,172 @@ internal static class Program
             process.Refresh();
             file.WriteLine(FormattableString.Invariant($"{state},{wall:F3},{(process.TotalProcessorTime - cpu).TotalSeconds:F3},{GC.GetTotalAllocatedBytes(precise: true) - bytes}"));
         }
+    }
+
+    private static void TileSource(string ready)
+    {
+        var app = new Application();
+        var fixture = new Window { Title = "Tiling benchmark source", Width = 380, Height = 245,
+            Left = 65, Top = 180, Content = new TextBlock { Text = "Dako tiling fixture", Margin = new Thickness(12) } };
+        fixture.Show();
+        File.WriteAllText(ready, new WindowInteropHelper(fixture).Handle.ToInt64().ToString(System.Globalization.CultureInfo.InvariantCulture));
+        app.Run();
+    }
+
+    private static async Task RecordList(string output)
+    {
+        var type = Type("Controls.RichList`2").MakeGenericType(typeof(string), typeof(string));
+        var list = (ListBox)Activator.CreateInstance(type, Members, null, [(Func<string, string>)(value => value), null], null)!;
+        var items = Enumerable.Range(0, 1000).Select(index => $"Fixture row {index:D4}").ToArray();
+        Call(list, "Reconcile", (object)items);
+        var window = new Window { Width = 420, Height = 540, Title = "Dako list benchmark", ShowInTaskbar = false, Content = list };
+        var rows = new List<(long Tick, int Step, int Realized)>(400);
+        EventHandler? onFrame = null;
+        try
+        {
+            window.Show();
+            await Task.Delay(250);
+            var view = Visuals(list).OfType<ScrollViewer>().First();
+            var cells = Visuals(list).OfType<VirtualizingStackPanel>().First();
+            int step = 0;
+            long first = Stopwatch.GetTimestamp();
+            var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            onFrame = (_, _) =>
+            {
+                rows.Add((Stopwatch.GetTimestamp(), step, cells.Children.Count));
+                if (step == 240) { done.TrySetResult(); return; }
+                view.ScrollToVerticalOffset((++step / 240d) * view.ScrollableHeight);
+            };
+            CompositionTarget.Rendering += onFrame;
+            await done.Task.WaitAsync(TimeSpan.FromSeconds(20));
+            if (rows.Max(row => row.Realized) >= 100 || cells.Children.Count == 0)
+                throw new InvalidOperationException("List fixture failed to keep a bounded set of realized containers.");
+            var lines = new List<string>(rows.Count + 1) { "Step,ElapsedMs,RenderIntervalMs,RealizedContainers" };
+            for (int i = 0; i < rows.Count; i++)
+            {
+                var row = rows[i];
+                double interval = i == 0 ? 0 : Stopwatch.GetElapsedTime(rows[i - 1].Tick, row.Tick).TotalMilliseconds;
+                lines.Add(FormattableString.Invariant($"{row.Step},{Stopwatch.GetElapsedTime(first, row.Tick).TotalMilliseconds:F3},{interval:F3},{row.Realized}"));
+            }
+            File.WriteAllLines(output, lines);
+        }
+        finally
+        {
+            if (onFrame is not null) CompositionTarget.Rendering -= onFrame;
+            window.Close();
+        }
+    }
+
+    private static async Task RecordCamera(object tray, string output)
+    {
+        var probe = (Task)Type("IslandCamera").GetMethod("DevicesAsync", Members)!.Invoke(null, null)!;
+        await probe;
+        var devices = (Array)probe.GetType().GetProperty("Result")!.GetValue(probe)!;
+        if (devices.Length == 0) throw new InvalidOperationException("No enabled video capture device.");
+        var snapshot = Field(tray, "settings");
+        var settings = snapshot.GetType();
+        var read = System.Linq.Expressions.Expression.Lambda(typeof(Func<>).MakeGenericType(settings),
+            System.Linq.Expressions.Expression.Constant(snapshot)).Compile();
+        var save = System.Linq.Expressions.Expression.Lambda(typeof(Action<>).MakeGenericType(settings),
+            System.Linq.Expressions.Expression.Empty(), System.Linq.Expressions.Expression.Parameter(settings)).Compile();
+        var camera = (FrameworkElement)Activator.CreateInstance(Type("IslandCameraPage"), Members, null, [read, save], null)!;
+        var host = new Window { Width = 460, Height = 350, Title = "Dako camera benchmark", Content = camera, ShowInTaskbar = false };
+        using var process = Process.GetCurrentProcess();
+        using var file = new StreamWriter(output) { AutoFlush = true };
+        file.WriteLine("State,WallSeconds,Frames,FrameRate,ProcessCpuSeconds,FirstFrameMs,SourceFrames");
+        try
+        {
+            host.Show();
+            Call(camera, "Activate");
+            var capture = (Button)Field(camera, "CaptureToggle");
+            var preview = (Image)Field(camera, "Preview");
+            var status = (TextBlock)Field(camera, "StatusText");
+            using var ready = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+            while (!capture.IsEnabled) await Task.Delay(25, ready.Token);
+            var first = await StartPreview();
+            int frames = 0;
+            int arrivals = 0;
+            var session = Field(camera, "camera");
+            var handler = (Action)(() => Interlocked.Increment(ref arrivals));
+            session.GetType().GetEvent("FrameAvailable", Members)!.GetAddMethod(true)!.Invoke(session, [handler]);
+            preview.Source.Changed += (_, _) => frames++;
+            await Sample("visible", first);
+            host.Hide();
+            if (OptionalField(camera, "camera") is not null) throw new InvalidOperationException("Camera reader stayed active while hidden.");
+            await Sample("hidden", null);
+            host.Show();
+            var resume = await StartPreview();
+            file.WriteLine(FormattableString.Invariant($"resumed,,,,,{resume:F3},"));
+
+            async Task<double> StartPreview()
+            {
+                long started = Stopwatch.GetTimestamp();
+                capture.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(12));
+                while (preview.Source is null && OptionalField(camera, "camera") is not null)
+                    await Task.Delay(16, timeout.Token);
+                if (preview.Source is null) throw new InvalidOperationException(status.Text);
+                return Stopwatch.GetElapsedTime(started).TotalMilliseconds;
+            }
+
+            async Task Sample(string state, double? latency)
+            {
+                process.Refresh();
+                var cpu = process.TotalProcessorTime;
+                long started = Stopwatch.GetTimestamp();
+                int before = frames;
+                int arrived = Volatile.Read(ref arrivals);
+                await Task.Delay(TimeSpan.FromSeconds(30));
+                var wall = Stopwatch.GetElapsedTime(started).TotalSeconds;
+                int count = frames - before;
+                process.Refresh();
+                file.WriteLine(FormattableString.Invariant($"{state},{wall:F3},{count},{count / wall:F2},{(process.TotalProcessorTime - cpu).TotalSeconds:F3},{latency:F3},{Volatile.Read(ref arrivals) - arrived}"));
+            }
+        }
+        finally { Call(camera, "Deactivate"); host.Close(); }
+    }
+
+    private static async Task RecordTiling(string output, string profile)
+    {
+        string ready = Path.Combine(profile, "tiling-source.hwnd");
+        var start = new ProcessStartInfo(Environment.ProcessPath!) { WindowStyle = ProcessWindowStyle.Hidden };
+        start.ArgumentList.Add("tile-source");
+        start.ArgumentList.Add(ready);
+        using var source = Process.Start(start) ?? throw new InvalidOperationException("Could not start the tiling source.");
+        try
+        {
+            long handle = 0;
+            using var startup = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            while (!File.Exists(ready) || !long.TryParse(File.ReadAllText(ready), out handle)) await Task.Delay(50, startup.Token);
+            using var motion = Create("WindowTilingMotion");
+            var hwnd = new IntPtr(handle);
+            var initial = (System.Drawing.Rectangle)Type("WindowService").GetMethod("Bounds", Members)!.Invoke(null, [hwnd])!;
+            var left = new System.Drawing.Rectangle(initial.X, initial.Y, 330, 450);
+            var right = new System.Drawing.Rectangle(initial.X + 450, initial.Y - 60, 440, 540);
+            using var file = new StreamWriter(output) { AutoFlush = true };
+            file.WriteLine("Leg,PositionUpdates,FlightMs,PositionIntervalP50Ms,PositionIntervalP95Ms");
+            for (int leg = 0; leg < 10; leg++)
+            {
+                await Task.Delay(180);
+                long trigger = Stopwatch.GetTimestamp();
+                if (Call(motion, "Place", hwnd, leg % 2 == 0 ? right : left) is not true || OptionalField(motion, "flight") is not Window cover)
+                    throw new InvalidOperationException("Tiling did not start a thumbnail flight.");
+                var updates = new List<long>(64);
+                var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                var hook = new HwndSourceHook((IntPtr _, int message, IntPtr _, IntPtr _, ref bool _) =>
+                {
+                    if (message == 0x0047) updates.Add(Stopwatch.GetTimestamp());
+                    return IntPtr.Zero;
+                });
+                HwndSource.FromHwnd(new WindowInteropHelper(cover).Handle).AddHook(hook);
+                cover.Closed += (_, _) => closed.TrySetResult();
+                await closed.Task.WaitAsync(TimeSpan.FromSeconds(3));
+                var intervals = updates.Zip(updates.Skip(1), (a, b) => Stopwatch.GetElapsedTime(a, b).TotalMilliseconds).Order().ToArray();
+                double Percentile(double fraction) => intervals.Length == 0 ? double.NaN : intervals[(int)Math.Ceiling(intervals.Length * fraction) - 1];
+                file.WriteLine(FormattableString.Invariant($"{leg + 1},{updates.Count},{Stopwatch.GetElapsedTime(trigger).TotalMilliseconds:F3},{Percentile(.5):F3},{Percentile(.95):F3}"));
+            }
+        }
+        finally { if (!source.HasExited) source.Kill(); }
     }
 
     private static async Task<MediaPlayer> StartAudio(string profile)

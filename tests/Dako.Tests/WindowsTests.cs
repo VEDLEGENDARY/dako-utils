@@ -93,6 +93,7 @@ public sealed class WindowsTests(ITestOutputHelper output)
                     await CheckClipboardSaveWarningAsync();
                     await CheckClipboardWriteWarningAsync();
                     await CheckRecordingPresenceWithDialogAsync(theme);
+                    await CheckPermissionGuideLifetimeAsync();
                     completion.SetResult();
                 }
                 catch (Exception error) { completion.SetException(error); }
@@ -124,6 +125,20 @@ public sealed class WindowsTests(ITestOutputHelper output)
             var row = SettingsSchema.Rows(SettingsSchema.Action(ShellStrings.Text("IslandHoverDelay"), () => { },
                 keywords: ShellStrings.Text("IslandCloseDelay")));
             Assert.True(SettingsFrame.Matches(row, SettingsSchema.Title(row)!, "POINTEUR"));
+            var body = new ScrollViewer { Content = row };
+            var pane = Assert.IsType<DockPanel>(SettingsFrame.FeatureBody(body));
+            var searchArea = Assert.IsType<StackPanel>(pane.Children[0]);
+            var search = Assert.IsType<SearchField>(searchArea.Children[0]);
+            var matches = Assert.IsType<ListBox>(searchArea.Children[1]);
+            body.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
+            try
+            {
+                search.Editor.Text = "pointeur";
+                Assert.Single(matches.Items);
+                body.Content = SettingsSchema.Rows(SettingsSchema.Info(ShellStrings.Text("IslandDisplay")));
+                Assert.Empty(matches.Items);
+            }
+            finally { body.RaiseEvent(new RoutedEventArgs(FrameworkElement.UnloadedEvent)); }
         }
         finally { System.Globalization.CultureInfo.CurrentUICulture = previousCulture; }
     }
@@ -141,6 +156,32 @@ public sealed class WindowsTests(ITestOutputHelper output)
         var expected = Enumerable.Range(region.Y, region.Height)
             .SelectMany(row => source.Skip((row * width + region.X) * pixelSize).Take(region.Width * pixelSize));
         Assert.Equal(expected, actual);
+    }
+
+    private static async Task CheckPermissionGuideLifetimeAsync()
+    {
+        int polls = 0;
+        var granted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var guide = PermissionGuide.Show(Capability.Camera, () =>
+        {
+            polls++;
+            granted.TrySetResult();
+            return true;
+        });
+        var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        guide.Closed += (_, _) => closed.TrySetResult();
+        try
+        {
+            Assert.False(guide.ShowActivated);
+            guide.Hide();
+            await Task.Delay(1200);
+            Assert.Equal(0, polls);
+            guide.Show();
+            await granted.Task.WaitAsync(TimeSpan.FromSeconds(2));
+            await closed.Task.WaitAsync(TimeSpan.FromSeconds(2));
+            Assert.Equal(1, polls);
+        }
+        finally { if (!closed.Task.IsCompleted) guide.Close(); }
     }
 
     [Fact]

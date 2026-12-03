@@ -19,7 +19,12 @@ internal sealed class ArtworkTransition : Grid
         Children.Add(previous);
         Children.Add(current);
         IsVisibleChanged += (_, _) => { if (!IsVisible) ClearMotion(); };
-        Unloaded += (_, _) => ClearMotion();
+        Loaded += (_, _) => Theme.Environment.Changed += ClearMotion;
+        Unloaded += (_, _) =>
+        {
+            Theme.Environment.Changed -= ClearMotion;
+            ClearMotion();
+        };
     }
 
     internal ImageSource? Source

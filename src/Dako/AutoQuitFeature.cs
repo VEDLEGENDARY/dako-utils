@@ -62,14 +62,19 @@ internal sealed class AutoQuitFeature(Func<AppSettings> read, Action<AppSettings
     {
         get
         {
-            var panel = new StackPanel();
             var applications = new ListBox { DisplayMemberPath = nameof(AppItem.Name) };
             void Update() => applications.ItemsSource = read().AutoQuitApps.Order(StringComparer.OrdinalIgnoreCase)
                 .Select(path => new AppItem(Path.GetFileName(path), path)).ToArray();
-            panel.Children.Add(UtilityUi.Text(ShellStrings.Text("AutoQuitDescription")));
-            panel.Children.Add(applications);
-            System.Windows.Automation.AutomationProperties.SetName(applications, ShellStrings.Text("AutoQuitApps"));
-            panel.Children.Add(UtilityUi.Button(ShellStrings.Text("AutoQuitAddApp"), () =>
+            var listName = ShellStrings.Text("AutoQuitApps");
+            System.Windows.Automation.AutomationProperties.SetName(applications, listName);
+            Update();
+            return SettingsSchema.Rows(
+                SettingsSchema.Info(ShellStrings.Text("AutoQuitDescription")),
+                new SettingsSchema.Row(listName, () => applications),
+                SettingsSchema.Action(ShellStrings.Text("AutoQuitAddApp"), Add),
+                SettingsSchema.Action(ShellStrings.Text("AutoQuitRemoveApp"), Remove));
+
+            void Add()
             {
                 var dialog = new OpenFileDialog { Filter = "Windows applications (*.exe)|*.exe", CheckFileExists = true };
                 if (dialog.ShowDialog() == true)
@@ -78,17 +83,16 @@ internal sealed class AutoQuitFeature(Func<AppSettings> read, Action<AppSettings
                     save(read() with { AutoQuitApps = next });
                     Update();
                 }
-            }));
-            panel.Children.Add(UtilityUi.Button(ShellStrings.Text("AutoQuitRemoveApp"), () =>
+            }
+
+            void Remove()
             {
                 if (applications.SelectedItem is not AppItem selected) return;
                 var next = new HashSet<string>(read().AutoQuitApps, StringComparer.OrdinalIgnoreCase);
                 next.Remove(selected.Path);
                 save(read() with { AutoQuitApps = next });
                 Update();
-            }));
-            Update();
-            return panel;
+            }
         }
     }
 

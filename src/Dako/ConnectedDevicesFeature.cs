@@ -132,14 +132,15 @@ internal sealed class ConnectedDevicesFeature(Func<AppSettings> read, Action<App
     {
         get
         {
-            var panel = new StackPanel();
             var list = new ListBox();
             var status = UtilityUi.Text(string.Empty);
-            System.Windows.Automation.AutomationProperties.SetName(list, Text("DevicesTitle"));
-            panel.Children.Add(SettingsSchema.ToggleControl(Text("DevicesNotices"), read().AccessoryNotices,
-                value => save(read() with { AccessoryNotices = value })));
-            panel.Children.Add(status);
-            panel.Children.Add(list);
+            var title = Text("DevicesTitle");
+            System.Windows.Automation.AutomationProperties.SetName(list, title);
+            var panel = SettingsSchema.Rows(
+                SettingsSchema.Toggle(Text("DevicesNotices"), read().AccessoryNotices,
+                    value => save(read() with { AccessoryNotices = value })),
+                new SettingsSchema.Row(string.Empty, () => status),
+                new SettingsSchema.Row(title, () => list));
             bool watching = false;
             void Update()
             {

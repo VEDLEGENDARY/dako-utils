@@ -17,7 +17,6 @@ internal partial class IslandCameraPage : UserControl, IIslandPage
     private readonly Action<AppSettings> save;
     private IslandCamera? camera;
     private IDisposable? noFrames;
-    private Action<TimeSpan>? renderFrame;
     private static readonly TimeSpan FrameTimeout = TimeSpan.FromSeconds(8);
     private bool active;
     private bool scanning;
@@ -88,10 +87,8 @@ internal partial class IslandCameraPage : UserControl, IIslandPage
             if (camera != session) return;
             int queued = 0;
             var lastFrame = System.Diagnostics.Stopwatch.GetTimestamp();
-            Action<TimeSpan> show = null!;
-            show = _ =>
+            Action show = () =>
             {
-                MotionClock.Current.Stop(show);
                 Interlocked.Exchange(ref queued, 0);
                 if (camera != session || !IsVisible) return;
                 try
@@ -106,7 +103,6 @@ internal partial class IslandCameraPage : UserControl, IIslandPage
                 }
                 catch (Exception error) { ShowFailure(error); }
             };
-            renderFrame = show;
             session.FrameAvailable += QueueFrame;
             QueueFrame();
             WatchFrames();
@@ -114,11 +110,7 @@ internal partial class IslandCameraPage : UserControl, IIslandPage
             void QueueFrame()
             {
                 if (Interlocked.Exchange(ref queued, 1) != 0 || Dispatcher.HasShutdownStarted) return;
-                _ = Dispatcher.InvokeAsync(() =>
-                {
-                    if (camera == session && IsVisible) MotionClock.Current.Start(show);
-                    else Interlocked.Exchange(ref queued, 0);
-                }, DispatcherPriority.Render);
+                _ = Dispatcher.InvokeAsync(show, DispatcherPriority.Render);
             }
 
             void WatchFrames()
@@ -187,8 +179,6 @@ internal partial class IslandCameraPage : UserControl, IIslandPage
     {
         noFrames?.Dispose();
         noFrames = null;
-        if (renderFrame is { } tick) MotionClock.Current.Stop(tick);
-        renderFrame = null;
         var stop = camera;
         camera = null;
         try { stop?.Dispose(); }

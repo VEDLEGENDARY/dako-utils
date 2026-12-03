@@ -1,0 +1,4 @@
+State,WallSeconds,Frames,FrameRate,ProcessCpuSeconds,FirstFrameMs
+visible,30.003,622,20.73,7.609,997.028
+hidden,30.127,0,0.00,0.578,
+resumed,,,,,996.531

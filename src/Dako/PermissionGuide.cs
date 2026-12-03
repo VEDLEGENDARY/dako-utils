@@ -42,9 +42,15 @@ internal static class PermissionGuide
 
     internal static void Open(Capability capability, string uri)
     {
-        current?.Close();
         UtilityUi.ShellOpen(uri);
-        if (capability is not (Capability.Camera or Capability.Microphone or Capability.Notifications)) return;
+        if (capability is Capability.Camera or Capability.Microphone or Capability.Notifications)
+            Show(capability, () => Granted(capability));
+        else current?.Close();
+    }
+
+    internal static Window Show(Capability capability, Func<bool?> granted)
+    {
+        current?.Close();
         var title = Text(capability.ToString());
         var window = OverlayHost.Create(title, false, 330, 145);
         current = window;
@@ -71,7 +77,7 @@ internal static class PermissionGuide
         IDisposable? dismiss = null;
         void Check()
         {
-            if (Granted(capability) != true || !window.IsVisible) return;
+            if (!window.IsVisible || granted() != true) return;
             poll?.Dispose();
             poll = null;
             mark.Symbol = Icon.Check;
@@ -90,5 +96,6 @@ internal static class PermissionGuide
             if (current == window) current = null;
         };
         window.Show();
+        return window;
     }
 }
