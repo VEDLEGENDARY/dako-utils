@@ -134,6 +134,7 @@ internal static class MotionVisualChecks
         Action<TimeSpan>? advance = null;
         var clock = new FrameClock(action => advance = action, _ => advance = null);
         using var scope = MotionClock.UseDeterministicClock(clock);
+        Dako.Theme.ThemeService.UseBlueAccent = true;
         theme.Preview(1);
         Dako.Theme.Environment.PreviewMotion(MotionLevel.Full);
         try
@@ -209,6 +210,7 @@ internal static class MotionVisualChecks
         finally
         {
             Dako.Theme.Environment.PreviewMotion(null);
+            Dako.Theme.ThemeService.UseBlueAccent = false;
             theme.Preview(3);
         }
     }
