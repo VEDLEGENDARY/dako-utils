@@ -111,17 +111,21 @@ internal sealed class TrayApp : IDisposable
             new FeatureRegistration(BluetoothSleepFeature.Id, Text("FeatureBluetoothSleep"), "Utilities",
                 () => new BluetoothSleepFeature(() => settings, Save)));
 
+        LevelHud.TryIsland = (kind, value) => (features.Active(DynamicIslandFeature.Id) as DynamicIslandFeature)?.ShowLevel(kind, value) == true;
+        DakoDialogs.ToastAnchor = () => (features.Active(DynamicIslandFeature.Id) as DynamicIslandFeature)?.NoticeAnchor ?? flyout;
         try
         {
             settings = store.Load();
             if (store.CanRestoreContentBackup)
             {
-                if (MessageBox.Show(Text("ContentRestoreBackup"), Program.AppName, MessageBoxButton.YesNo,
-                    MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes)
-                    Try(() => settings = store.RestoreContentBackup());
+                Application.Current.Dispatcher.InvokeAsync(async () =>
+                {
+                    if (await DakoDialogs.Confirm(null, Text("ContentRestoreBackup"), Program.AppName) && !disposed)
+                        Try(() => Save(store.RestoreContentBackup(), refreshAll: true));
+                });
             }
             else if (store.ContentLoadError is not null)
-                MessageBox.Show(Text("ContentLoadError"), Program.AppName, MessageBoxButton.OK, MessageBoxImage.Error);
+                Application.Current.Dispatcher.InvokeAsync(() => DakoDialogs.Show(Text("ContentLoadError"), Program.AppName));
         }
         catch (Exception error)
         {
@@ -725,10 +729,9 @@ internal sealed class TrayApp : IDisposable
         (feature.Name.Contains(query, StringComparison.CurrentCultureIgnoreCase) ||
          feature.Tab.Contains(query, StringComparison.CurrentCultureIgnoreCase));
 
-    private void ApplyPreset(params string[] selected)
+    private async void ApplyPreset(params string[] selected)
     {
-        if (MessageBox.Show(preferences!, Text("PresetPrompt"), Program.AppName,
-            MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
+        if (await DakoDialogs.Confirm(preferences, Text("PresetPrompt"), Program.AppName) && !disposed)
             Save(settings with { InstalledFeatures = new System.Collections.Generic.HashSet<string>(selected, StringComparer.Ordinal) });
     }
 
@@ -745,11 +748,13 @@ internal sealed class TrayApp : IDisposable
     private void AddPermission(StackPanel panel, Capability capability, string? settingsUri)
     {
         var key = capability.ToString();
-        var inUse = System.Linq.Enumerable.Any(features.Catalog, entry =>
-            features.Active(entry.Id) is not null && Array.IndexOf(entry.RequiredCapabilities, capability) >= 0);
+        var usingFeatures = features.Catalog.Where(entry => features.Active(entry.Id) is not null &&
+            Array.IndexOf(entry.RequiredCapabilities, capability) >= 0).Select(entry => entry.Name).ToArray();
+        bool inUse = usingFeatures.Length > 0;
+        var granted = PermissionGuide.Granted(capability);
         var detail = Text(key + "Detail");
-        if (!inUse && capability != Capability.Startup)
-            detail += " " + Text("Unused");
+        if (inUse) detail += " " + string.Format(Text("PermissionGuideUsedBy"), string.Join(", ", usingFeatures));
+        else if (granted == true) detail += " " + Text("PermissionGuideUnusedGrant");
         var permission = new DockPanel();
         var dot = new Border { Width = 8, Height = 8,
             VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) };
@@ -761,10 +766,7 @@ internal sealed class TrayApp : IDisposable
         var card = SettingsCard(panel, key, permission);
         if (settingsUri is not null)
         {
-            var button = Button("OpenSettings", () => Process.Start(new ProcessStartInfo(settingsUri)
-            {
-                UseShellExecute = true
-            }));
+            var button = Button("OpenSettings", () => PermissionGuide.Open(capability, settingsUri));
             button.Margin = new Thickness(0, 9, 0, 0);
             System.Windows.Automation.AutomationProperties.SetName(button, $"{button.Content} · {Text(key)}");
             card.Children.Add(button);
@@ -888,15 +890,14 @@ internal sealed class TrayApp : IDisposable
         catch (Exception error)
         {
             SettingsStore.Log(error);
-            MessageBox.Show(error.Message, Program.AppName, MessageBoxButton.OK, MessageBoxImage.Error);
+            DakoDialogs.Show(error.Message, Program.AppName);
         }
     }
 
     private void ShowSaveError()
     {
         if (Interlocked.Exchange(ref pendingSaveError, null) is { } error)
-            MessageBox.Show(Text("SettingsSaveError") + Environment.NewLine + error.Message, Program.AppName,
-                MessageBoxButton.OK, MessageBoxImage.Error);
+            DakoDialogs.Show(Text("SettingsSaveError") + Environment.NewLine + error.Message, Program.AppName);
     }
 
     private ShelfFeature? ActiveShelf() => features.Active(ShelfFeature.Id) as ShelfFeature;
@@ -975,6 +976,8 @@ internal sealed class TrayApp : IDisposable
 
     public void Dispose()
     {
+        DakoDialogs.ToastAnchor = null;
+        LevelHud.TryIsland = null;
         if (disposed)
             return;
         disposed = true;

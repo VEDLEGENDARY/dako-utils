@@ -93,6 +93,7 @@ internal sealed class WindowTilingMotion : IDisposable
         {
             if (flight == cover) CloseFlight(alreadyClosed: true);
         };
+        var lastCoverBounds = initial;
         move = new SpringDriver(0, Tokens.Glide, progress =>
         {
             if (WindowService.ProcessId(source) != owner)
@@ -101,8 +102,13 @@ internal sealed class WindowTilingMotion : IDisposable
                 return;
             }
             var current = Between(initial, target, progress);
-            WindowStateHelper.PlacePhysical(cover, current);
-            if (!preview.UpdateTile(current.Size) || progress >= 1)
+            bool repaint = current != lastCoverBounds;
+            if (repaint)
+            {
+                WindowStateHelper.PlacePhysical(cover, current);
+                lastCoverBounds = current;
+            }
+            if (progress >= 1 || (repaint && !preview.UpdateTile(current.Size, initial.Size)))
             {
                 if (!WindowService.Place(source, target, true))
                 {

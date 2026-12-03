@@ -43,7 +43,7 @@ internal sealed class IslandActivityPicker : StackPanel
         foreach (var activity in Choices(All))
         {
             var fill = new Border { CornerRadius = new CornerRadius(8),
-                Background = new SolidColorBrush(Color.FromArgb(31, 255, 255, 255)) };
+                Background = Dako.ThemeInk.Brush("Island.Wash.Active") };
             choices.Children.Add(fill);
             buttons.Add(activity, (fill, Choice(activity, () => select(activity))));
         }

@@ -39,7 +39,7 @@ internal sealed class DisplaysFeature(Func<AppSettings> read, Action<AppSettings
         overlay?.Close();
     }
 
-    public FrameworkElement SettingsView => UtilityUi.Button(Dako.ShellStrings.Text("UtilityDisplaysOpenDisplays"), Open);
+    public FrameworkElement SettingsView => SettingsSchema.Command(Dako.ShellStrings.Text("UtilityDisplaysOpenDisplays"), Open);
     internal void Open() => UtilityUi.Show(overlay, Dako.ShellStrings.Text("FeatureDisplays"), 475, 390, Build, window =>
     {
         overlay = window;
@@ -73,7 +73,10 @@ internal sealed class DisplaysFeature(Func<AppSettings> read, Action<AppSettings
                 return;
             await Task.Run(() => DisplayBrightness.Set(target, level));
             if (revision == lifetime)
+            {
                 brightnessChanged?.Invoke(target with { Level = level });
+                LevelHud.Show(LevelKind.Brightness, level);
+            }
         }
         catch (Exception error) { SettingsStore.Log(error); }
         finally { brightnessBusy = false; }
@@ -154,6 +157,7 @@ internal sealed class DisplaysFeature(Func<AppSettings> read, Action<AppSettings
                 list.ItemsSource = items.Select(item => item == target ? updated : item).ToArray();
                 list.SelectedItem = updated;
                 map.Pulse();
+                LevelHud.Show(LevelKind.Volume, level);
             }
             catch (Exception error) { status.Text = error.Message; }
             finally { busy = false; }
@@ -199,7 +203,7 @@ internal sealed class DisplaysFeature(Func<AppSettings> read, Action<AppSettings
     private FrameworkElement BuildBrightness(Window owner)
     {
         var root = new StackPanel { Margin = new Thickness(15) };
-        root.Children.Add(UtilityUi.Toggle(ShellStrings.Text("IslandBrightnessEnable"), read().IslandBrightnessEnabled,
+        root.Children.Add(SettingsSchema.ToggleControl(ShellStrings.Text("IslandBrightnessEnable"), read().IslandBrightnessEnabled,
             enabled => save(read() with { IslandBrightnessEnabled = enabled })));
         root.Children.Add(UtilityUi.Text(Dako.ShellStrings.Text("FeatureDisplays"), 17));
         var status = UtilityUi.Text(Dako.ShellStrings.Text("UtilityDisplaysLookingForBrightnessControls"));

@@ -5,13 +5,14 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Shapes;
+using Dako.Motion;
 using static Dako.ShellStrings;
 
 namespace Dako;
 
 internal sealed class IslandCompactCalendar : Grid
 {
-    private static readonly Brush Mint = new SolidColorBrush(Color.FromRgb(0, 199, 190));
+    private static readonly Brush Mint = Dako.ThemeInk.Brush("Status.Success");
     private readonly ColumnDefinition center = new();
     private readonly ColumnDefinition trailing = new();
     private readonly double centerWidth;
@@ -25,6 +26,8 @@ internal sealed class IslandCompactCalendar : Grid
     private readonly Image download;
     private readonly Path agentMark;
     private readonly IslandCompactArtwork music = new();
+    private readonly ColorSpring eventInk;
+    private FrameworkElement? activeMark;
     private readonly TextBlock title = new() { FontSize = 11, FontWeight = FontWeights.SemiBold, Foreground = Dako.ThemeInk.Island,
         TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
     private readonly Dako.Controls.RollingText clock = new(fontSize: 13, lineHeight: 17, weight: FontWeights.Medium);
@@ -36,6 +39,8 @@ internal sealed class IslandCompactCalendar : Grid
     internal IslandCompactCalendar(double width, double height, Func<double, double, double> edgeInset,
         Image downloadIcon, Action openEvent, Action<IslandCompactActivity> openCompanion)
     {
+        eventInk = new ColorSpring(this, ThemeInk.Color("Accent"));
+        dot.Fill = readingDot.Fill = eventInk.Brush;
         centerWidth = width;
         inset = edgeInset(9, 0);
         Height = height;
@@ -57,6 +62,7 @@ internal sealed class IslandCompactCalendar : Grid
         marks.Children.Add(music);
         agentMark = IslandCompactAgent.CreateMark(edgeInset);
         marks.Children.Add(agentMark);
+        foreach (FrameworkElement mark in marks.Children) mark.Opacity = 0;
         left = Wing(marks, () =>
         {
             if (shownCompanion == IslandCompactActivity.None) openEvent();
@@ -75,7 +81,7 @@ internal sealed class IslandCompactCalendar : Grid
 
     internal static Ellipse CreateDot(double gap) => new()
     {
-        Width = 6, Height = 6, Stroke = new SolidColorBrush(Color.FromArgb(128, 255, 255, 255)),
+        Width = 6, Height = 6, Stroke = Dako.ThemeInk.Brush("Island.LabelSecondary"),
         StrokeThickness = .5, Margin = new Thickness(0, 0, gap, 0)
     };
 
@@ -119,8 +125,7 @@ internal sealed class IslandCompactCalendar : Grid
     internal double Update(IslandCalendarCountdown countdown, DateTime now, int leadMinutes, double sideRoom,
         IslandCompactActivity companion, MediaSnapshot? track)
     {
-        if (Countdown?.Event.CalendarColor != countdown.Event.CalendarColor)
-            dot.Fill = readingDot.Fill = new SolidColorBrush(countdown.Event.CalendarColor);
+        eventInk.Retarget(Theme.Environment.ContrastActive ? ThemeInk.Color("Label.Primary") : countdown.Event.CalendarColor);
         Countdown = countdown;
         title.Text = countdown.Event.Title;
         string clockValue = ClockValue(countdown, now);
@@ -134,18 +139,22 @@ internal sealed class IslandCompactCalendar : Grid
         center.Width = new GridLength(wing > 0 ? centerWidth : 0);
         trailing.Width = wing > 0 ? new GridLength(1, GridUnitType.Star) : GridLength.Auto;
         eventName.HorizontalAlignment = wing > 0 ? HorizontalAlignment.Right : HorizontalAlignment.Stretch;
-        eventName.Visibility = paired ? Visibility.Collapsed : Visibility.Visible;
-        download.Visibility = shownCompanion == IslandCompactActivity.Downloads ? Visibility.Visible : Visibility.Collapsed;
-        music.Visibility = shownCompanion == IslandCompactActivity.Music ? Visibility.Visible : Visibility.Collapsed;
-        agentMark.Visibility = shownCompanion == IslandCompactActivity.Agents ? Visibility.Visible : Visibility.Collapsed;
-        if (music.Visibility == Visibility.Visible)
-            music.Show(track?.Artwork);
-        readingDot.Visibility = paired ? Visibility.Visible : Visibility.Collapsed;
+        ShowMark(shownCompanion switch
+        {
+            IslandCompactActivity.Downloads => download,
+            IslandCompactActivity.Music => music,
+            IslandCompactActivity.Agents => agentMark,
+            _ => eventName
+        });
+        if (shownCompanion == IslandCompactActivity.Music) music.Show(track?.Artwork);
+        readingDot.Opacity = paired ? 1 : 0;
+        readingDot.Width = paired ? 6 : 0;
+        readingDot.Margin = paired ? new Thickness(0, 0, 4, 0) : new Thickness(0);
         readings.HorizontalAlignment = paired ? HorizontalAlignment.Right : HorizontalAlignment.Left;
         readings.Margin = new Thickness(wing > 0 ? 4 : 6, 0, inset, 0);
         double readingWidth = Measure(ClockShape(countdown, leadMinutes), 13, FontWeights.Medium) + inset + 4;
         double timeWidth = Measure(eventTime.Text, 11, FontWeights.Medium) + 4;
-        eventTime.Visibility = !paired && wing >= readingWidth + timeWidth ? Visibility.Visible : Visibility.Collapsed;
+        if (paired || wing < readingWidth + timeWidth) eventTime.Text = string.Empty;
 
         var label = EventLabel(countdown) + ", " + clockValue;
         AutomationProperties.SetName(right, label);
@@ -153,6 +162,22 @@ internal sealed class IslandCompactCalendar : Grid
         right.ToolTip = countdown.Event.Title;
         left.ToolTip = paired ? IslandActivityPicker.Title(shownCompanion) : countdown.Event.Title;
         return wing;
+    }
+
+    private void ShowMark(FrameworkElement next)
+    {
+        if (activeMark == next) return;
+        if (IsVisible && IsLoaded)
+        {
+            if (activeMark is not null) MotionEffects.Opacity(activeMark, 0);
+            MotionEffects.Opacity(next, 1);
+        }
+        else
+        {
+            if (activeMark is not null) activeMark.Opacity = 0;
+            next.Opacity = 1;
+        }
+        activeMark = next;
     }
 
     private static string TargetTime(IslandCalendarCountdown countdown) =>

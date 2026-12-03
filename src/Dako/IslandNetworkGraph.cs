@@ -12,8 +12,8 @@ internal sealed class IslandNetworkGraph : FrameworkElement
     private double ceiling = 1;
     private string label = "";
     private bool showScale = true;
-    internal Color PrimaryColor { get; init; } = Color.FromRgb(10, 132, 255);
-    internal Color SecondaryColor { get; init; } = Color.FromRgb(50, 215, 75);
+    internal Color PrimaryColor { get; init; } = Dako.ThemeInk.Color("Accent");
+    internal Color SecondaryColor { get; init; } = Dako.ThemeInk.Color("Status.Success");
     internal IslandNetworkGraph() { Height = 38; IsHitTestVisible = false; }
     internal void Set(double?[] download, double?[] upload, Func<double, string> format,
         NetworkSpeedUnit unit = NetworkSpeedUnit.Bytes, bool showScale = true, double? maxValue = null)
@@ -41,15 +41,15 @@ internal sealed class IslandNetworkGraph : FrameworkElement
     protected override void OnRender(DrawingContext context)
     {
         double baseline = Math.Max(.5, ActualHeight - .5);
-        context.DrawLine(new Pen(new SolidColorBrush(Color.FromArgb(43, 255, 255, 255)), 1), new Point(0, baseline), new Point(ActualWidth, baseline));
+        context.DrawLine(new Pen(Dako.ThemeInk.Brush("Island.Wash.Guide"), 1), new Point(0, baseline), new Point(ActualWidth, baseline));
         Draw(download, PrimaryColor, .16);
         Draw(upload, SecondaryColor, .08);
         if (!showScale) return;
-        var scale = new Pen(new SolidColorBrush(Color.FromArgb(61, 255, 255, 255)), 1) { DashStyle = new DashStyle([2, 3], 0) };
+        var scale = new Pen(Dako.ThemeInk.Brush("Island.Wash.Guide"), 1) { DashStyle = new DashStyle([2, 3], 0) };
         context.DrawLine(scale, new Point(0, .5), new Point(ActualWidth, .5));
         var text = new FormattedText(label, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, new Typeface(FontFamilyName), 9,
-            new SolidColorBrush(Color.FromArgb(153, 255, 255, 255)), VisualTreeHelper.GetDpi(this).PixelsPerDip);
-        context.DrawRoundedRectangle(new SolidColorBrush(Color.FromArgb(230, 35, 35, 35)), null, new Rect(0, -text.Height / 2, text.Width + 6, text.Height), 3, 3);
+            Dako.ThemeInk.Brush("Island.LabelSecondary"), VisualTreeHelper.GetDpi(this).PixelsPerDip);
+        context.DrawRoundedRectangle(Dako.ThemeInk.Brush("Glass.PlateSolid"), null, new Rect(0, -text.Height / 2, text.Width + 6, text.Height), 3, 3);
         context.DrawText(text, new Point(3, -text.Height / 2));
 
         void Draw(double?[] values, Color color, double fillOpacity)

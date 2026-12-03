@@ -36,7 +36,7 @@ internal static class UtilityUi
             catch (Exception error)
             {
                 SettingsStore.Log(error);
-                MessageBox.Show(error.Message, Program.AppName);
+                DakoDialogs.Show(error.Message, Program.AppName);
             }
         };
         return button;

@@ -16,7 +16,7 @@ internal sealed class IslandPreferenceSwitch : CheckBox
     {
         this.motion = motion ?? (() => Theme.Environment.Motion == Dako.Motion.MotionLevel.Full);
         Style = OverlayHost.ShellStyle("IslandPreferenceSwitch");
-        color = new Dako.Motion.ColorSpring(this, Color.FromRgb(91, 91, 96), this.motion);
+        color = new Dako.Motion.ColorSpring(this, Dako.ThemeInk.Color("Island.NeutralMuted"), this.motion);
         Background = color.Brush;
         Checked += (_, _) => Refresh(true);
         Unchecked += (_, _) => Refresh(true);
@@ -38,7 +38,7 @@ internal sealed class IslandPreferenceSwitch : CheckBox
         double current = offset.X;
         offset.BeginAnimation(TranslateTransform.XProperty, null);
         offset.X = target;
-        var ink = IsChecked == true ? Color.FromRgb(10, 132, 255) : Color.FromRgb(91, 91, 96);
+        var ink = IsChecked == true ? Dako.ThemeInk.Color("Accent") : Dako.ThemeInk.Color("Island.NeutralMuted");
         if (animate && IsLoaded && IsVisible && motion())
         {
             color.Retarget(ink);

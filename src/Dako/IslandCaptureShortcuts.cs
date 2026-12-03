@@ -68,7 +68,7 @@ internal sealed class IslandRecordingShortcut : IslandControlToggleTile
         var state = watched?.State;
         IsEnabled = state is { Busy: false } && !pending;
         Refresh(state?.Recording == true, state?.Recording == true ? "stopRecording" : "recording",
-            Color.FromRgb(255, 69, 58), whiteInk: true);
+            Dako.ThemeInk.Color("Recording.Signal"), whiteInk: true);
         AutomationProperties.SetHelpText(this, state is null ? Text("IslandControlUnavailable")
             : Text(state.Value.Recording ? "IslandStopRecording" : "IslandScreenRecording"));
     }

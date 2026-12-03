@@ -23,11 +23,11 @@ internal class IslandControlToggleTile : Button
         if (Content is StackPanel { Children.Count: > 0 } content && content.Children[0] is Border circle &&
             circle.Child is IconMorph image)
         {
-            var to = active ? accent ?? Color.FromRgb(255, 214, 10) : Color.FromArgb(19, 255, 255, 255);
+            var to = active ? accent ?? Dako.ThemeInk.Color("Status.Warning") : Dako.ThemeInk.Color("Island.Wash.Subtle");
             fill ??= new Dako.Motion.ColorSpring(this, (circle.Background as SolidColorBrush)?.Color ?? Colors.Transparent);
             circle.Background = fill.Brush;
             fill.Retarget(to);
-            var ink = active ? whiteInk ? Dako.ThemeInk.Island : Dako.ThemeInk.Selected : new SolidColorBrush(Color.FromArgb(217, 255, 255, 255));
+            var ink = active ? whiteInk ? Dako.ThemeInk.Island : Dako.ThemeInk.Selected : Dako.ThemeInk.Brush("Island.Label");
             if (symbol is not null) image.Symbol = IconRegistry.ForIsland(symbol);
             if (!active || Theme.Environment.ContrastActive)
                 image.SetResourceReference(IconMorph.InkProperty, "Island.Label");

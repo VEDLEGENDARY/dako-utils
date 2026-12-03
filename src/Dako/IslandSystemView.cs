@@ -146,7 +146,7 @@ internal sealed class IslandSystemView : Panel
             Height = 72;
             var body = new StackPanel { Margin = new Thickness(12, 0, 12, 0), VerticalAlignment = VerticalAlignment.Center };
             var title = new DockPanel();
-            var secondary = new SolidColorBrush(Color.FromArgb(153, 255, 255, 255));
+            var secondary = Dako.ThemeInk.Brush("Island.LabelSecondary");
             icon = IslandControlTile.Icon(Symbol(kind), secondary);
             normalIcon = icon.Source;
             if (kind == IslandMetricKind.Battery) externalPowerIcon = IslandControlTile.Icon("batteryExternal", secondary).Source;
@@ -229,9 +229,9 @@ internal sealed class IslandSystemView : Panel
 
     private sealed class LevelMeter : FrameworkElement
     {
-        private static readonly Brush Track = Brush(Color.FromArgb(36, 255, 255, 255));
-        private static readonly Color Normal = Color.FromArgb(230, 255, 255, 255);
-        private static readonly Color Alert = Color.FromArgb(230, 255, 159, 10);
+        private static readonly Brush Track = Brush(Dako.ThemeInk.Color("Island.Wash.Active"));
+        private static readonly Color Normal = Dako.ThemeInk.Color("Island.Label");
+        private static readonly Color Alert = Dako.ThemeInk.Color("Status.Warning");
         private readonly ColorSpring ink;
         private readonly SpringDriver motion;
         private readonly SpringDriver peak;

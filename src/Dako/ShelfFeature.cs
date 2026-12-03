@@ -65,7 +65,7 @@ internal sealed class ShelfFeature(HotkeyService hotkeys, Func<AppSettings> read
         {
             var panel = new StackPanel();
             panel.Children.Add(UtilityUi.Button(Text("ShelfOpen"), Open));
-            panel.Children.Add(UtilityUi.Toggle(Text("ShelfShowDropZone"),
+            panel.Children.Add(SettingsSchema.ToggleControl(Text("ShelfShowDropZone"),
                 read().ShelfShowDropZone, enabled => save(read() with { ShelfShowDropZone = enabled })));
             return panel;
         }

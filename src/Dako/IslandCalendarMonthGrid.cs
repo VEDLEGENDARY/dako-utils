@@ -8,116 +8,167 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Shapes;
+using Dako.Controls;
+using Dako.Motion;
+using static Dako.ShellStrings;
 
 namespace Dako;
 
 internal sealed class IslandCalendarMonthGrid : Grid
 {
-    private readonly Action<DateTime> select;
-    private readonly bool shellTheme;
+    private readonly SelectionPill selection = new() { HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
+    private readonly TextBlock[] weekdays = new TextBlock[7];
+    private readonly DayCell[] cells = new DayCell[42];
+    private readonly TranslateTransform travel = new();
+    private readonly SpringDriver slide;
     private (DateTime Month, DateTime? Selected, DateTime Today, double Height, IReadOnlyList<IslandAppointment> Items)? rendered;
 
     internal IslandCalendarMonthGrid(Action<DateTime> select, bool shellTheme = false)
     {
-        this.select = select;
-        this.shellTheme = shellTheme;
+        ClipToBounds = true;
+        RenderTransform = travel;
+        slide = new SpringDriver(0, Tokens.Settle, x => travel.X = x, .05);
+        IsVisibleChanged += (_, _) => { if (!IsVisible) slide.SnapTo(0); };
+        Unloaded += (_, _) => slide.SnapTo(0);
         PreviewKeyDown += (_, args) => IslandCalendarDayNavigation.Handle(this, args);
+        for (int column = 0; column < 7; column++)
+        {
+            ColumnDefinitions.Add(new ColumnDefinition());
+            var heading = weekdays[column] = new TextBlock { TextAlignment = TextAlignment.Center };
+            heading.SetResourceReference(FrameworkElement.StyleProperty, "Type.Caption");
+            heading.SetResourceReference(TextBlock.ForegroundProperty, shellTheme ? "Label.Secondary" : "Island.LabelSecondary");
+            SetColumn(heading, column);
+            Children.Add(heading);
+        }
+        RowDefinitions.Add(new RowDefinition { Height = new GridLength(14) });
+        for (int index = 0; index < 6; index++) RowDefinitions.Add(new RowDefinition());
+        selection.SetResourceReference(Border.BackgroundProperty, "ShellSelection");
+        selection.SetResourceReference(Border.CornerRadiusProperty, "Radius.Control");
+        SetColumnSpan(selection, 7);
+        SetRowSpan(selection, 7);
+        Children.Add(selection);
+        for (int index = 0; index < 42; index++)
+        {
+            var cell = cells[index] = new DayCell(select, shellTheme);
+            SetRow(cell.Button, 1 + index / 7);
+            SetColumn(cell.Button, index % 7);
+            Children.Add(cell.Button);
+        }
+        SizeChanged += (_, _) => MoveSelection();
     }
 
     internal void Update(DateTime month, DateTime? selected, DateTime now, IReadOnlyList<IslandAppointment> events, double height)
     {
-        var first = IslandCalendar.WeekStart(new DateTime(month.Year, month.Month, 1));
-        var display = (new DateTime(month.Year, month.Month, 1), selected?.Date, now.Date, height, events);
-        if (rendered == display)
-            return;
+        var firstMonth = new DateTime(month.Year, month.Month, 1);
+        var first = IslandCalendar.WeekStart(firstMonth);
+        var display = (firstMonth, selected?.Date, now.Date, height, events);
+        if (rendered == display) return;
+        var previousMonth = rendered?.Month;
+        var focused = IsKeyboardFocusWithin && Keyboard.FocusedElement is Button { Tag: DateTime date } ? date : (DateTime?)null;
         rendered = display;
-
-        DateTime? focused = IsKeyboardFocusWithin && Keyboard.FocusedElement is Button { Tag: DateTime focusedDate } ? focusedDate : null;
-        Button? replacement = null;
         Height = height;
         double rowHeight = Math.Min(30, Math.Max(16, Math.Floor((height - 14) / 6)));
-        double circle = Math.Min(24, rowHeight - 3);
-        Children.Clear();
-        RowDefinitions.Clear();
-        ColumnDefinitions.Clear();
-        for (int column = 0; column < 7; column++)
-            ColumnDefinitions.Add(new ColumnDefinition());
-        RowDefinitions.Add(new RowDefinition { Height = new GridLength(14) });
-        for (int row = 0; row < 6; row++)
-            RowDefinitions.Add(new RowDefinition { Height = new GridLength(rowHeight) });
-        for (int column = 0; column < 7; column++)
-        {
-            var label = new TextBlock { Text = StringInfo.GetNextTextElement(CultureInfo.CurrentUICulture.DateTimeFormat.GetAbbreviatedDayName(first.AddDays(column).DayOfWeek)),
-                FontSize = 9, FontWeight = FontWeights.Medium, TextAlignment = TextAlignment.Center };
-            if (shellTheme)
-                label.SetResourceReference(TextBlock.ForegroundProperty, "Label.Secondary");
-            else
-                label.Foreground = new SolidColorBrush(Color.FromArgb(115, 255, 255, 255));
-            SetColumn(label, column);
-            Children.Add(label);
-        }
+        for (int index = 1; index < RowDefinitions.Count; index++) RowDefinitions[index].Height = new GridLength(rowHeight);
+        for (int i = 0; i < weekdays.Length; i++)
+            weekdays[i].Text = StringInfo.GetNextTextElement(CultureInfo.CurrentUICulture.DateTimeFormat.GetAbbreviatedDayName(first.AddDays(i).DayOfWeek));
         var agenda = CalendarIndex.For(events);
-        for (int index = 0; index < 42; index++)
+        Button? replacement = null;
+        for (int i = 0; i < cells.Length; i++)
         {
-            var date = first.AddDays(index);
-            bool today = date.Date == now.Date;
-            bool chosen = selected?.Date == date.Date;
-            bool inMonth = date.Month == month.Month && date.Year == month.Year;
-            var colors = agenda.On(date).Select(item => item.CalendarColor).Distinct().Take(3).ToArray();
-            var content = new StackPanel { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
-            var number = new TextBlock { Text = date.Day.ToString(CultureInfo.CurrentCulture), FontSize = Math.Min(11, circle * .62),
-                FontWeight = today || chosen ? FontWeights.Bold : FontWeights.Medium,
-                HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-            var dateBadge = new Border { Width = circle, Height = circle, CornerRadius = new CornerRadius(circle / 2), Child = number };
-            if (shellTheme)
-            {
-                number.SetResourceReference(TextBlock.ForegroundProperty, chosen ? "Accent.Text" :
-                    today ? "Selection.Text" : inMonth ? "Label.Primary" : "Label.Secondary");
-                if (chosen || today)
-                    dateBadge.SetResourceReference(Border.BackgroundProperty, chosen ? "Accent" : "ShellSelection");
-                if (today && !chosen)
-                {
-                    dateBadge.BorderThickness = new Thickness(1);
-                    dateBadge.SetResourceReference(Border.BorderBrushProperty, "Selection.Stroke");
-                }
-            }
-            else
-            {
-                dateBadge.Background = today ? new SolidColorBrush(Color.FromRgb(255, 92, 99)) : chosen ? Dako.ThemeInk.Island : Brushes.Transparent;
-                dateBadge.BorderBrush = chosen && today ? new SolidColorBrush(Color.FromArgb(204, 255, 255, 255)) : Brushes.Transparent;
-                dateBadge.BorderThickness = new Thickness(chosen && today ? 1.5 : 0);
-                number.Foreground = chosen && !today ? Dako.ThemeInk.Selected :
-                    new SolidColorBrush(Color.FromArgb(today || inMonth ? (byte)255 : (byte)102, 255, 255, 255));
-            }
-            content.Children.Add(dateBadge);
-            var dots = new StackPanel { Height = 3, Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
-            for (int color = 0; color < colors.Length; color++)
-            {
-                var dot = new Ellipse { Width = 3, Height = 3, Margin = new Thickness(color == 0 ? 0 : 2, 0, 0, 0),
-                    IsHitTestVisible = false };
-                if (shellTheme)
-                    dot.SetResourceReference(Shape.FillProperty, "Label.Primary");
-                else
-                    dot.Fill = new SolidColorBrush(colors[color]);
-                dots.Children.Add(dot);
-            }
-            content.Children.Add(dots);
-            var button = new Button { Content = content, Tag = date, Height = rowHeight,
-                Style = OverlayHost.ShellStyle(shellTheme ? "ShellButton" : "CalendarMonthDayButton"), Padding = new Thickness(0) };
-            if (shellTheme)
-                button.Background = button.BorderBrush = Brushes.Transparent;
-            AutomationProperties.SetName(button, date.ToString("D", CultureInfo.CurrentUICulture));
-            AutomationProperties.SetItemStatus(button, string.Join(", ", new[] { today ? ShellStrings.Text("IslandCalendarToday") : string.Empty,
-                colors.Length > 0 ? ShellStrings.Text("IslandCalendarHasEvents") : string.Empty,
-                chosen ? ShellStrings.Text("IslandCalendarSelectedDay") : string.Empty }.Where(value => value.Length > 0)));
-            button.ToolTip = date.ToString("D", CultureInfo.CurrentUICulture);
-            button.Click += (_, _) => select(date);
-            SetRow(button, 1 + index / 7);
-            SetColumn(button, index % 7);
-            Children.Add(button);
-            if (focused == date)
-                replacement = button;
+            var day = first.AddDays(i);
+            var cell = cells[i];
+            cell.Update(day, day == now.Date, day == selected?.Date, day.Month == month.Month, rowHeight, agenda.On(day));
+            if (focused == day) replacement = cell.Button;
         }
-        replacement?.Focus();
+        if (replacement is not null && !replacement.IsKeyboardFocused) replacement.Focus();
+        MoveSelection();
+        if (previousMonth is { } prior && prior != firstMonth && IsVisible && IsLoaded)
+        {
+            if (Theme.Environment.Motion == MotionLevel.Full && !Theme.Environment.ContrastActive)
+            {
+                double velocity = slide.Velocity;
+                if (Math.Abs(slide.Value) < .05) slide.SnapTo(firstMonth < prior ? -12 : 12);
+                slide.To(0, velocity: velocity);
+            }
+            else MotionEffects.Enter(this);
+        }
+    }
+
+    private void MoveSelection()
+    {
+        var selected = rendered?.Selected;
+        if (selected is null) { selection.Move(Rect.Empty); return; }
+        foreach (var cell in cells)
+        {
+            if (!Equals(cell.Button.Tag, selected) || cell.Button.ActualWidth <= 0) continue;
+            selection.Move(new Rect(cell.Button.TranslatePoint(new Point(), this), cell.Button.RenderSize));
+            return;
+        }
+        selection.Move(Rect.Empty);
+    }
+
+    private sealed class DayCell
+    {
+        private readonly Border badge = new() { BorderThickness = new Thickness(1) };
+        private readonly TextBlock digit = new() { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+        private readonly Ellipse[] dots = new Ellipse[3];
+        private readonly ColorSpring[] inks = new ColorSpring[3];
+        private readonly bool shellTheme;
+        private DateTime? shownToday;
+        internal Button Button { get; }
+
+        internal DayCell(Action<DateTime> select, bool shellTheme)
+        {
+            this.shellTheme = shellTheme;
+            var content = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+            badge.Child = digit;
+            content.Children.Add(badge);
+            var row = new StackPanel { Orientation = Orientation.Horizontal, Height = 3, HorizontalAlignment = HorizontalAlignment.Center };
+            for (int i = 0; i < dots.Length; i++)
+            {
+                var dot = dots[i] = new Ellipse { Width = 3, Height = 3,
+                    Margin = new Thickness(i == 0 ? 0 : 2, 0, 0, 0), Opacity = 0, IsHitTestVisible = false };
+                inks[i] = new ColorSpring(dot, Colors.Transparent);
+                dot.Fill = inks[i].Brush;
+                row.Children.Add(dot);
+            }
+            content.Children.Add(row);
+            Button = new Button { Content = content, Padding = new Thickness(0),
+                Style = OverlayHost.ShellStyle(shellTheme ? "ShellButton" : "CalendarMonthDayButton") };
+            Button.Background = Button.BorderBrush = Brushes.Transparent;
+            Button.Click += (_, _) => { if (Button.Tag is DateTime day) select(day); };
+        }
+
+        internal void Update(DateTime date, bool today, bool chosen, bool inMonth, double rowHeight, IReadOnlyList<IslandAppointment> events)
+        {
+            Button.Tag = date;
+            Button.Height = rowHeight;
+            var size = Math.Min(24, rowHeight - 3);
+            badge.Width = badge.Height = size;
+            badge.CornerRadius = new CornerRadius(size / 2);
+            digit.Text = date.Day.ToString(CultureInfo.CurrentCulture);
+            digit.FontSize = Math.Min(11, size * .62);
+            digit.FontWeight = today || chosen ? FontWeights.Bold : FontWeights.Medium;
+            digit.SetResourceReference(TextBlock.ForegroundProperty,
+                chosen ? "Selection.Text" : inMonth ? shellTheme ? "Label.Primary" : "Island.Label" : "Label.Secondary");
+            if (today) badge.SetResourceReference(Border.BorderBrushProperty, "Focus.Stroke");
+            else badge.BorderBrush = Brushes.Transparent;
+            if (today && shownToday != date && Button.IsLoaded && Button.IsVisible) MotionEffects.Enter(badge);
+            shownToday = today ? date : null;
+            var colors = events.Select(entry => entry.CalendarColor).Distinct().Take(3).ToArray();
+            for (int i = 0; i < dots.Length; i++)
+            {
+                bool show = i < colors.Length;
+                inks[i].Retarget(show ? Theme.Environment.ContrastActive || shellTheme ? ThemeInk.Color("Label.Primary") : colors[i] : Colors.Transparent);
+                if (Button.IsVisible && Button.IsLoaded) MotionEffects.Opacity(dots[i], show ? 1 : 0);
+                else dots[i].Opacity = show ? 1 : 0;
+            }
+            var label = date.ToString("D", CultureInfo.CurrentUICulture);
+            AutomationProperties.SetName(Button, label);
+            AutomationProperties.SetItemStatus(Button, string.Join(", ", new[] { today ? Text("IslandCalendarToday") : "",
+                colors.Length > 0 ? Text("IslandCalendarHasEvents") : "", chosen ? Text("IslandCalendarSelectedDay") : "" }
+                .Where(value => value.Length > 0)));
+            Button.ToolTip = label;
+        }
     }
 }

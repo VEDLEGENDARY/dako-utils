@@ -24,7 +24,7 @@ internal sealed class IslandNetworkView : StackPanel
         var defaults = new AppSettings();
         this.readSettings = readSettings ?? (() => defaults);
         var heading = new StackPanel { Orientation = Orientation.Horizontal };
-        var icon = IslandControlTile.Icon("speedTest", new SolidColorBrush(Color.FromRgb(10, 132, 255)));
+        var icon = IslandControlTile.Icon("speedTest", Dako.ThemeInk.Brush("Accent"));
         icon.Width = icon.Height = 18;
         icon.Margin = new Thickness(0, 8, 8, 0);
         icon.VerticalAlignment = VerticalAlignment.Top;
@@ -80,7 +80,7 @@ internal sealed class IslandNetworkView : StackPanel
     }
 
     private static Border Card(UIElement child) => new() { Child = child, Padding = new Thickness(12), CornerRadius = new CornerRadius(18),
-        Background = new SolidColorBrush(Color.FromArgb(19, 255, 255, 255)), Margin = new Thickness(0, 0, 0, 10) };
+        Background = Dako.ThemeInk.Brush("Island.Wash.Subtle"), Margin = new Thickness(0, 0, 0, 10) };
     private static TextBlock Label(string text, double size, FontWeight? weight = null) => new()
         { Text = text, FontSize = size, FontWeight = weight ?? FontWeights.Normal, Foreground = Dako.ThemeInk.Island };
 }

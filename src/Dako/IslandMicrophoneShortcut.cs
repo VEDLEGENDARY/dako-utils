@@ -50,7 +50,7 @@ internal sealed class IslandMicrophoneShortcut : IslandControlToggleTile
         if (!IsLoaded || !IsVisible) return;
         var muted = available() ? snapshot?.MicrophonesMuted : null;
         IsEnabled = muted is not null;
-        Refresh(muted == true, muted == true ? "microphoneMuted" : "microphone", Color.FromRgb(255, 69, 58), whiteInk: true);
+        Refresh(muted == true, muted == true ? "microphoneMuted" : "microphone", Dako.ThemeInk.Color("Recording.Signal"), whiteInk: true);
         var title = Text(muted == true ? "IslandUnmuteMicrophone" : "IslandMuteMicrophone");
         if (displayedTitle != title)
         {

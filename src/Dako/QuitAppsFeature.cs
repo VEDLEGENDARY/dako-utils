@@ -19,7 +19,7 @@ internal sealed class QuitAppsFeature(HotkeyService hotkeys, Func<IntPtr> lastAp
         shortcut?.Dispose();
         shortcut = null;
     }
-    public FrameworkElement SettingsView => UtilityUi.Button(Dako.ShellStrings.Text("UtilityQuitAppsOpenQuitApps"), Open);
+    public FrameworkElement SettingsView => SettingsSchema.Command(Dako.ShellStrings.Text("UtilityQuitAppsOpenQuitApps"), Open);
 
     internal void Open()
     {
@@ -62,12 +62,11 @@ internal sealed class QuitAppsFeature(HotkeyService hotkeys, Func<IntPtr> lastAp
             windows = WindowService.Enumerate();
             Filter();
         }
-        void RequestClose(DesktopWindow[] requested)
+        async void RequestClose(DesktopWindow[] requested)
         {
             if (requested.Length == 0)
                 return;
-            if (requested.Length > 1 && MessageBox.Show(window, $"Ask {requested.Length} windows to close?",
-                Program.AppName, MessageBoxButton.YesNo) != MessageBoxResult.Yes)
+            if (requested.Length > 1 && !await DakoDialogs.Confirm(window, string.Format(ShellStrings.Text("DialogCloseWindows"), requested.Length), Program.AppName))
                 return;
 
             var open = WindowService.Enumerate().Select(item => (item.Handle, item.ProcessId)).ToHashSet();

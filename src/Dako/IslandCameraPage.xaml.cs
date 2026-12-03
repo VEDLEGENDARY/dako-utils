@@ -215,5 +215,5 @@ internal partial class IslandCameraPage : UserControl, IIslandPage
         CaptureToggle.Content = Text(camera is null ? "IslandCameraStart" : "IslandCameraStop");
     }
 
-    private void OpenPrivacy(object sender, RoutedEventArgs args) => UtilityUi.ShellOpen("ms-settings:privacy-webcam");
+    private void OpenPrivacy(object sender, RoutedEventArgs args) => PermissionGuide.Open(Capability.Camera, "ms-settings:privacy-webcam");
 }

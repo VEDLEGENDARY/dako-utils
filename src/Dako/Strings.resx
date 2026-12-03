@@ -928,4 +928,28 @@
   <data name="UtilityCloseGlyph" xml:space="preserve"><value>×</value></data>
   <data name="DisplayMapBrightness" xml:space="preserve"><value>Monitor brightness</value></data>
   <data name="CaptureIncludeClickFeedback" xml:space="preserve"><value>Include click feedback in the recording</value></data>
+  <data name="DialogContinue" xml:space="preserve"><value>Continue</value></data>
+  <data name="DialogDiscardRecording" xml:space="preserve"><value>Discard this recording?</value></data>
+  <data name="DialogRecycleFiles" xml:space="preserve"><value>Move {0} selected files to the Recycle Bin?</value></data>
+  <data name="DialogAppUninstall" xml:space="preserve"><value>Open the official uninstaller for {0}?</value></data>
+  <data name="DialogRunFromDisk" xml:space="preserve"><value>Run {0} from {1}?</value></data>
+  <data name="DialogPackageUninstall" xml:space="preserve"><value>Uninstall {0}?</value></data>
+  <data name="DialogRequestCloseProcess" xml:space="preserve"><value>Ask {0} ({1}) to close?</value></data>
+  <data name="DialogTerminateProcess" xml:space="preserve"><value>Stop {0} ({1})? Any unsaved work may be lost.</value></data>
+  <data name="DialogCloseWindows" xml:space="preserve"><value>Ask {0} windows to close?</value></data>
+  <data name="DialogDeleteNote" xml:space="preserve"><value>Delete {0}?</value></data>
+  <data name="DialogUploadScreenshot" xml:space="preserve"><value>Upload the edited screenshot to {0} and request a link that expires in one hour?</value></data>
+  <data name="DialogShareFailed" xml:space="preserve"><value>The share provider could not create an expiring link.</value></data>
+  <data name="DialogMenuFailed" xml:space="preserve"><value>The app could not run this menu command.</value></data>
+  <data name="SpeedTestUpload" xml:space="preserve"><value>Upload</value></data>
+  <data name="SpeedTestComplete" xml:space="preserve"><value>Test complete</value></data>
+  <data name="PermissionGuideTitle" xml:space="preserve"><value>Allow {0} access</value></data>
+  <data name="PermissionGuideOpenPrivacy" xml:space="preserve"><value>1. Open the privacy page in Windows Settings.</value></data>
+  <data name="PermissionGuideAllow" xml:space="preserve"><value>2. Turn on access for {0} and allow desktop apps if Windows shows that option.</value></data>
+  <data name="PermissionGuideReturn" xml:space="preserve"><value>3. Return to Dako and try the feature again.</value></data>
+  <data name="PermissionGuideGranted" xml:space="preserve"><value>Windows reports that access is allowed.</value></data>
+  <data name="PermissionGuideUsedBy" xml:space="preserve"><value>Used by {0}.</value></data>
+  <data name="PermissionGuideUnusedGrant" xml:space="preserve"><value>Access is granted and no enabled feature uses it.</value></data>
+  <data name="LevelHudTitle" xml:space="preserve"><value>Display or audio level</value></data>
+  <data name="TrayMetricPreview" xml:space="preserve"><value>Tray gauge preview</value></data>
 </root>

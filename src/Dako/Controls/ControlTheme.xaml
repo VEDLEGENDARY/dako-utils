@@ -61,7 +61,7 @@
                                    Value="{Binding Value, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}">
                                 <Track.DecreaseRepeatButton>
                                     <RepeatButton x:Name="RangeFill" Command="Slider.DecreaseLarge" Focusable="False"
-                                                  motion:StateSurface.Fill="{DynamicResource Accent}">
+                                                  motion:StateSurface.Fill="{TemplateBinding AccentInk}">
                                         <RepeatButton.Template>
                                             <ControlTemplate TargetType="RepeatButton">
                                                 <Border Background="{TemplateBinding Background}" CornerRadius="10,0,0,10"/>

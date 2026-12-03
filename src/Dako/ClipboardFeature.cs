@@ -586,13 +586,12 @@ internal sealed class ClipboardFeature(HotkeyService hotkeys, Func<AppSettings> 
             entries.RemoveAll(entry => entry.Id == item.Id);
             Changed();
         }));
-        commands.Children.Add(UtilityUi.Button(Text("ClipboardClearUnpinned"), () =>
+        commands.Children.Add(UtilityUi.Button(Text("ClipboardClearUnpinned"), async () =>
         {
-            if (MessageBox.Show(window, Text("ClipboardClearConfirm"), Program.AppName, MessageBoxButton.YesNo) != MessageBoxResult.Yes)
+            if (!await DakoDialogs.Confirm(window, Text("ClipboardClearConfirm"), Program.AppName))
                 return;
-            ClearHistory(() => MessageBox.Show(window,
-                Text("ClipboardClearUnreadConfirm"), Program.AppName, MessageBoxButton.YesNo,
-                MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes);
+            bool discardUnread = hasUnreadHistory && await DakoDialogs.Confirm(window, Text("ClipboardClearUnreadConfirm"), Program.AppName);
+            ClearHistory(() => discardUnread);
         }));
         list.MouseDoubleClick += (_, _) => Copy();
         search.PreviewKeyDown += (_, keys) =>
@@ -689,9 +688,9 @@ internal sealed class ClipboardFeature(HotkeyService hotkeys, Func<AppSettings> 
                     Clipboard.SetText(clean);
             }));
             var settings = read();
-            panel.Children.Add(UtilityUi.Toggle(Text("ClipboardClearOnLock"), settings.ClipboardClearOnLock,
+            panel.Children.Add(SettingsSchema.ToggleControl(Text("ClipboardClearOnLock"), settings.ClipboardClearOnLock,
                 enabled => save(read() with { ClipboardClearOnLock = enabled })));
-            panel.Children.Add(UtilityUi.Toggle(Text("ClipboardCleanHistoryLinks"), settings.CleanClipboardHistoryLinks,
+            panel.Children.Add(SettingsSchema.ToggleControl(Text("ClipboardCleanHistoryLinks"), settings.CleanClipboardHistoryLinks,
                 enabled => save(read() with { CleanClipboardHistoryLinks = enabled })));
             panel.Children.Add(UtilityUi.Text(Text("ClipboardAutoClear")));
             var minutes = new[] { 0, 1, 5, 15, 30, 60 };

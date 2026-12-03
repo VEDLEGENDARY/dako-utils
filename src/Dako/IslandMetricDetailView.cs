@@ -26,18 +26,18 @@ internal sealed class IslandMetricDetailView : StackPanel
         this.read = read;
         var accent = kind switch
         {
-            IslandMetricKind.Gpu => Color.FromRgb(90, 200, 245),
-            IslandMetricKind.Memory => Color.FromRgb(102, 212, 207),
-            IslandMetricKind.Disk => Color.FromRgb(255, 214, 10),
-            IslandMetricKind.Battery => Color.FromRgb(50, 215, 75),
-            IslandMetricKind.Power => Color.FromRgb(255, 159, 10),
-            _ => Color.FromRgb(10, 132, 255)
+            IslandMetricKind.Gpu => Dako.ThemeInk.Color("Data.Gpu"),
+            IslandMetricKind.Memory => Dako.ThemeInk.Color("Data.Memory"),
+            IslandMetricKind.Disk => Dako.ThemeInk.Color("Status.Warning"),
+            IslandMetricKind.Battery => Dako.ThemeInk.Color("Status.Success"),
+            IslandMetricKind.Power => Dako.ThemeInk.Color("Status.Warning"),
+            _ => Dako.ThemeInk.Color("Accent")
         };
         graph = new IslandNetworkGraph
         {
             Margin = new Thickness(0, 9, 0, 0),
             PrimaryColor = accent,
-            SecondaryColor = Color.FromRgb(255, 55, 95)
+            SecondaryColor = Dako.ThemeInk.Color("Recording.Signal")
         };
         var summary = new StackPanel();
         var heading = new StackPanel { Orientation = Orientation.Horizontal };
@@ -134,6 +134,6 @@ internal sealed class IslandMetricDetailView : StackPanel
     });
 
     private static Border Card(UIElement child) => new() { Child = child, Padding = new Thickness(12), CornerRadius = new CornerRadius(18),
-        Background = new SolidColorBrush(Color.FromArgb(17, 255, 255, 255)), Margin = new Thickness(0, 0, 0, 10) };
+        Background = Dako.ThemeInk.Brush("Island.Wash.Subtle"), Margin = new Thickness(0, 0, 0, 10) };
     private static TextBlock Label(string text, double size) => new() { Text = text, FontSize = size, Foreground = Dako.ThemeInk.Island, TextWrapping = TextWrapping.Wrap };
 }

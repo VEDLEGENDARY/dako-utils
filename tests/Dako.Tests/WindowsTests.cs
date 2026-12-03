@@ -70,6 +70,7 @@ public sealed class WindowsTests(ITestOutputHelper output)
                     CheckMotionModes(gallery);
                     MotionVisualChecks.Verify(theme);
                     CheckDisplayProjection();
+                    CheckCalendarCellReuse();
                     CheckCommandHighContrast();
                     CheckKeyedPresentation();
                     CheckDesktopSettings(theme);
@@ -154,6 +155,17 @@ public sealed class WindowsTests(ITestOutputHelper output)
         var focusRing = Assert.IsType<SolidColorBrush>(view.TryFindResource("Focus.Stroke"));
         Assert.Equal(Colors.White, focusRing.Color);
         Assert.Equal(Colors.Yellow, Assert.IsType<SolidColorBrush>(view.TryFindResource("ShellSelection")).Color);
+    }
+
+    private static void CheckCalendarCellReuse()
+    {
+        var calendar = new IslandCalendarMonthGrid(_ => { });
+        var day = new DateTime(2026, 12, 2);
+        calendar.Update(day, day, day, [], 175);
+        var prior = calendar.Children.OfType<Button>().ToArray();
+        calendar.Update(day.AddMonths(1), day.AddMonths(1), day, [], 175);
+        Assert.Equal(42, prior.Length);
+        Assert.Equal(prior, calendar.Children.OfType<Button>().ToArray());
     }
 
     private static void CheckDisplayProjection()

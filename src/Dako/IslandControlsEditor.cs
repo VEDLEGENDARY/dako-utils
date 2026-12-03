@@ -63,8 +63,8 @@ internal sealed class IslandControlsEditor : Expander
             Height = 28, LineHeight = 13, LineStackingStrategy = LineStackingStrategy.BlockLineHeight, Margin = new Thickness(0, 8, 0, 0) });
         if (reservesReason)
             labels.Children.Add(new TextBlock { Text = enabled ? " " : Text("IslandControlUnavailable"), FontSize = 10,
-                Foreground = !enabled && setup is not null ? new SolidColorBrush(Color.FromRgb(10, 132, 255))
-                    : new SolidColorBrush(Color.FromArgb(153, 255, 255, 255)), TextWrapping = TextWrapping.Wrap,
+                Foreground = !enabled && setup is not null ? Dako.ThemeInk.Brush("Accent")
+                    : Dako.ThemeInk.Brush("Island.LabelSecondary"), TextWrapping = TextWrapping.Wrap,
                 TextTrimming = TextTrimming.CharacterEllipsis, TextAlignment = TextAlignment.Center,
                 Height = 39, LineHeight = 13, LineStackingStrategy = LineStackingStrategy.BlockLineHeight,
                 Margin = new Thickness(0, 8, 0, 0) });
@@ -91,8 +91,8 @@ internal sealed class IslandControlsEditor : Expander
             refreshing = true;
             try { if (included is ToggleButton toggle) toggle.IsChecked = shown; }
             finally { refreshing = false; }
-            var ink = shown && enabled ? new SolidColorBrush(Color.FromRgb(10, 132, 255))
-                : new SolidColorBrush(Color.FromArgb(153, 255, 255, 255));
+            var ink = shown && enabled ? Dako.ThemeInk.Brush("Accent")
+                : Dako.ThemeInk.Brush("Island.LabelSecondary");
             icon.Source = IslandControlTile.Icon(id switch { "keepAwake" => "awake", "commandBar" => "command", "scratchpad" => "note", _ => id }, ink).Source;
             included.Content = InclusionMark(shown, enabled, ink, setup is not null);
         }

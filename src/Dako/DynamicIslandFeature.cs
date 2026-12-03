@@ -83,6 +83,7 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
     private readonly IslandMedia mediaBridge = new();
     private string downloadsFolder = IslandDownloads.Folder();
     private Window? window;
+    internal Window? NoticeAnchor => window is { IsVisible: true } ? window : null;
     private HwndSource? islandSource;
     private static readonly int TaskbarCreatedMessage = RegisterWindowMessage("TaskbarCreated");
     private IDisposable? shortcut;
@@ -92,6 +93,8 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
     private IslandMascot? mascot;
     private bool compactActivityOn;
     private RecordingPresence? recordingPresence;
+    private LevelHudView? levelHud;
+    private IDisposable? levelHudHide;
     private CaptureFeature? recordingSource;
     private DesktopRecording? shownRecording;
     private IslandExpandedView? details;
@@ -202,12 +205,6 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
     private FrameworkElement? musicControls;
     private TextBlock? musicHint;
     private Button? mediaToggle;
-    private StackPanel? playbackProgress;
-    private Slider? playbackBar;
-    private bool updatingPlayback;
-    private MediaSnapshot? scrubTrack;
-    private TextBlock? elapsedPlayback;
-    private TextBlock? totalPlayback;
     private IslandTimerPage? timerPage;
     private IslandDownloadsPage? downloadsPage;
     public void Start(FeatureContext context)
@@ -353,6 +350,9 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
         placementQueued = false;
         if (recordingSource is not null) recordingSource.StateChanged -= RenderActivity;
         recordingSource = null;
+        levelHudHide?.Dispose();
+        levelHudHide = null;
+        levelHud = null;
         recordingPresence = null;
         shownRecording = null;
         capsule = null;
@@ -540,32 +540,33 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
             };
             block.Children.Add(displays);
             var current = readSettings();
-            block.Children.Add(UtilityUi.Toggle(Text("IslandCompactSetting"), current.IslandCompact,
+            block.Children.Add(SettingsSchema.IslandPreview());
+            block.Children.Add(SettingsSchema.ToggleControl(Text("IslandCompactSetting"), current.IslandCompact,
                 value => save(readSettings() with { IslandCompact = value })));
-            block.Children.Add(UtilityUi.Toggle(Text("IslandTopBarSetting"), current.IslandTopBar,
+            block.Children.Add(SettingsSchema.ToggleControl(Text("IslandTopBarSetting"), current.IslandTopBar,
                 value => save(readSettings() with { IslandTopBar = value })));
             block.Children.Add(IslandControls.Settings(readSettings, save, ControlAvailable, SetupControl));
-            block.Children.Add(UtilityUi.Toggle(Text("IslandCodexSetting"), current.IslandShowCodexActivity,
+            block.Children.Add(SettingsSchema.ToggleControl(Text("IslandCodexSetting"), current.IslandShowCodexActivity,
                 value => save(readSettings() with { IslandShowCodexActivity = value })));
-            block.Children.Add(UtilityUi.Toggle(Text("IslandShowLiveAgents"), current.IslandShowLiveAgents,
+            block.Children.Add(SettingsSchema.ToggleControl(Text("IslandShowLiveAgents"), current.IslandShowLiveAgents,
                 value => save(readSettings() with { IslandShowLiveAgents = value })));
-            block.Children.Add(UtilityUi.Toggle(Text("IslandClaudeActivity"), current.IslandShowClaudeActivity,
+            block.Children.Add(SettingsSchema.ToggleControl(Text("IslandClaudeActivity"), current.IslandShowClaudeActivity,
                 value => save(readSettings() with { IslandShowClaudeActivity = value })));
-            block.Children.Add(UtilityUi.Toggle(Text("IslandCopilotActivity"), current.IslandShowCopilotActivity,
+            block.Children.Add(SettingsSchema.ToggleControl(Text("IslandCopilotActivity"), current.IslandShowCopilotActivity,
                 value => save(readSettings() with { IslandShowCopilotActivity = value })));
-            block.Children.Add(UtilityUi.Toggle(Text("IslandOpenCodeActivity"), current.IslandShowOpenCodeActivity,
+            block.Children.Add(SettingsSchema.ToggleControl(Text("IslandOpenCodeActivity"), current.IslandShowOpenCodeActivity,
                 value => save(readSettings() with { IslandShowOpenCodeActivity = value })));
-            block.Children.Add(UtilityUi.Toggle(Text("IslandShowKeepAwakeActivity"), current.IslandShowKeepAwakeActivity,
+            block.Children.Add(SettingsSchema.ToggleControl(Text("IslandShowKeepAwakeActivity"), current.IslandShowKeepAwakeActivity,
                 value => save(readSettings() with { IslandShowKeepAwakeActivity = value })));
-            block.Children.Add(UtilityUi.Toggle(Text("IslandSpectrumSetting"), current.IslandLiveSpectrum,
+            block.Children.Add(SettingsSchema.ToggleControl(Text("IslandSpectrumSetting"), current.IslandLiveSpectrum,
                 value => save(readSettings() with { IslandLiveSpectrum = value })));
-            block.Children.Add(UtilityUi.Toggle(Text("LyricsSetting"), current.IslandLyricsEnabled,
+            block.Children.Add(SettingsSchema.ToggleControl(Text("LyricsSetting"), current.IslandLyricsEnabled,
                 value => save(readSettings() with { IslandLyricsEnabled = value })));
-            block.Children.Add(UtilityUi.Toggle(Text("IslandMascotSetting"), current.IslandShowMascot,
+            block.Children.Add(SettingsSchema.ToggleControl(Text("IslandMascotSetting"), current.IslandShowMascot,
                 value => save(readSettings() with { IslandShowMascot = value })));
-            block.Children.Add(UtilityUi.Toggle(Text("IslandCalendarShowCountdown"), current.IslandCalendarCountdown,
+            block.Children.Add(SettingsSchema.ToggleControl(Text("IslandCalendarShowCountdown"), current.IslandCalendarCountdown,
                 value => save(readSettings() with { IslandCalendarCountdown = value })));
-            block.Children.Add(UtilityUi.Toggle(Text("IslandCalendarShowTimeLeft"), current.IslandCalendarTimeLeft,
+            block.Children.Add(SettingsSchema.ToggleControl(Text("IslandCalendarShowTimeLeft"), current.IslandCalendarTimeLeft,
                 value => save(readSettings() with { IslandCalendarTimeLeft = value })));
             AddNumberChoice(Text("IslandCalendarCountdownLead"), [15, 30, 60, 120], current.IslandCalendarLeadMinutes,
                 value => save(readSettings() with { IslandCalendarLeadMinutes = value }),
@@ -710,7 +711,7 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
         if (shelf is not null)
         {
             var header = strip;
-            var dropHighlight = new SolidColorBrush(Color.FromRgb(35, 53, 72));
+            var dropHighlight = Dako.ThemeInk.Brush("Island.DropSurface");
             dropHighlight.Freeze();
             ShelfFeature.BindDropTarget(header, shelf, active =>
                 header.Background = active ? dropHighlight : Brushes.Transparent);
@@ -720,6 +721,8 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
         recordingPresence = new RecordingPresence(() => { if (recordingSource is { } source) _ = source.ToggleRecordingAsync(); })
             { Visibility = Visibility.Collapsed, MinHeight = CollapsedHeight };
         body.Children.Add(recordingPresence);
+        levelHud = new LevelHudView { Visibility = Visibility.Collapsed, MinHeight = CollapsedHeight };
+        body.Children.Add(levelHud);
         compactTimer = new IslandCompactTimer(CollapsedWidth, CollapsedHeight, CompactEdgeInset,
             DownloadStatusIcon(true, filled: true), () => OpenCompactActivity(IslandSection.Timer), OpenCompactCompanion);
         body.Children.Add(compactTimer);
@@ -1201,7 +1204,7 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
             titleText.SizeChanged += (_, _) => FitSectionTitle(titleText);
             content.Children.Add(titleText);
             content.Children.Add(new TextBlock { Text = shortcut, FontSize = 10, FontWeight = FontWeights.Medium,
-                Foreground = new SolidColorBrush(Color.FromArgb(153, 255, 255, 255)),
+                Foreground = Dako.ThemeInk.Brush("Island.LabelSecondary"),
                 TextAlignment = TextAlignment.Center, Margin = new Thickness(0, 6, 0, 0) });
             var layers = new Grid();
             layers.Children.Add(content);
@@ -1223,7 +1226,7 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
             tiles.Children.Add(tile);
             return tile;
         }
-        var neutral = Color.FromRgb(224, 224, 228);
+        var neutral = Dako.ThemeInk.Color("Island.Neutral");
         void AddSection(IslandSection section, string symbol, Color accent) =>
             Add(SectionTitle(section), symbol, accent, section switch
             {
@@ -1242,7 +1245,7 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
         if (displayedSectionTools.Mixer && volumeMixer is not null)
             Add(Text("IslandMixer"), "≋", neutral, Key.V, () => ShowEmbedded(SoundFeature.Id, Text("IslandMixer"), volumeMixer),
                 selectedEmbeddedFeature == SoundFeature.Id);
-        AddSection(IslandSection.Music, "♫", Color.FromRgb(255, 91, 127));
+        AddSection(IslandSection.Music, "♫", Dako.ThemeInk.Color("Island.MusicAccent"));
         if (displayedSectionTools.Capture)
             Add(Text("ScreenCapture"), "▣", neutral, Key.S, () => capture?.Invoke()?.Open());
         if (displayedSectionTools.Shelf && shelf is not null)
@@ -1252,7 +1255,7 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
             {
                 files.ToolTip = Text("IslandShelfDrop");
                 AutomationProperties.SetHelpText(files, Text("IslandShelfDrop"));
-                var dropHighlight = new SolidColorBrush(Color.FromRgb(91, 159, 219));
+                var dropHighlight = Dako.ThemeInk.Brush("Island.DropAccent");
                 dropHighlight.Freeze();
                 var border = files.BorderBrush;
                 ShelfFeature.BindDropTarget(files, shelf, active => files.BorderBrush = active ? dropHighlight : border);
@@ -1261,9 +1264,9 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
         if (displayedSectionTools.Monitor && systemMonitor is not null)
             Add(Text("System"), "▦", neutral, Key.I, () => ShowEmbedded(SystemMonitorFeature.Id, Text("System"), systemMonitor),
                 SystemPageSelected);
-        AddSection(IslandSection.Calendar, "▦", Color.FromRgb(255, 106, 97));
+        AddSection(IslandSection.Calendar, "▦", Dako.ThemeInk.Color("Recording.Signal"));
         AddSection(IslandSection.Notifications, "♧", neutral);
-        AddSection(IslandSection.Timer, "◷", Color.FromRgb(252, 162, 72));
+        AddSection(IslandSection.Timer, "◷", Dako.ThemeInk.Color("Status.Warning"));
         AddSection(IslandSection.Camera, "◎", neutral);
         AddSection(IslandSection.Downloads, "↓", neutral);
         if (displayedSectionTools.Scratchpad)
@@ -1973,7 +1976,6 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
 
     private IslandMusicPage MusicView()
     {
-        scrubTrack = null;
         var music = new IslandMusicPage
         {
             MaxWidth = 344,
@@ -1991,10 +1993,7 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
         artworkFallback = music.ArtworkFallback;
         mediaTitle = music.TitleText;
         artist = music.ArtistText;
-        playbackProgress = music.Progress;
-        playbackBar = music.Timeline;
-        elapsedPlayback = music.Elapsed;
-        totalPlayback = music.Remaining;
+        music.Progress.Seek += SeekTrack;
         musicControls = music.Transport;
         musicHint = music.Hint;
         lyricsButton = music.Lyrics;
@@ -2008,25 +2007,6 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
         mediaToggle.Click += (_, _) => SendMedia("toggle");
         mediaNext.Click += (_, _) => SendMedia("next");
         lyricsButton.Click += (_, _) => OpenLyrics();
-        playbackBar.PreviewMouseLeftButtonDown += (_, _) => scrubTrack = media;
-        playbackBar.PreviewMouseLeftButtonUp += (_, _) =>
-        {
-            if (scrubTrack is { } track)
-                SeekPlayback(track);
-            scrubTrack = null;
-        };
-        playbackBar.LostMouseCapture += (_, _) => scrubTrack = null;
-        playbackBar.ValueChanged += (_, _) =>
-        {
-            if (updatingPlayback || playbackBar is null)
-                return;
-            if (elapsedPlayback is not null)
-                elapsedPlayback.Text = PlaybackTime(playbackBar.Value);
-            if (totalPlayback is not null)
-                totalPlayback.Text = "−" + PlaybackTime(playbackBar.Maximum - playbackBar.Value);
-            if (!playbackBar.IsMouseCaptureWithin && scrubTrack is null && media is { } track)
-                SeekPlayback(track);
-        };
         UpdateLyricsButton();
         RenderMusic();
         return music;
@@ -2090,61 +2070,13 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
             mediaPrevious.IsEnabled = media?.CanPrevious == true;
         if (mediaNext is not null)
             mediaNext.IsEnabled = media?.CanNext == true;
-        if (playbackProgress is null || playbackBar is null || elapsedPlayback is null || totalPlayback is null)
-            return;
-        if (media is not { Progress: var progress } || progress.Duration <= 0)
-        {
-            scrubTrack = null;
-            playbackProgress.Visibility = Visibility.Collapsed;
-            return;
-        }
-        playbackProgress.Visibility = Visibility.Visible;
-        if (scrubTrack is { } dragging &&
-            (dragging.Session != media.Session || dragging.Title != media.Title || dragging.Artist != media.Artist))
-        {
-            scrubTrack = null;
-            if (playbackBar.IsMouseCaptureWithin && Mouse.Captured is UIElement captured)
-                captured.ReleaseMouseCapture();
-        }
-        var color = media.Tint ?? Colors.White;
-        if (playbackBar.Foreground is not SolidColorBrush foreground || foreground.Color != color)
-        {
-            var accent = new SolidColorBrush(color);
-            accent.Freeze();
-            playbackBar.Foreground = accent;
-        }
-        playbackBar.IsEnabled = media.CanSeek && !mediaCommandPending;
-        updatingPlayback = true;
-        try
-        {
-            playbackBar.Maximum = progress.Duration;
-            if (!playbackBar.IsMouseCaptureWithin && scrubTrack is null)
-                playbackBar.Value = progress.Elapsed(DateTimeOffset.UtcNow);
-        }
-        finally { updatingPlayback = false; }
-        elapsedPlayback.Text = PlaybackTime(playbackBar.Value);
-        totalPlayback.Text = "−" + PlaybackTime(progress.Duration - playbackBar.Value);
-        var typeface = new Typeface(elapsedPlayback.FontFamily, elapsedPlayback.FontStyle,
-            elapsedPlayback.FontWeight, elapsedPlayback.FontStretch);
-        double stableWidth = new FormattedText(PlaybackTime(progress.Duration), CultureInfo.CurrentCulture,
-            FlowDirection.LeftToRight, typeface, elapsedPlayback.FontSize, Dako.ThemeInk.Island, VisualTreeHelper.GetDpi(elapsedPlayback).PixelsPerDip)
-            .WidthIncludingTrailingWhitespace;
-        elapsedPlayback.MinWidth = Math.Ceiling(stableWidth);
-        totalPlayback.MinWidth = Math.Ceiling(stableWidth + 8);
+        expandedMusic.Progress.Update(media, mediaCommandPending);
     }
 
-    private static string PlaybackTime(double seconds)
+    private void SeekTrack(MediaSnapshot target, long ticks)
     {
-        var whole = (long)seconds;
-        return whole >= 3600 ? $"{whole / 3600}:{whole / 60 % 60:00}:{whole % 60:00}" : $"{whole / 60}:{whole % 60:00}";
-    }
-
-    private void SeekPlayback(MediaSnapshot track)
-    {
-        if (playbackBar is null || media is not { CanSeek: true } current || !track.CanSeek ||
-            current.Session != track.Session || current.Title != track.Title || current.Artist != track.Artist)
-            return;
-        if (track.Progress.SeekTicks(playbackBar.Value) is { } ticks)
+        if (media is { CanSeek: true } current && current.Session == target.Session && current.Title == target.Title &&
+            current.Artist == target.Artist)
             SendMedia("seek", ticks);
     }
 
@@ -2517,7 +2449,7 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
 
     private static Image DownloadStatusIcon(bool active, bool filled = false)
     {
-        var color = active ? Dako.ThemeInk.Island : new SolidColorBrush(Color.FromRgb(48, 209, 88));
+        var color = active ? Dako.ThemeInk.Island : Dako.ThemeInk.Brush("Status.Success");
         var drawing = new DrawingGroup();
         drawing.Children.Add(new GeometryDrawing(active && !filled ? null : color,
             active && !filled ? new Pen(color, 1.3) : null,
@@ -2701,7 +2633,7 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
         bool music = visible.Contains("music");
         if (music)
         {
-            controlsMusic = new IslandMusicCard(() => ShowSection(IslandSection.Music), action => SendMedia(action));
+            controlsMusic = new IslandMusicCard(() => ShowSection(IslandSection.Music), action => SendMedia(action), SeekTrack);
             controlsMusic.Render(media, mediaCommandPending, mediaCommandFailed);
         }
         var tiles = new List<FrameworkElement>();
@@ -2901,6 +2833,22 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
         RenderActivity();
     }
 
+    internal bool ShowLevel(LevelKind kind, int value)
+    {
+        if (window?.IsVisible != true || expanded || levelHud is not { } hud || recordingSource?.LiveRecording is not null) return false;
+        hud.Visibility = Visibility.Visible;
+        hud.Update(kind, value);
+        levelHudHide?.Dispose();
+        levelHudHide = UiScheduler.Current.After(hud.Dispatcher, Motion.Tokens.LevelHudHold, () =>
+        {
+            levelHudHide = null;
+            hud.Visibility = Visibility.Collapsed;
+            RenderActivity();
+        });
+        RenderActivity();
+        return true;
+    }
+
     private void WatchRecording()
     {
         var next = capture?.Invoke();
@@ -2944,25 +2892,27 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
             if (live is null) shownRecording = null;
             presence.Visibility = showRecording ? Visibility.Visible : Visibility.Collapsed;
         }
-        bool showPicker = !showRecording && !expanded && !showCompletion && ActivityArbiter.Count(available) > 1 &&
+        bool showHud = !showRecording && !expanded && levelHudHide is not null;
+        if (levelHud is { } hud) hud.Visibility = showHud ? Visibility.Visible : Visibility.Collapsed;
+        bool showPicker = !showHud && !showRecording && !expanded && !showCompletion && ActivityArbiter.Count(available) > 1 &&
             (activityPickerHovered || activityCombinationMenuOpen) && activityPicker is not null;
         if (showPicker)
             sideRoom = Math.Min(sideRoom, Math.Max(0, Math.Floor((standaloneDisplayWidth - 24 - CollapsedWidth) / 2) - IslandActivityPicker.SideInset));
-        bool showDownload = !showRecording && !expanded && selected == IslandCompactActivity.Downloads && !showCompletion &&
+        bool showDownload = !showHud && !showRecording && !expanded && selected == IslandCompactActivity.Downloads && !showCompletion &&
             sideRoom >= DownloadMinimumWing && downloadActivityButton is not null;
-        bool showTimer = !showRecording && !expanded && selected == IslandCompactActivity.Timer && sideRoom >= IslandCompactTimer.MinimumRoom && compactTimer is not null;
-        bool showCalendar = !showRecording && !expanded && selected == IslandCompactActivity.Calendar && !showCompletion && compactCalendar is not null;
-        bool showMusic = !showRecording && !expanded && selected == IslandCompactActivity.Music && !showCompletion && compactMusic is not null;
-        bool showAwake = !showRecording && !expanded && selected == IslandCompactActivity.KeepAwake && !showCompletion &&
+        bool showTimer = !showHud && !showRecording && !expanded && selected == IslandCompactActivity.Timer && sideRoom >= IslandCompactTimer.MinimumRoom && compactTimer is not null;
+        bool showCalendar = !showHud && !showRecording && !expanded && selected == IslandCompactActivity.Calendar && !showCompletion && compactCalendar is not null;
+        bool showMusic = !showHud && !showRecording && !expanded && selected == IslandCompactActivity.Music && !showCompletion && compactMusic is not null;
+        bool showAwake = !showHud && !showRecording && !expanded && selected == IslandCompactActivity.KeepAwake && !showCompletion &&
             sideRoom >= IslandCompactTimer.MinimumRoom && compactAwake is not null;
-        bool showAgent = !showRecording && !expanded && selected == IslandCompactActivity.Agents && !showCompletion &&
+        bool showAgent = !showHud && !showRecording && !expanded && selected == IslandCompactActivity.Agents && !showCompletion &&
             sideRoom >= IslandCompactAgent.MinimumRoom && compactAgent is not null;
         var title = clock.Active ? (clock.Finished ? Text("IslandTimerFinished") : clock.Display)
             : showCompletion ? "✓  " + Text("IslandDownloadComplete")
             : expanded || !settings.IslandTopBar ? "Dynamic Island" : string.Empty;
         strip.Text = expanded || clock.Active ? string.Empty : title;
         strip.Margin = settings.IslandAttachedNotch ? new Thickness(12, 7, 12, 5) : new Thickness(12, 4, 12, 2);
-        bool showActivity = showRecording || showDownload || showTimer || showMusic || showCalendar || showAwake || showAgent;
+        bool showActivity = showHud || showRecording || showDownload || showTimer || showMusic || showCalendar || showAwake || showAgent;
         strip.Visibility = expanded || showActivity || showPicker ? Visibility.Collapsed : Visibility.Visible;
         if (activityPickerHeaderSpace is not null)
             activityPickerHeaderSpace.Visibility = showPicker && !showActivity ? Visibility.Visible : Visibility.Collapsed;
@@ -3158,7 +3108,7 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
     private static Image IslandNavigationIcon(string symbol)
     {
         var drawing = new DrawingGroup();
-        var ink = symbol == "pin" ? Dako.ThemeInk.Island : new SolidColorBrush(Color.FromArgb(140, 255, 255, 255));
+        var ink = symbol == "pin" ? Dako.ThemeInk.Island : Dako.ThemeInk.Brush("Island.LabelSecondary");
         var pen = new Pen(ink, 1.25) { LineJoin = PenLineJoin.Round, StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
         if (symbol == "sections")
         {

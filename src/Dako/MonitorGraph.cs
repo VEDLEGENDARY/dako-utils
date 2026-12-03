@@ -65,14 +65,14 @@ internal sealed class MonitorGraph
         var frame = new Viewbox { Stretch = Stretch.Fill, Height = 38, Child = surface };
         var plot = new Grid { Height = 38 };
         plot.Children.Add(frame);
-        scaleLine = new Path { Stroke = new SolidColorBrush(Color.FromArgb(61, 255, 255, 255)), StrokeThickness = 1,
+        scaleLine = new Path { Stroke = Dako.ThemeInk.Brush("Island.Wash.Guide"), StrokeThickness = 1,
             StrokeDashArray = new DoubleCollection([2, 3]), Stretch = Stretch.Fill, Height = 1,
             VerticalAlignment = VerticalAlignment.Top, Data = Dako.Icons.IconRegistry.MonitorScaleMark, IsHitTestVisible = false, Visibility = Visibility.Collapsed };
         plot.Children.Add(scaleLine);
-        scaleText = new TextBlock { FontSize = 9, Foreground = new SolidColorBrush(Color.FromArgb(153, 255, 255, 255)),
+        scaleText = new TextBlock { FontSize = 9, Foreground = Dako.ThemeInk.Secondary,
             Padding = new Thickness(3, 0, 3, 0) };
         scale = new Border { Child = scaleText, CornerRadius = new CornerRadius(3),
-            Background = new SolidColorBrush(Color.FromArgb(230, 35, 35, 35)), HorizontalAlignment = HorizontalAlignment.Left,
+            Background = Dako.ThemeInk.Plate, HorizontalAlignment = HorizontalAlignment.Left,
             VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, -5, 0, 0), IsHitTestVisible = false, Visibility = Visibility.Collapsed };
         plot.Children.Add(scale);
         var stack = new StackPanel { Margin = new Thickness(0, 3, 0, 5) };

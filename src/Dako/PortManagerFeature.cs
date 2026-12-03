@@ -15,7 +15,7 @@ internal sealed class PortManagerFeature : IFeature
 
     public void Dispose() => overlay?.Close();
 
-    public FrameworkElement SettingsView => UtilityUi.Button(Dako.ShellStrings.Text("UtilityPortManagerOpenPortManager"), Open);
+    public FrameworkElement SettingsView => SettingsSchema.Command(Dako.ShellStrings.Text("UtilityPortManagerOpenPortManager"), Open);
     internal void Open() => UtilityUi.Show(overlay, Dako.ShellStrings.Text("FeaturePorts"), 650, 430, Build, window => overlay = window);
 
     private static FrameworkElement Build(Window owner)
@@ -94,7 +94,7 @@ internal sealed class PortManagerFeature : IFeature
             if (list.Items.Count > 0)
                 Clipboard.SetText(string.Join(Environment.NewLine, list.Items.Cast<ListeningPort>().Select(port => port.Label)));
         }));
-        line.Children.Add(UtilityUi.Button(Dako.ShellStrings.Text("UtilityPortManagerStopSelectedProcess"), () =>
+        line.Children.Add(UtilityUi.Button(Dako.ShellStrings.Text("UtilityPortManagerStopSelectedProcess"), async () =>
         {
             if (list.SelectedItem is not ListeningPort { Pid: > 4 } port || port.Pid == Environment.ProcessId)
                 return;
@@ -104,9 +104,8 @@ internal sealed class PortManagerFeature : IFeature
             if (process.StartTime.ToUniversalTime() != expectedStart || !PortTable.Read().Contains(port))
                 throw new InvalidOperationException("The port has changed. Refresh the list.");
             var hasWindow = process.MainWindowHandle != IntPtr.Zero;
-            var message = hasWindow ? $"Ask {port.ProcessName} ({port.Pid}) to close?"
-                : $"Stop {port.ProcessName} ({port.Pid})? Any unsaved work may be lost.";
-            if (MessageBox.Show(owner, message, Program.AppName, MessageBoxButton.YesNo) != MessageBoxResult.Yes)
+            var message = string.Format(ShellStrings.Text(hasWindow ? "DialogRequestCloseProcess" : "DialogTerminateProcess"), port.ProcessName, port.Pid);
+            if (!await DakoDialogs.Confirm(owner, message, Program.AppName))
                 return;
             if (process.HasExited || process.StartTime.ToUniversalTime() != expectedStart || !PortTable.Read().Contains(port))
                 throw new InvalidOperationException("The process no longer owns this port.");

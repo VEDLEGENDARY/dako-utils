@@ -19,7 +19,7 @@ internal sealed class MediaToolsFeature : IFeature
         active?.Cancel();
         overlay?.Close();
     }
-    public FrameworkElement SettingsView => UtilityUi.Button(Dako.ShellStrings.Text("UtilityMediaToolsOpenMediaTools"), Open);
+    public FrameworkElement SettingsView => SettingsSchema.Command(Dako.ShellStrings.Text("UtilityMediaToolsOpenMediaTools"), Open);
 
     internal void Open() => UtilityUi.Show(overlay, Dako.ShellStrings.Text("FeatureMediaTools"), 460, 410, Build, window => overlay = window);
 

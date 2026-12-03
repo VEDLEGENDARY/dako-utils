@@ -27,7 +27,7 @@ internal sealed class AppMenuModel : IDisposable
         List<MenuEntry> entries =
         [
             new(string.Format(Text("TopBarAppAbout"), name), Enabled: version is not null, StillValid: Current, Invoke: () =>
-                MessageBox.Show((version?.ProductName ?? name) + Environment.NewLine +
+                DakoDialogs.Info((version?.ProductName ?? name) + Environment.NewLine +
                     string.Format(Text("TopBarAppVersion"), version?.ProductVersion), name))
         ];
         var preferences = HelpSearch.Flatten(native).FirstOrDefault(item =>
@@ -131,13 +131,12 @@ internal sealed class AppMenuModel : IDisposable
             expiration = UiScheduler.Current.After(toast.Dispatcher, TimeSpan.FromSeconds(4), toast.Close);
     }
 
-    private static void Quit(IntPtr target, uint process, string name, string? executable, AppSettings settings)
+    private static async void Quit(IntPtr target, uint process, string name, string? executable, AppSettings settings)
     {
         if (executable is not null && settings.InstalledFeatures.Contains(QuitProtectionFeature.Id) &&
             (settings.ProtectedApps.Contains(executable, StringComparer.OrdinalIgnoreCase) ||
              settings.QuitProtectionAppModes.Keys.Contains(executable, StringComparer.OrdinalIgnoreCase)) &&
-            MessageBox.Show(string.Format(Text("TopBarAppConfirmQuit"), name), Program.AppName, MessageBoxButton.YesNo,
-                MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes)
+            !await DakoDialogs.Confirm(null, string.Format(Text("TopBarAppConfirmQuit"), name), Program.AppName))
             return;
         if (WindowService.ProcessId(target) != process || !WindowService.IsApplicationWindow(target))
             return;

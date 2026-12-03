@@ -47,7 +47,7 @@ internal sealed class CleaningModeFeature(InputHookService hooks) : IFeature
         End();
         timer.Tick -= Tick;
     }
-    public FrameworkElement SettingsView => UtilityUi.Button(Dako.ShellStrings.Text("UtilityCleaningModeOpenCleaningMode"), Open);
+    public FrameworkElement SettingsView => SettingsSchema.Command(Dako.ShellStrings.Text("UtilityCleaningModeOpenCleaningMode"), Open);
 
     internal void Open() => UtilityUi.Show(overlay, Dako.ShellStrings.Text("FeatureCleaningMode"), 380, 175, owner =>
     {

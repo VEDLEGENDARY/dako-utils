@@ -13,7 +13,7 @@ namespace Dako;
 internal sealed class IslandCompactAwake : Button
 {
     private const double CameraPadding = 6;
-    private static readonly Brush Yellow = new SolidColorBrush(Color.FromRgb(255, 214, 10));
+    private static readonly Brush Yellow = Dako.ThemeInk.Brush("Status.Warning");
     private readonly TextBlock reading = new() { FontSize = 16, FontWeight = FontWeights.Medium, Foreground = Yellow };
     private readonly double cupWidth;
     private readonly double readingInset;

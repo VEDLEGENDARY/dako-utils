@@ -18,13 +18,14 @@ internal sealed class IslandMusicCard : Border
     private readonly Button toggle;
     private readonly Button next;
     private bool? shownPlaying;
+    private readonly Dako.Controls.MusicProgress progress = new();
     private readonly Dako.Material.ArtworkGlow glow = new();
 
-    internal IslandMusicCard(Action openMusic, Action<string> command)
+    internal IslandMusicCard(Action openMusic, Action<string> command, Action<MediaSnapshot, long>? seek = null)
     {
-        Height = 80;
+        MinHeight = 80;
         CornerRadius = new CornerRadius(18);
-        Background = new SolidColorBrush(Color.FromArgb(17, 255, 255, 255));
+        Background = Dako.ThemeInk.Brush("Island.Wash.Subtle");
         var row = new Grid { Margin = new Thickness(12, 0, 12, 0) };
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(56) });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -32,12 +33,12 @@ internal sealed class IslandMusicCard : Border
         var coverLayers = new Grid { Width = 56, Height = 56, Background = Dako.ThemeInk.Plate,
             Clip = new RectangleGeometry(new Rect(0, 0, 56, 56), 10.64, 10.64) };
         var note = new System.Windows.Shapes.Path { Data = Dako.Icons.IconRegistry.ArtworkNoteMark,
-            Fill = new SolidColorBrush(Color.FromArgb(115, 255, 255, 255)), Width = 17, Height = 17,
+            Fill = Dako.ThemeInk.Brush("Island.LabelSecondary"), Width = 17, Height = 17,
             Stretch = Stretch.Uniform, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
         coverLayers.Children.Add(note);
         coverLayers.Children.Add(artwork);
         coverLayers.Children.Add(new Border { BorderThickness = new Thickness(.5), CornerRadius = new CornerRadius(10.64),
-            BorderBrush = new SolidColorBrush(Color.FromArgb(31, 255, 255, 255)), IsHitTestVisible = false });
+            BorderBrush = Dako.ThemeInk.Brush("Island.Wash.Active"), IsHitTestVisible = false });
         var cover = new Button { Content = coverLayers, Width = 56, Height = 56,
             Style = OverlayHost.ShellStyle("IslandMusicCoverButton"), VerticalAlignment = VerticalAlignment.Center };
         cover.Click += (_, _) => openMusic();
@@ -47,7 +48,7 @@ internal sealed class IslandMusicCard : Border
         row.Children.Add(cover);
         title = new TextBlock { FontSize = 13, FontWeight = FontWeights.SemiBold, Foreground = Dako.ThemeInk.Island,
             TextTrimming = TextTrimming.CharacterEllipsis };
-        artist = new TextBlock { FontSize = 11, Foreground = new SolidColorBrush(Color.FromArgb(153, 255, 255, 255)),
+        artist = new TextBlock { FontSize = 11, Foreground = Dako.ThemeInk.Brush("Island.LabelSecondary"),
             Margin = new Thickness(0, 2, 0, 0), TextTrimming = TextTrimming.CharacterEllipsis };
         var labels = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
         labels.Children.Add(title);
@@ -76,7 +77,13 @@ internal sealed class IslandMusicCard : Border
         transport.Children.Add(next);
         SetColumn(transport, 2);
         row.Children.Add(transport);
-        Child = row;
+        row.Height = 72;
+        var layout = new StackPanel();
+        layout.Children.Add(row);
+        progress.Margin = new Thickness(12, 0, 12, 8);
+        if (seek is not null) progress.Seek += seek;
+        layout.Children.Add(progress);
+        Child = layout;
         Render(null);
     }
 
@@ -84,9 +91,14 @@ internal sealed class IslandMusicCard : Border
     {
         title.Text = snapshot?.Title ?? Text("IslandNoMedia");
         artist.Text = failed ? Text("IslandPlaybackFailed") : snapshot?.Artist ?? Text("IslandMusicHint");
-        artist.Foreground = failed ? Dako.ThemeInk.Warning : new SolidColorBrush(Color.FromArgb(153, 255, 255, 255));
+        artist.Foreground = failed ? Dako.ThemeInk.Warning : Dako.ThemeInk.Brush("Island.LabelSecondary");
         SetLabel(titles, title.Text + (artist.Text.Length > 0 ? " · " + artist.Text : string.Empty));
-        artwork.Source = snapshot?.Artwork;
+        if (!ReferenceEquals(artwork.Source, snapshot?.Artwork))
+        {
+            artwork.Source = snapshot?.Artwork;
+            Motion.MotionEffects.Enter(artwork);
+        }
+        progress.Update(snapshot, pending);
         glow.SetTint(snapshot?.Artwork is null ? null : snapshot.Tint);
         transport.Visibility = snapshot is null ? Visibility.Collapsed : Visibility.Visible;
         previous.Visibility = snapshot?.CanPrevious == true ? Visibility.Visible : Visibility.Collapsed;

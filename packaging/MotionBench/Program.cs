@@ -2,6 +2,7 @@ using System.IO;
 using System.Diagnostics;
 using System.ComponentModel;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using System.Windows.Input;
 using RadialPath = System.Windows.Shapes.Path;
 using System.Reflection;
@@ -66,13 +67,41 @@ internal static class Program
     private static async Task RunUtility(object registry, string id, string ready)
     {
         if (id is not ("cleanup" or "display-controls" or "disk-images" or "media-tools" or
-            "package-manager" or "scratchpad" or "file-shelf"))
+            "package-manager" or "scratchpad" or "file-shelf" or "port-manager" or "quit-apps" or
+            "keep-awake" or "clipboard-history" or "cleaning-mode" or "quit-protection" or "screenshot-editor" or
+            "command-shortcuts" or "radial-profiles"))
             throw new ArgumentException("The fixture only opens read-only utility views.");
+        if (id == "screenshot-editor")
+        {
+            var fixture = new Window { Title = "Dako screenshot fixture", Width = 720, Height = 430 };
+            var image = BitmapSource.Create(8, 8, 96, 96, PixelFormats.Bgr32, null, new byte[256], 32);
+            fixture.Content = (FrameworkElement)Type("ScreenshotEditor").GetMethod("Build", Members)!.Invoke(null,
+                new object?[] { fixture, image, (Action<BitmapSource>)(_ => { }), null, null })!;
+            fixture.Show();
+            await Task.Delay(700);
+            File.WriteAllText(ready, fixture.Title);
+            await Task.Delay(TimeSpan.FromSeconds(50));
+            fixture.Close();
+            return;
+        }
         var catalog = (System.Collections.IEnumerable)registry.GetType().GetProperty("Catalog", Members)!.GetValue(registry)!;
-        var item = catalog.Cast<object>().Single(entry => (string)entry.GetType().GetProperty("Id", Members)!.GetValue(entry)! == id);
+        string featureId = id == "command-shortcuts" ? "command-bar" : id == "radial-profiles" ? "radial-menu" : id;
+        var item = catalog.Cast<object>().Single(entry => (string)entry.GetType().GetProperty("Id", Members)!.GetValue(entry)! == featureId);
         var factory = (Delegate)item.GetType().GetProperty("Create", Members)!.GetValue(item)!;
         using var feature = (IDisposable)factory.DynamicInvoke()!;
-        Call(feature, "Open");
+        if (id == "quit-protection")
+        {
+            var content = feature.GetType().GetProperty("SettingsView", Members)!.GetValue(feature);
+            new Window { Title = "Dako quit-protection fixture", Width = 525, Height = 560, Content = content }.Show();
+        }
+        else if (id == "command-shortcuts") Call(feature, "OpenCommandShortcuts");
+        else if (id == "radial-profiles")
+        {
+            var settings = (StackPanel)feature.GetType().GetProperty("SettingsView", Members)!.GetValue(feature)!;
+            var button = settings.Children.OfType<Button>().Last();
+            button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        }
+        else Call(feature, "Open");
         await Task.Delay(700);
         var window = Application.Current.Windows.Cast<Window>().Last(view => view.IsVisible && view.ShowActivated);
         File.WriteAllText(ready, window.Title);

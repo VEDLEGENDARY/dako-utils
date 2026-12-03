@@ -56,6 +56,7 @@ internal static class MotionVisualChecks
             theme.Preview(3);
             RenderOptions.ProcessRenderMode = rendering;
         }
+        VerifyInFlight(theme, output, update);
         VerifyBoundSprings(output, update);
     }
 
@@ -126,6 +127,90 @@ internal static class MotionVisualChecks
             .Single(candidate => candidate?.DependencyProperty == property)!;
         element.SetValue(key, true);
         Assert.Equal(true, element.GetValue(property));
+    }
+
+    private static void VerifyInFlight(Dako.Theme.ThemeService theme, string directory, bool update)
+    {
+        Action<TimeSpan>? advance = null;
+        var clock = new FrameClock(action => advance = action, _ => advance = null);
+        using var scope = MotionClock.UseDeterministicClock(clock);
+        theme.Preview(1);
+        Dako.Theme.Environment.PreviewMotion(MotionLevel.Full);
+        try
+        {
+            var root = new Canvas { Width = 240, Height = 164 };
+            root.SetResourceReference(Panel.BackgroundProperty, "Glass.PlateSolid");
+            var pill = new SelectionPill();
+            pill.SetResourceReference(Border.BackgroundProperty, "Accent");
+            root.Children.Add(pill);
+            pill.Move(new Rect(9, 8, 32, 12));
+            pill.Move(new Rect(146, 8, 60, 12));
+            var digits = new RollingText { Width = 94, Height = 18 };
+            Canvas.SetLeft(digits, 24);
+            Canvas.SetTop(digits, 27);
+            root.Children.Add(digits);
+            digits.Update("24", false);
+            digits.Update("75", false);
+            var body = new IslandBody(new Size(64, 22), false, 2) { Width = 220, Height = 52 };
+            body.SetResourceReference(Panel.BackgroundProperty, "Island.Body");
+            Canvas.SetTop(body, 47);
+            root.Children.Add(body);
+            using var morph = new SpringDriver(64, Tokens.Expand, width => body.SetValue(IslandBody.DrawnWidthProperty, width), .05);
+            morph.To(190);
+            var visual = new Border();
+            visual.SetResourceReference(Border.BackgroundProperty, "Selection.Stroke");
+            root.Children.Add(visual);
+            var desktop = new System.Drawing.Rectangle(-1080, -300, 3000, 1920);
+            var screen = DisplayMap.Project(new System.Drawing.Rectangle(-1080, 0, 1080, 1920), desktop, new Size(90, 44));
+            var from = new System.Drawing.Rectangle(8, 105, (int)screen.Width, (int)screen.Height);
+            var target = new System.Drawing.Rectangle(125, 112, 92, 40);
+            using var tiling = new SpringDriver(0, Tokens.Glide, amount =>
+            {
+                var bounds = WindowTilingMotion.Between(from, target, amount);
+                visual.Width = bounds.Width;
+                visual.Height = bounds.Height;
+                Canvas.SetLeft(visual, bounds.X);
+                Canvas.SetTop(visual, bounds.Y);
+            }, .003);
+            tiling.To(1);
+
+            var composite = new DrawingVisual();
+            advance?.Invoke(TimeSpan.Zero);
+            using (var drawing = composite.RenderOpen())
+            {
+                int index = 0;
+                foreach (double fraction in new[] { .18, .35, .70 })
+                {
+                    advance?.Invoke(TimeSpan.FromSeconds(.30 * fraction));
+                    root.Measure(new Size(240, 164));
+                    root.Arrange(new Rect(0, 0, 240, 164));
+                    root.UpdateLayout();
+                    var shot = new RenderTargetBitmap(240, 164, 96, 96, PixelFormats.Pbgra32);
+                    shot.Render(root);
+                    drawing.DrawImage(shot, new Rect(index++ * 240, 0, 240, 164));
+                }
+            }
+            var output = new RenderTargetBitmap(720, 164, 96, 96, PixelFormats.Pbgra32);
+            output.Render(composite);
+            string path = Path.Combine(directory, "in-flight.png");
+            if (update)
+            {
+                var png = new PngBitmapEncoder();
+                png.Frames.Add(BitmapFrame.Create(output));
+                using var file = File.Create(path);
+                png.Save(file);
+            }
+            else
+            {
+                using var file = File.OpenRead(path);
+                Compare(BitmapFrame.Create(file, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad), output);
+            }
+        }
+        finally
+        {
+            Dako.Theme.Environment.PreviewMotion(null);
+            theme.Preview(3);
+        }
     }
 
     private static void Compare(BitmapSource expected, BitmapSource actual)

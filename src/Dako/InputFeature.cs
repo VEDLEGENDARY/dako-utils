@@ -277,7 +277,7 @@ internal sealed class InputFeature : IFeature
 
     private CheckBox AddToggle(StackPanel panel, string label, bool enabled, Func<bool, InputPreferences, InputPreferences> update)
     {
-        var box = UtilityUi.Toggle(label, enabled, value => Change(settings => update(value, settings)));
+        var box = SettingsSchema.ToggleControl(label, enabled, value => Change(settings => update(value, settings)));
         panel.Children.Add(box);
         return box;
     }

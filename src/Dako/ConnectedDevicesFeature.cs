@@ -136,7 +136,7 @@ internal sealed class ConnectedDevicesFeature(Func<AppSettings> read, Action<App
             var list = new ListBox();
             var status = UtilityUi.Text(string.Empty);
             System.Windows.Automation.AutomationProperties.SetName(list, Text("DevicesTitle"));
-            panel.Children.Add(UtilityUi.Toggle(Text("DevicesNotices"), read().AccessoryNotices,
+            panel.Children.Add(SettingsSchema.ToggleControl(Text("DevicesNotices"), read().AccessoryNotices,
                 value => save(read() with { AccessoryNotices = value })));
             panel.Children.Add(status);
             panel.Children.Add(list);

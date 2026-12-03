@@ -58,4 +58,13 @@
     <SolidColorBrush x:Key="Island.PickerPlate" Color="#FFDFE6F8"/>
     <SolidColorBrush x:Key="Island.PickerInk" Color="#FF20243A"/>
     <SolidColorBrush x:Key="Status.Warning" Color="#FF75420A"/>
+    <SolidColorBrush x:Key="Island.DropSurface" Color="#FFC5D8EC"/>
+    <SolidColorBrush x:Key="Island.DropAccent" Color="#FF4A6396"/>
+    <SolidColorBrush x:Key="Island.Neutral" Color="#FF424552"/>
+    <SolidColorBrush x:Key="Island.NeutralMuted" Color="#FF81828A"/>
+    <SolidColorBrush x:Key="Island.MusicAccent" Color="#FFAE1741"/>
+    <SolidColorBrush x:Key="Status.Success" Color="#FF176336"/>
+    <SolidColorBrush x:Key="Island.Wash.Subtle" Color="#131C2538"/>
+    <SolidColorBrush x:Key="Island.Wash.Active" Color="#241C2538"/>
+    <SolidColorBrush x:Key="Island.Wash.Guide" Color="#3D1C2538"/>
 </ResourceDictionary>

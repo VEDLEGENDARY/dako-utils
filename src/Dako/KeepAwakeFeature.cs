@@ -71,7 +71,7 @@ internal sealed class KeepAwakeFeature(HotkeyService hotkeys, Func<AppSettings> 
         Release();
         overlay?.Close();
     }
-    public FrameworkElement SettingsView => UtilityUi.Button(Text("KeepAwakeOpen"), Open);
+    public FrameworkElement SettingsView => SettingsSchema.Command(Text("KeepAwakeOpen"), Open);
     internal void Open()
     {
         if (!disposed)
@@ -83,7 +83,7 @@ internal sealed class KeepAwakeFeature(HotkeyService hotkeys, Func<AppSettings> 
         var panel = new StackPanel { Margin = new Thickness(14) };
         panel.Children.Add(UtilityUi.Text(Text("IslandKeepAwake"), 17));
         var saved = read();
-        var display = UtilityUi.Toggle(Text("KeepAwakeDisplay"), active || condition is not null ? displayOn : saved.KeepAwakeDisplayOn, enabled =>
+        var display = SettingsSchema.ToggleControl(Text("KeepAwakeDisplay"), active || condition is not null ? displayOn : saved.KeepAwakeDisplayOn, enabled =>
         {
             if (active && !SetRequest(true, enabled))
             {

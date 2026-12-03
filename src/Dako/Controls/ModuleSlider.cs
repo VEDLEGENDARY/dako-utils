@@ -14,6 +14,9 @@ internal sealed class ModuleSlider : Slider
     public static readonly DependencyProperty IconProperty =
         DependencyProperty.Register(nameof(Icon), typeof(object), typeof(ModuleSlider));
 
+    public static readonly DependencyProperty AccentInkProperty = DependencyProperty.Register(nameof(AccentInk), typeof(Brush), typeof(ModuleSlider));
+    public Brush? AccentInk { get => (Brush?)GetValue(AccentInkProperty); set => SetValue(AccentInkProperty, value); }
+
     public object? Icon
     {
         get => GetValue(IconProperty);
@@ -31,6 +34,7 @@ internal sealed class ModuleSlider : Slider
     public ModuleSlider()
     {
         Style = ControlTheme.Get("ModuleSliderStyle");
+        SetResourceReference(AccentInkProperty, "Accent");
         Maximum = 100;
         MinHeight = 32;
         AutoToolTipPlacement = AutoToolTipPlacement.None;

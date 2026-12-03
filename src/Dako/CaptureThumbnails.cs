@@ -225,7 +225,7 @@ internal sealed class CaptureThumbnails
         static void Report(Exception error)
         {
             SettingsStore.Log(error);
-            MessageBox.Show(error.Message, ShellStrings.Text("CapturePreviewTitle"));
+            DakoDialogs.Show(error.Message, ShellStrings.Text("CapturePreviewTitle"));
         }
     }
 

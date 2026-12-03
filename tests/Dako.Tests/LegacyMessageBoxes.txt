@@ -1,0 +1,2 @@
+# Bootstrap only. TrayApp reports failure before it can rely on application windows.
+1 TrayApp.cs

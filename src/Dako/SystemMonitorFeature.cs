@@ -307,7 +307,24 @@ internal sealed class SystemMonitorFeature(Func<AppSettings> readSettings, Actio
                 metric.SelectedIndex = (int)SelectedMetric(readSettings());
             };
             root.Children.Add(metric);
-            var alertsToggle = UtilityUi.Toggle(Dako.ShellStrings.Text("UtilitySystemMonitorSystemAlerts"), readSettings().MonitorAlerts,
+            var metricSample = new ContentControl();
+            var metrics = new[] { ShellStrings.Text("MotionOff"), "CPU", "GPU", ShellStrings.Text("MetricMemory"),
+                ShellStrings.Text("MetricDisk"), ShellStrings.Text("IslandBattery") };
+            void PreviewMetric(int index)
+            {
+                var meter = new ProgressBar { Height = 8, Value = index == 0 ? 0 : 20 + index * 10 };
+                meter.SetResourceReference(FrameworkElement.StyleProperty, "Surface.Progress");
+                var tile = new StackPanel();
+                tile.Children.Add(UtilityUi.Text(metrics[index]));
+                tile.Children.Add(meter);
+                metricSample.Content = new Dako.Controls.Card { Child = tile };
+            }
+            int previewMetric = Math.Max(0, metric.SelectedIndex);
+            PreviewMetric(previewMetric);
+            root.Children.Add(SettingsSchema.Render(new SettingsSchema.Section(ShellStrings.Text("TrayMetricPreview"),
+                [SettingsSchema.Segmented(ShellStrings.Text("TrayMetricPreview"), metrics, previewMetric, PreviewMetric)],
+                () => metricSample)));
+            var alertsToggle = SettingsSchema.ToggleControl(Dako.ShellStrings.Text("UtilitySystemMonitorSystemAlerts"), readSettings().MonitorAlerts,
                 enabled => save(readSettings() with { MonitorAlerts = enabled }));
             root.Children.Add(alertsToggle);
             {

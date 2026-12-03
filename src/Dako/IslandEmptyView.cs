@@ -25,10 +25,10 @@ internal sealed class IslandEmptyView : Panel
         symbol.Margin = new Thickness(0);
         symbol.Opacity = .65;
         glyph = new Border { Width = 56, Height = 56, CornerRadius = new CornerRadius(18),
-            Background = new SolidColorBrush(Color.FromArgb(13, 255, 255, 255)), Child = symbol };
+            Background = Dako.ThemeInk.Brush("Island.Wash.Subtle"), Child = symbol };
         copy = new TextBlock { Text = message, FontSize = 12, TextWrapping = TextWrapping.Wrap,
-            Foreground = warning ? new SolidColorBrush(Color.FromRgb(255, 159, 10)) :
-                new SolidColorBrush(Color.FromArgb(166, 255, 255, 255)) };
+            Foreground = warning ? Dako.ThemeInk.Brush("Status.Warning") :
+                Dako.ThemeInk.Brush("Island.LabelSecondary") };
         Children.Add(glyph);
         Children.Add(copy);
     }

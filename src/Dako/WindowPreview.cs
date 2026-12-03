@@ -31,12 +31,21 @@ internal sealed class WindowPreview : Border, IDisposable
         return destination != IntPtr.Zero && DwmRegisterThumbnail(destination, source, out thumbnail) >= 0 && UpdateTile(pixels);
     }
 
-    internal bool UpdateTile(System.Drawing.Size pixels)
+    internal bool UpdateTile(System.Drawing.Size pixels, System.Drawing.Size? preserve = null)
     {
         if (thumbnail == IntPtr.Zero || pixels.Width < 1 || pixels.Height < 1) return false;
+        var rectangle = new NativeRect(0, 0, pixels.Width, pixels.Height);
+        if (preserve is { Width: > 0, Height: > 0 } sourceSize)
+        {
+            double fit = Math.Min(pixels.Width / (double)sourceSize.Width, pixels.Height / (double)sourceSize.Height);
+            int width = Math.Max(1, (int)Math.Round(sourceSize.Width * fit));
+            int height = Math.Max(1, (int)Math.Round(sourceSize.Height * fit));
+            int left = (pixels.Width - width) / 2, top = (pixels.Height - height) / 2;
+            rectangle = new(left, top, left + width, top + height);
+        }
         var properties = new ThumbnailProperties
         {
-            Flags = 1 | 4 | 8, Destination = new(0, 0, pixels.Width, pixels.Height), Opacity = 255, Visible = true
+            Flags = 1 | 4 | 8, Destination = rectangle, Opacity = 255, Visible = true
         };
         return DwmUpdateThumbnailProperties(thumbnail, ref properties) >= 0;
     }

@@ -117,7 +117,11 @@ internal partial class FirstRunView : UserControl
 
     private void AddPermissionLink(string title, string detail, string target)
     {
-        var link = UtilityUi.Button(Text(title), () => UtilityUi.ShellOpen(target));
+        var link = UtilityUi.Button(Text(title), () =>
+        {
+            if (Enum.TryParse<Capability>(title, out var capability)) PermissionGuide.Open(capability, target);
+            else UtilityUi.ShellOpen(target);
+        });
         link.TabIndex = 0;
         AutomationProperties.SetHelpText(link, Text(detail));
         Review.Children.Add(link);

@@ -57,7 +57,7 @@ internal sealed class IslandBrightnessControls : Grid
         setup.Children.Add(name);
         settingsLabel = new TextBlock { Text = Text("Settings"), FontSize = 11, TextTrimming = TextTrimming.CharacterEllipsis };
         settingsButton = new Button { Content = settingsLabel, Height = 28, Style = OverlayHost.ShellStyle("IslandMusicTitleButton"),
-            Foreground = new SolidColorBrush(Color.FromArgb(153, 255, 255, 255)), VerticalAlignment = VerticalAlignment.Center };
+            Foreground = Dako.ThemeInk.Brush("Island.LabelSecondary"), VerticalAlignment = VerticalAlignment.Center };
         AutomationProperties.SetName(settingsButton, Text("IslandBrightness") + " · " + Text("Settings"));
         settingsButton.Click += (_, _) => openSettings();
         setup.Children.Add(settingsButton);
@@ -65,8 +65,8 @@ internal sealed class IslandBrightnessControls : Grid
         Children.Add(setup);
         controls.ColumnDefinitions.Add(new ColumnDefinition());
         controls.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        level = new Slider { Minimum = 0, Maximum = 100, SmallChange = 1, LargeChange = 10, Height = 24,
-            VerticalAlignment = VerticalAlignment.Center, Style = OverlayHost.ShellStyle("IslandLevelSlider"), Foreground = Dako.ThemeInk.Island };
+        level = new Dako.Controls.ModuleSlider { Minimum = 0, Maximum = 100, SmallChange = 1, LargeChange = 10, Height = 24,
+            VerticalAlignment = VerticalAlignment.Center, Foreground = Dako.ThemeInk.Island };
         AutomationProperties.SetName(level, Text("IslandBrightness"));
         level.ValueChanged += (_, args) =>
         {
@@ -79,7 +79,7 @@ internal sealed class IslandBrightnessControls : Grid
         };
         controls.Children.Add(level);
         unavailable = new TextBlock { Text = Text("IslandBrightnessNoDisplays"), FontSize = 10,
-            Foreground = new SolidColorBrush(Color.FromArgb(153, 255, 255, 255)), TextTrimming = TextTrimming.CharacterEllipsis,
+            Foreground = Dako.ThemeInk.Brush("Island.LabelSecondary"), TextTrimming = TextTrimming.CharacterEllipsis,
             VerticalAlignment = VerticalAlignment.Center };
         controls.Children.Add(unavailable);
         picker = new Button { Width = 16, Height = 24, Margin = new Thickness(6, 0, 0, 0),
@@ -170,7 +170,11 @@ internal sealed class IslandBrightnessControls : Grid
             while (pending is { } request && IsLoaded && IsVisible && settings().IslandBrightnessEnabled)
             {
                 pending = null;
-                try { await write(request.Target, request.Level); }
+                try
+                {
+                    await write(request.Target, request.Level);
+                    if (IsLoaded && IsVisible) LevelHud.Show(LevelKind.Brightness, request.Level);
+                }
                 catch (Exception error)
                 {
                     SettingsStore.Log(error);

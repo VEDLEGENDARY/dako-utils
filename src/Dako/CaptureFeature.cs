@@ -87,7 +87,7 @@ internal sealed class CaptureFeature(HotkeyService hotkeys, Func<IntPtr> lastApp
         publishedState = state;
         StateChanged?.Invoke();
     }
-    public FrameworkElement SettingsView => UtilityUi.Button(ShellStrings.Text("CaptureOpenToolbar"), Open);
+    public FrameworkElement SettingsView => SettingsSchema.Command(ShellStrings.Text("CaptureOpenToolbar"), Open);
 
     internal void Open()
     {
@@ -148,7 +148,7 @@ internal sealed class CaptureFeature(HotkeyService hotkeys, Func<IntPtr> lastApp
         Add("Color Picker", CaptureAction.Color);
         var systemAudio = new CheckBox { Content = "Record system audio", Foreground = Dako.ThemeInk.Primary, IsChecked = true };
         var microphone = new CheckBox { Content = "Record microphone", Foreground = Dako.ThemeInk.Primary };
-        var clickZoom = UtilityUi.Toggle(Dako.ShellStrings.Text("UtilityCaptureTrackClicksForAutomaticZoom"), false, _ => { });
+        var clickZoom = SettingsSchema.ToggleControl(Dako.ShellStrings.Text("UtilityCaptureTrackClicksForAutomaticZoom"), false, _ => { });
         panel.Children.Add(systemAudio);
         panel.Children.Add(microphone);
         if (input is not null)
@@ -173,7 +173,7 @@ internal sealed class CaptureFeature(HotkeyService hotkeys, Func<IntPtr> lastApp
         {
             owner?.Close();
             if (setupRecording is not null) setupRecording();
-            else MessageBox.Show(ShellStrings.Text("RecordingSupportMissing"), Program.AppName);
+            else DakoDialogs.Show(ShellStrings.Text("RecordingSupportMissing"), Program.AppName);
             return;
         }
         using var cancellation = new CancellationTokenSource();
@@ -259,7 +259,7 @@ internal sealed class CaptureFeature(HotkeyService hotkeys, Func<IntPtr> lastApp
         catch (Exception error)
         {
             SettingsStore.Log(error);
-            MessageBox.Show(error.Message, ShellStrings.Text("ScreenCapture"));
+            DakoDialogs.Show(error.Message, ShellStrings.Text("ScreenCapture"));
         }
         finally
         {
@@ -355,7 +355,7 @@ internal sealed class CaptureFeature(HotkeyService hotkeys, Func<IntPtr> lastApp
                 if (scrolling == window)
                     status.Text = error.Message;
                 else if (active)
-                    MessageBox.Show(error.Message, ShellStrings.Text("ScreenCapture"));
+                    DakoDialogs.Show(error.Message, ShellStrings.Text("ScreenCapture"));
             }
         }));
         buttons.Children.Add(UtilityUi.Button(Dako.ShellStrings.Text("SystemMenuCancel"), window.Close));
@@ -563,7 +563,7 @@ internal sealed class CaptureFeature(HotkeyService hotkeys, Func<IntPtr> lastApp
         {
             SettingsStore.Log(error);
             if (active)
-                MessageBox.Show(error.Message, Program.AppName);
+                DakoDialogs.Show(error.Message, Program.AppName);
         }
     }
 
@@ -600,7 +600,7 @@ internal sealed class CaptureFeature(HotkeyService hotkeys, Func<IntPtr> lastApp
         {
             SettingsStore.Log(error);
             if (active && !cancellation.IsCancellationRequested)
-                MessageBox.Show(error.Message, "Screen Capture");
+                DakoDialogs.Show(error.Message, ShellStrings.Text("ScreenCapture"));
         }
         finally
         {
@@ -738,14 +738,14 @@ internal sealed class CaptureFeature(HotkeyService hotkeys, Func<IntPtr> lastApp
             window.Height = 88;
             var options = new StackPanel { Visibility = Visibility.Collapsed };
             var zoom = new ComboBox { ItemsSource = new[] { "100%", "125%", "150%", "200%" }, SelectedIndex = 0 };
-            var clickZoom = UtilityUi.Toggle(Dako.ShellStrings.Text("UtilityCaptureAutomaticallyZoomAroundClicks"), trackClicks, enabled => zoom.IsEnabled = !enabled);
+            var clickZoom = SettingsSchema.ToggleControl(Dako.ShellStrings.Text("UtilityCaptureAutomaticallyZoomAroundClicks"), trackClicks, enabled => zoom.IsEnabled = !enabled);
             zoom.IsEnabled = !trackClicks;
             var gifRate = new ComboBox { ItemsSource = new[] { "8 fps", "12 fps", "20 fps" }, SelectedIndex = 1 };
             System.Windows.Automation.AutomationProperties.SetName(zoom, "Center zoom");
             System.Windows.Automation.AutomationProperties.SetName(gifRate, "GIF frame rate");
-            var blur = UtilityUi.Toggle(Dako.ShellStrings.Text("UtilityCaptureSoftenEntireVideoWithBlur"), false, _ => { });
+            var blur = SettingsSchema.ToggleControl(Dako.ShellStrings.Text("UtilityCaptureSoftenEntireVideoWithBlur"), false, _ => { });
             var region = new StackPanel { Orientation = Orientation.Horizontal, Visibility = Visibility.Collapsed };
-            var regionBlur = UtilityUi.Toggle(Dako.ShellStrings.Text("UtilityCaptureBlurPartOfTheVideo"), false,
+            var regionBlur = SettingsSchema.ToggleControl(Dako.ShellStrings.Text("UtilityCaptureBlurPartOfTheVideo"), false,
                 enabled => region.Visibility = enabled ? Visibility.Visible : Visibility.Collapsed);
             var left = AddRegionField("Left %", "0");
             var top = AddRegionField("Top %", "0");
@@ -767,9 +767,9 @@ internal sealed class CaptureFeature(HotkeyService hotkeys, Func<IntPtr> lastApp
                 region.Visibility = blur.IsChecked != true && regionBlur.IsChecked == true
                     ? Visibility.Visible : Visibility.Collapsed;
             };
-            var gray = UtilityUi.Toggle(Dako.ShellStrings.Text("UtilityCaptureGrayscale"), false, _ => { });
-            var systemTrack = UtilityUi.Toggle(Dako.ShellStrings.Text("UtilityCaptureIncludeSystemAudioInMP"), systemAudio, _ => { });
-            var micTrack = UtilityUi.Toggle(Dako.ShellStrings.Text("UtilityCaptureIncludeMicrophoneInMP"), microphone, _ => { });
+            var gray = SettingsSchema.ToggleControl(Dako.ShellStrings.Text("UtilityCaptureGrayscale"), false, _ => { });
+            var systemTrack = SettingsSchema.ToggleControl(Dako.ShellStrings.Text("UtilityCaptureIncludeSystemAudioInMP"), systemAudio, _ => { });
+            var micTrack = SettingsSchema.ToggleControl(Dako.ShellStrings.Text("UtilityCaptureIncludeMicrophoneInMP"), microphone, _ => { });
             options.Children.Add(UtilityUi.Text(Dako.ShellStrings.Text("UtilityCaptureCenterZoom")));
             options.Children.Add(zoom);
             if (trackClicks)
@@ -788,11 +788,20 @@ internal sealed class CaptureFeature(HotkeyService hotkeys, Func<IntPtr> lastApp
             root.Children.Add(cancelExport);
             root.Children.Add(save);
             root.Children.Add(UtilityUi.Button(Dako.ShellStrings.Text("WindowCaptionClose"), window.Close));
-            window.Closing += (_, args) =>
+            bool discardConfirmed = false;
+            bool confirmingDiscard = false;
+            window.Closing += async (_, args) =>
             {
-                if (recording == take && !exported && active &&
-                    MessageBox.Show(window, "Discard this recording?", "Screen Recorder", MessageBoxButton.YesNo) != MessageBoxResult.Yes)
-                    args.Cancel = true;
+                if (recording != take || exported || !active || discardConfirmed) return;
+                args.Cancel = true;
+                if (confirmingDiscard) return;
+                confirmingDiscard = true;
+                try
+                {
+                    discardConfirmed = await DakoDialogs.Confirm(window, ShellStrings.Text("DialogDiscardRecording"), window.Title);
+                    if (discardConfirmed && window.IsVisible) window.Close();
+                }
+                finally { confirmingDiscard = false; }
             };
             window.Closed += (_, _) =>
             {

@@ -93,7 +93,7 @@ internal sealed class QuickToolsFeature(QuickSurface surface, HotkeyService hotk
             {
                 var controls = new StackPanel();
                 controls.Children.Add(open);
-                controls.Children.Add(UtilityUi.Toggle(Text("CommandCompactSetting"), settings().CommandBarCompact,
+                controls.Children.Add(SettingsSchema.ToggleControl(Text("CommandCompactSetting"), settings().CommandBarCompact,
                     value => save(settings() with { CommandBarCompact = value })));
                 return controls;
             }
@@ -191,7 +191,7 @@ internal sealed class QuickToolsFeature(QuickSurface surface, HotkeyService hotk
                             new QuickAction("Clipboard · " + item.Preview, async () =>
                             {
                                 try { await clips.CopyAsync(item); }
-                                catch (Exception error) { MessageBox.Show(error.Message, Program.AppName); }
+                                catch (Exception error) { DakoDialogs.Show(error.Message, Program.AppName); }
                             }, Category: QuickCategory.Clipboard)));
             }
 
@@ -428,7 +428,7 @@ internal sealed class QuickToolsFeature(QuickSurface surface, HotkeyService hotk
         catch (Exception error)
         {
             SettingsStore.Log(error);
-            MessageBox.Show("The app could not run this menu command.", Program.AppName);
+            DakoDialogs.Show(ShellStrings.Text("DialogMenuFailed"), Program.AppName);
         }
     }
 
@@ -462,7 +462,7 @@ internal sealed class QuickToolsFeature(QuickSurface surface, HotkeyService hotk
         catch (Exception error)
         {
             SettingsStore.Log(error);
-            MessageBox.Show(error.Message, Program.AppName);
+            DakoDialogs.Show(error.Message, Program.AppName);
         }
     }
 

@@ -883,4 +883,11 @@
   <data name="CaptureIncludeClickFeedback" xml:space="preserve"><value>Incluir el indicador de clic en la grabación</value><comment>Machine translation draft. Needs review.</comment></data>
   <data name="DisplayMapBrightness" xml:space="preserve"><value>Brillo del monitor</value><comment>Machine translation draft. Needs review.</comment></data>
   <data name="UtilityCloseGlyph" xml:space="preserve"><value>×</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="PermissionGuideTitle" xml:space="preserve"><value>Permitir acceso a {0}</value></data>
+  <data name="PermissionGuideOpenPrivacy" xml:space="preserve"><value>1. Abre la página de privacidad en la configuración de Windows.</value></data>
+  <data name="PermissionGuideAllow" xml:space="preserve"><value>2. Activa el acceso a {0} y permite las aplicaciones de escritorio si Windows muestra esa opción.</value></data>
+  <data name="PermissionGuideReturn" xml:space="preserve"><value>3. Vuelve a Dako e intenta usar la función de nuevo.</value></data>
+  <data name="PermissionGuideGranted" xml:space="preserve"><value>Windows indica que el acceso está permitido.</value></data>
+  <data name="PermissionGuideUsedBy" xml:space="preserve"><value>Lo usa {0}.</value></data>
+  <data name="PermissionGuideUnusedGrant" xml:space="preserve"><value>El acceso está concedido y ninguna función activa lo usa.</value></data>
 </root>

@@ -20,20 +20,7 @@
                            Foreground="{DynamicResource Island.LabelSecondary}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
             </StackPanel>
         </DockPanel>
-        <StackPanel x:Name="Progress" Margin="0,12,0,8" Visibility="Collapsed">
-            <DockPanel>
-                <TextBlock x:Name="Remaining" DockPanel.Dock="Right" TextAlignment="Right"
-                           Style="{DynamicResource Type.Caption}" Foreground="{DynamicResource Island.LabelSecondary}"
-                           Typography.NumeralAlignment="Tabular" VerticalAlignment="Center"/>
-                <TextBlock x:Name="Elapsed" DockPanel.Dock="Left"
-                           Style="{DynamicResource Type.Caption}" Foreground="{DynamicResource Island.LabelSecondary}"
-                           Typography.NumeralAlignment="Tabular" VerticalAlignment="Center"/>
-                <Slider x:Name="Timeline" Height="{DynamicResource Control.Compact}" Margin="8,0" Minimum="0"
-                        SmallChange="5" LargeChange="15" IsMoveToPointEnabled="True"
-                        Style="{DynamicResource MusicTimelineSlider}" Foreground="{DynamicResource Island.Label}"
-                        AutomationProperties.Name="{controls:Localized IslandPlaybackProgress}"/>
-            </DockPanel>
-        </StackPanel>
+        <controls:MusicProgress x:Name="Progress" Margin="0,12,0,8" Visibility="Collapsed"/>
         <UniformGrid x:Name="Transport" Rows="1" Columns="3" Margin="{DynamicResource Spacing.After8}"
                      HorizontalAlignment="Center" Visibility="Collapsed">
             <Button x:Name="Previous" Content="{controls:Localized IslandPreviousTrack}"/>

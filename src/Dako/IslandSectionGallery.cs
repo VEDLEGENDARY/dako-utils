@@ -165,11 +165,8 @@ internal sealed class IslandSectionGallery : Grid
             if (tiles.Children[item] is not Button tile)
                 continue;
             bool highlighted = item == highlightedIndex;
-            tile.Background = new SolidColorBrush(Color.FromArgb(highlighted ? (byte)31 : (byte)11, 255, 255, 255));
-            tile.BorderBrush = highlighted && !SystemParameters.HighContrast
-                ? OverlayHost.ShellBrush("ShellAccent")
-                : new SolidColorBrush(Color.FromArgb(highlighted ? (byte)140 : SystemParameters.HighContrast ? (byte)102 : (byte)10,
-                    255, 255, 255));
+            tile.SetResourceReference(StateSurface.FillProperty, highlighted ? "Island.Wash.Active" : "Island.Wash.Subtle");
+            tile.SetResourceReference(StateSurface.StrokeProperty, highlighted ? "Selection.Stroke" : "Separator");
         }
         int row = highlightedIndex / columns;
         ShowRow(row < firstRow ? row : row >= firstRow + visibleRows ? row - visibleRows + 1 : firstRow);

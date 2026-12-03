@@ -320,9 +320,8 @@ internal static class ScreenshotEditor
                     upload.Cancel();
                     return;
                 }
-                if (MessageBox.Show(window,
-                    $"Upload the edited screenshot to {sharing.Host} and request a link that expires in one hour?",
-                    "Create expiring link", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes)
+                if (!await DakoDialogs.Confirm(window, string.Format(ShellStrings.Text("DialogUploadScreenshot"), sharing.Host),
+                    ShellStrings.Text("UtilityScreenshotEditorExpiringScreenshotLink")))
                     return;
                 using var cancellation = new CancellationTokenSource();
                 upload = cancellation;
@@ -349,7 +348,7 @@ internal static class ScreenshotEditor
                 catch (Exception)
                 {
                     if (window.IsVisible)
-                        MessageBox.Show(window, "The share provider could not create an expiring link.", "Create expiring link");
+                        DakoDialogs.Show(window, ShellStrings.Text("DialogShareFailed"), ShellStrings.Text("UtilityScreenshotEditorExpiringScreenshotLink"));
                 }
                 finally
                 {

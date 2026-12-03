@@ -33,7 +33,7 @@ internal sealed class ScratchpadFeature(HotkeyService hotkeys, Func<AppSettings>
     }
     internal void Open() => UtilityUi.Show(overlay, Dako.ShellStrings.Text("FeatureScratchpad"), 760, 500, Build, window => overlay = window);
 
-    public FrameworkElement SettingsView => UtilityUi.Button(Dako.ShellStrings.Text("IslandOpenScratchpad"), Open);
+    public FrameworkElement SettingsView => SettingsSchema.Command(Dako.ShellStrings.Text("IslandOpenScratchpad"), Open);
 
     private FrameworkElement Build(Window window)
     {
@@ -80,7 +80,7 @@ internal sealed class ScratchpadFeature(HotkeyService hotkeys, Func<AppSettings>
         var stats = UtilityUi.Text(string.Empty);
         DockPanel.SetDock(stats, Dock.Bottom);
         root.Children.Add(stats);
-        actions.Children.Add(UtilityUi.Toggle(Dako.ShellStrings.Text("UtilityScratchpadMarkdownPreview"), true, visible =>
+        actions.Children.Add(SettingsSchema.ToggleControl(Dako.ShellStrings.Text("UtilityScratchpadMarkdownPreview"), true, visible =>
         {
             preview.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
             splitter.Visibility = preview.Visibility;
@@ -192,11 +192,12 @@ internal sealed class ScratchpadFeature(HotkeyService hotkeys, Func<AppSettings>
         {
             AddCopy(Duplicate(active));
         }));
-        actions.Children.Add(UtilityUi.Button(Dako.ShellStrings.Text("UtilityScratchpadDeleteNote"), () =>
+        actions.Children.Add(UtilityUi.Button(Dako.ShellStrings.Text("UtilityScratchpadDeleteNote"), async () =>
         {
-            if (MessageBox.Show(window, $"Delete {active.Title}?", "Scratchpad", MessageBoxButton.YesNo) != MessageBoxResult.Yes)
+            var selectedNote = active;
+            if (!await DakoDialogs.Confirm(window, string.Format(ShellStrings.Text("DialogDeleteNote"), selectedNote.Title), ShellStrings.Text("FeatureScratchpad")))
                 return;
-            notes.RemoveAll(note => note.Id == active.Id);
+            notes.RemoveAll(note => note.Id == selectedNote.Id);
             if (notes.Count == 0)
                 notes.Add(new(Guid.NewGuid(), "Untitled", ""));
             search.Clear();

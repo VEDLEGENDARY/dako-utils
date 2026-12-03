@@ -43,7 +43,7 @@ internal sealed class ExplorerImageFeature(HotkeyService hotkeys, Func<IntPtr> l
         catch (Exception error)
         {
             SettingsStore.Log(error);
-            MessageBox.Show(error.Message, "Paste Image as PNG");
+            DakoDialogs.Show(error.Message, ShellStrings.Text("UtilityExplorerImageSaveClipboardImageInFile"));
         }
     }
 }

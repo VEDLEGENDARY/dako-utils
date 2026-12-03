@@ -16,7 +16,7 @@ internal sealed class DiskImageFeature : IFeature
 
     public void Dispose() => overlay?.Close();
 
-    public FrameworkElement SettingsView => UtilityUi.Button(Dako.ShellStrings.Text("UtilityDiskImageOpenDiskImages"), Open);
+    public FrameworkElement SettingsView => SettingsSchema.Command(Dako.ShellStrings.Text("UtilityDiskImageOpenDiskImages"), Open);
     internal void Open() => UtilityUi.Show(overlay, Dako.ShellStrings.Text("FeatureDiskImages"), 555, 390, Build, value => overlay = value);
 
     private FrameworkElement Build(Window owner)
@@ -85,8 +85,7 @@ internal sealed class DiskImageFeature : IFeature
         {
             if (running)
                 return;
-            if (installer is not null && MessageBox.Show(owner, $"Run {installer} from {Path.GetFileName(file)}?",
-                Program.AppName, MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+            if (installer is not null && !await DakoDialogs.Confirm(owner, string.Format(ShellStrings.Text("DialogRunFromDisk"), installer, Path.GetFileName(file)), Program.AppName))
                 return;
             running = true;
             buttons.IsEnabled = drives.IsEnabled = false;

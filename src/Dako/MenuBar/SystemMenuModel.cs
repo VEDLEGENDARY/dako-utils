@@ -182,7 +182,7 @@ internal sealed class SystemMenuModel : IDisposable
         catch (Exception error) when (error is Win32Exception or UnauthorizedAccessException)
         {
             SettingsStore.Log(error);
-            MessageBox.Show(ShellStrings.Text("SystemMenuSleepFailed"), Program.AppName);
+            DakoDialogs.Show(ShellStrings.Text("SystemMenuSleepFailed"), Program.AppName);
         }
     }
 
@@ -194,7 +194,7 @@ internal sealed class SystemMenuModel : IDisposable
         catch (Win32Exception error)
         {
             SettingsStore.Log(error);
-            MessageBox.Show(error.Message, Program.AppName);
+            DakoDialogs.Show(error.Message, Program.AppName);
         }
     }
 

@@ -26,7 +26,7 @@ internal sealed partial class PackagesFeature : IFeature
         active?.Cancel();
         overlay?.Close();
     }
-    public FrameworkElement SettingsView => UtilityUi.Button(Dako.ShellStrings.Text("UtilityPackagesOpenAppUpdatesAndPackages"), Open);
+    public FrameworkElement SettingsView => SettingsSchema.Command(Dako.ShellStrings.Text("UtilityPackagesOpenAppUpdatesAndPackages"), Open);
 
     internal void Open() => UtilityUi.Show(overlay, Dako.ShellStrings.Text("FeaturePackages"), 710, 460, Build, window => overlay = window);
 
@@ -80,7 +80,7 @@ internal sealed partial class PackagesFeature : IFeature
         buttons.Children.Add(UtilityUi.Button(Dako.ShellStrings.Text("UtilityPackagesAvailableVersions"), () => ShowPackage(true)));
         foreach (var action in new[] { "install", "upgrade", "uninstall" })
         {
-            buttons.Children.Add(UtilityUi.Button(char.ToUpperInvariant(action[0]) + action[1..], () =>
+            buttons.Children.Add(UtilityUi.Button(char.ToUpperInvariant(action[0]) + action[1..], async () =>
             {
                 var id = input.Text.Trim();
                 if (!PackageId().IsMatch(id))
@@ -88,7 +88,7 @@ internal sealed partial class PackagesFeature : IFeature
                     console.Text = "Enter the exact package ID from the results.";
                     return;
                 }
-                if (action == "uninstall" && MessageBox.Show(owner, $"Uninstall {id}?", Program.AppName, MessageBoxButton.YesNo) != MessageBoxResult.Yes)
+                if (action == "uninstall" && !await DakoDialogs.Confirm(owner, string.Format(ShellStrings.Text("DialogPackageUninstall"), id), Program.AppName))
                     return;
                 _ = Run(action, "--id", id, "--exact");
             }));

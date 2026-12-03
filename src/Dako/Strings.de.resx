@@ -883,4 +883,11 @@
   <data name="CaptureIncludeClickFeedback" xml:space="preserve"><value>Klickanzeige in die Aufnahme einbinden</value><comment>Machine translation draft. Needs review.</comment></data>
   <data name="DisplayMapBrightness" xml:space="preserve"><value>Monitorhelligkeit</value><comment>Machine translation draft. Needs review.</comment></data>
   <data name="UtilityCloseGlyph" xml:space="preserve"><value>×</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="PermissionGuideTitle" xml:space="preserve"><value>Zugriff auf {0} erlauben</value></data>
+  <data name="PermissionGuideOpenPrivacy" xml:space="preserve"><value>1. Öffne die Datenschutzseite in den Windows-Einstellungen.</value></data>
+  <data name="PermissionGuideAllow" xml:space="preserve"><value>2. Erlaube den Zugriff auf {0} und auf Desktop-Apps, wenn Windows diese Option anzeigt.</value></data>
+  <data name="PermissionGuideReturn" xml:space="preserve"><value>3. Kehre zu Dako zurück und probiere die Funktion erneut.</value></data>
+  <data name="PermissionGuideGranted" xml:space="preserve"><value>Windows meldet, dass der Zugriff erlaubt ist.</value></data>
+  <data name="PermissionGuideUsedBy" xml:space="preserve"><value>Wird von {0} verwendet.</value></data>
+  <data name="PermissionGuideUnusedGrant" xml:space="preserve"><value>Der Zugriff ist erlaubt und keine aktive Funktion nutzt ihn.</value></data>
 </root>

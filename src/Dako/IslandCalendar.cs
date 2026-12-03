@@ -18,7 +18,7 @@ internal sealed record IslandAppointment(DateTime Start, DateTime? End, bool All
     internal string CalendarName { get; init; } = string.Empty;
     internal string Location { get; init; } = string.Empty;
     internal string CountdownKey { get; init; } = string.Empty;
-    internal Color CalendarColor { get; init; } = Color.FromRgb(0, 122, 255);
+    internal Color CalendarColor { get; init; } = Dako.ThemeInk.Color("Accent");
     internal bool OccursOn(DateTime day) => Start < day.Date.AddDays(1) &&
         (End is { } end && end > Start ? end : Start.AddTicks(1)) > day.Date;
     internal string TimeLabel
@@ -124,10 +124,10 @@ internal static class IslandCalendar
         {
             byte alpha = 255;
             if (hex.Length == 8 && !byte.TryParse(hex.AsSpan(6, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out alpha))
-                return Color.FromRgb(0, 122, 255);
+                return Dako.ThemeInk.Color("Accent");
             return Color.FromArgb(alpha, red, green, blue);
         }
-        return Color.FromRgb(0, 122, 255);
+        return Dako.ThemeInk.Color("Accent");
     }
 
     private static DateTime LocalTime(CalDateTime value) =>

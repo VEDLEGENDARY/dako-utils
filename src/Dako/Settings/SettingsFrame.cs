@@ -88,7 +88,7 @@ internal sealed class SettingsFrame : DockPanel
 
             index ??= tabs.Items.OfType<TabItem>().SelectMany(tab =>
                 Index((FrameworkElement)tab.Content).Select(row => (tab, row.Row, row.Label))).ToArray();
-            foreach (var match in index.Where(item => CultureInfo.CurrentCulture.CompareInfo.IndexOf(item.Label, query,
+            foreach (var match in index.Where(item => CultureInfo.CurrentCulture.CompareInfo.IndexOf(item.Label + " " + SettingsSchema.Keywords(item.Row), query,
                 CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace) >= 0).DistinctBy(item => (item.Tab, item.Label)).Take(24))
             {
                 var label = new TextBlock { Text = match.Label, TextTrimming = TextTrimming.CharacterEllipsis };

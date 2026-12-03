@@ -34,7 +34,7 @@ internal sealed class CleanupFeature(Func<AppSettings>? read = null, Action<AppS
 
     public void Dispose() => overlay?.Close();
 
-    public FrameworkElement SettingsView => UtilityUi.Button(Dako.ShellStrings.Text("UtilityCleanupOpenCleanerAndUninstaller"), Open);
+    public FrameworkElement SettingsView => SettingsSchema.Command(Dako.ShellStrings.Text("UtilityCleanupOpenCleanerAndUninstaller"), Open);
 
     internal void Open() => UtilityUi.Show(overlay, Dako.ShellStrings.Text("FeatureCleaner"), 720, 470, Build, value => overlay = value);
 
@@ -215,7 +215,7 @@ internal sealed class CleanupFeature(Func<AppSettings>? read = null, Action<AppS
             if (list.SelectedItems.Count > 0)
                 Clipboard.SetText(string.Join(Environment.NewLine, list.SelectedItems.Cast<CleanupFile>().Select(item => item.Path)));
         }));
-        buttons.Children.Add(UtilityUi.Button(Dako.ShellStrings.Text("UtilityCleanupRecycleSelected"), () =>
+        buttons.Children.Add(UtilityUi.Button(Dako.ShellStrings.Text("UtilityCleanupRecycleSelected"), async () =>
         {
             var selected = list.SelectedItems.Cast<CleanupFile>().ToArray();
             if (selected.Length == 0)
@@ -233,8 +233,7 @@ internal sealed class CleanupFeature(Func<AppSettings>? read = null, Action<AppS
                     return;
                 }
             }
-            if (MessageBox.Show(owner, $"Move {selected.Length} selected files to the Recycle Bin?",
-                Program.AppName, MessageBoxButton.YesNo) != MessageBoxResult.Yes)
+            if (!await DakoDialogs.Confirm(owner, string.Format(ShellStrings.Text("DialogRecycleFiles"), selected.Length), Program.AppName))
                 return;
             var recycled = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var item in selected)
@@ -413,10 +412,9 @@ internal sealed class CleanupFeature(Func<AppSettings>? read = null, Action<AppS
             if (list.SelectedItem is InstalledApplication item)
                 Clipboard.SetText(item.Label);
         }));
-        buttons.Children.Add(UtilityUi.Button(Dako.ShellStrings.Text("UtilityCleanupRunUninstaller"), () =>
+        buttons.Children.Add(UtilityUi.Button(Dako.ShellStrings.Text("UtilityCleanupRunUninstaller"), async () =>
         {
-            if (list.SelectedItem is InstalledApplication item && MessageBox.Show(owner, $"Open the official uninstaller for {item.Name}?",
-                Program.AppName, MessageBoxButton.YesNo) == MessageBoxResult.Yes)
+            if (list.SelectedItem is InstalledApplication item && await DakoDialogs.Confirm(owner, string.Format(ShellStrings.Text("DialogAppUninstall"), item.Name), Program.AppName))
             {
                 try
                 {

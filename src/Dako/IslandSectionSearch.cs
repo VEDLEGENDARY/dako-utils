@@ -17,7 +17,7 @@ internal sealed class IslandSectionSearch : Border
         CaretBrush = Dako.ThemeInk.Island, Background = Brushes.Transparent, BorderThickness = new Thickness(0),
         Padding = new Thickness(0), Width = 1, Opacity = 0, VerticalContentAlignment = VerticalAlignment.Center,
         Style = OverlayHost.ShellStyle("IslandSearchTextBox") };
-    private readonly TextBlock prompt = new() { FontSize = 12, Foreground = new SolidColorBrush(Color.FromArgb(128, 255, 255, 255)),
+    private readonly TextBlock prompt = new() { FontSize = 12, Foreground = Dako.ThemeInk.Brush("Island.LabelSecondary"),
         IsHitTestVisible = false, VerticalAlignment = VerticalAlignment.Center };
     private readonly Button clear;
     private readonly Image magnifier;
@@ -171,7 +171,7 @@ internal sealed class IslandSectionSearch : Border
         var cross = Dako.Icons.IconRegistry.SearchCloseMark
             .GetWidenedPathGeometry(new Pen(Dako.ThemeInk.Selected, 1.1) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round });
         var cutout = new CombinedGeometry(GeometryCombineMode.Exclude, circle, cross);
-        var drawing = new DrawingImage(new GeometryDrawing(new SolidColorBrush(Color.FromArgb(153, 255, 255, 255)), null, cutout));
+        var drawing = new DrawingImage(new GeometryDrawing(Dako.ThemeInk.Brush("Island.LabelSecondary"), null, cutout));
         drawing.Freeze();
         return new Image { Source = drawing, Width = 12, Height = 12, IsHitTestVisible = false };
     }

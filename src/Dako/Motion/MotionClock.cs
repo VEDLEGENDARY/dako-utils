@@ -9,6 +9,22 @@ internal static class MotionClock
     // WPF raises Rendering on the subscribing dispatcher.
     [ThreadStatic] private static FrameClock? clock;
     internal static FrameClock Current => clock ??= Create();
+    [ThreadStatic] private static bool deterministic;
+    internal static bool IsDeterministic => deterministic;
+
+    internal static IDisposable UseDeterministicClock(FrameClock replacement)
+    {
+        var original = clock;
+        bool previous = deterministic;
+        clock = replacement;
+        deterministic = true;
+        return new Restore(() => { clock = original; deterministic = previous; });
+    }
+
+    private sealed class Restore(Action restore) : IDisposable
+    {
+        public void Dispose() => restore();
+    }
 
     private static FrameClock Create()
     {

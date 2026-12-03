@@ -23,6 +23,7 @@ internal sealed class NetworkSpeedTest(HttpClient? transport = null, double samp
     internal double? Upload { get; private set; }
     internal bool Running => Phase is SpeedPhase.Latency or SpeedPhase.Download or SpeedPhase.Upload;
     internal event Action? Changed;
+    internal event Action<double>? Throughput;
 
     internal async Task StartAsync()
     {
@@ -73,23 +74,34 @@ internal sealed class NetworkSpeedTest(HttpClient? transport = null, double samp
         using var box = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
         box.CancelAfter(TimeSpan.FromSeconds(sampleSeconds));
         long bytes = 0;
+        long last = 0, lastBytes = 0;
         var elapsed = Stopwatch.StartNew();
+        var buffer = upload ? [] : new byte[128 * 1024];
+        void Sample(int count)
+        {
+            bytes += count;
+            long now = elapsed.ElapsedTicks;
+            if (now - last < Stopwatch.Frequency / 12 || box.IsCancellationRequested) return;
+            double rate = (bytes - lastBytes) * 8d * Stopwatch.Frequency / (now - last) / 1_000_000;
+            last = now;
+            lastBytes = bytes;
+            Throughput?.Invoke(rate);
+        }
         try
         {
             do
             {
                 using var request = Request(upload ? HttpMethod.Post : HttpMethod.Get,
                     upload ? "/__up" : $"/__down?bytes={downloadBytes}");
-                if (upload) request.Content = new ZeroBody(uploadBytes, count => bytes += count);
+                if (upload) request.Content = new ZeroBody(uploadBytes, Sample);
                 using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, box.Token);
                 response.EnsureSuccessStatusCode();
                 using var stream = await response.Content.ReadAsStreamAsync(box.Token);
-                var buffer = new byte[128 * 1024];
                 int count;
                 long chunk = 0;
                 while ((count = await stream.ReadAsync(buffer, box.Token)) != 0)
                 {
-                    if (!upload) { bytes += count; chunk += count; }
+                    if (!upload) { Sample(count); chunk += count; }
                 }
                 if (!upload && chunk == 0) throw new IOException("The speed test returned an empty download.");
             } while (!upload && !box.IsCancellationRequested);

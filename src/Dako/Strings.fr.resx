@@ -883,4 +883,11 @@
   <data name="CaptureIncludeClickFeedback" xml:space="preserve"><value>Inclure l’indicateur de clic dans l’enregistrement</value><comment>Machine translation draft. Needs review.</comment></data>
   <data name="DisplayMapBrightness" xml:space="preserve"><value>Luminosité de l’écran</value><comment>Machine translation draft. Needs review.</comment></data>
   <data name="UtilityCloseGlyph" xml:space="preserve"><value>×</value><comment>Machine translation draft. Needs review.</comment></data>
+  <data name="PermissionGuideTitle" xml:space="preserve"><value>Autoriser l’accès à {0}</value></data>
+  <data name="PermissionGuideOpenPrivacy" xml:space="preserve"><value>1. Ouvrez la page de confidentialité des paramètres Windows.</value></data>
+  <data name="PermissionGuideAllow" xml:space="preserve"><value>2. Activez l’accès à {0} et autorisez les applications de bureau si Windows propose cette option.</value></data>
+  <data name="PermissionGuideReturn" xml:space="preserve"><value>3. Revenez à Dako et réessayez la fonctionnalité.</value></data>
+  <data name="PermissionGuideGranted" xml:space="preserve"><value>Windows indique que l’accès est autorisé.</value></data>
+  <data name="PermissionGuideUsedBy" xml:space="preserve"><value>Utilisé par {0}.</value></data>
+  <data name="PermissionGuideUnusedGrant" xml:space="preserve"><value>L’accès est autorisé et aucune fonctionnalité active ne l’utilise.</value></data>
 </root>

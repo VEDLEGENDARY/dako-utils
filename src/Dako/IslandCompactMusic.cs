@@ -426,7 +426,7 @@ internal sealed class IslandCompactArtwork : Grid
         Children.Add(artwork);
         Children.Add(fallback);
         Children.Add(new Border { BorderThickness = new Thickness(.5), CornerRadius = new CornerRadius(Radius),
-            BorderBrush = new SolidColorBrush(Color.FromArgb(36, 255, 255, 255)), IsHitTestVisible = false });
+            BorderBrush = Dako.ThemeInk.Brush("Island.Wash.Active"), IsHitTestVisible = false });
     }
 
     internal void Show(ImageSource? source)

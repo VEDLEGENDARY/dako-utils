@@ -112,6 +112,9 @@ internal sealed class ThemeService : IDisposable
         Override(Frozen(contrast.Text), "Island.Label", "Island.LabelSecondary", "Island.TileStroke", "Island.TrackGrip", "Island.TimerInk", "Island.DownloadSuccess", "Island.CalendarOngoing");
         Override(Frozen(contrast.Highlight), "Recording.Signal", "Island.PickerPlate", "Status.Warning");
         Override(Frozen(contrast.HighlightText), "Island.PickerInk");
+        Override(Frozen(contrast.Text), "Island.Neutral", "Island.NeutralMuted", "Status.Success", "Island.MusicAccent");
+        Override(Frozen(contrast.Control), "Island.Wash.Subtle", "Island.Wash.Active");
+        Override(Frozen(contrast.Highlight), "Island.DropSurface", "Island.DropAccent", "Island.Wash.Guide");
         Override(Frozen(contrast.Text), "Data.Cpu", "Data.Gpu", "Data.Memory", "Data.Network", "Data.Disk");
         resources["ShellSurface"] = resources["Glass.PlateSolid"];
         resources["ShellForeground"] = resources["Label.Primary"];

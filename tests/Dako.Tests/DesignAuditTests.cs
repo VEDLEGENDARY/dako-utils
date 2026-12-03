@@ -22,7 +22,7 @@ public sealed class DesignAuditTests(ITestOutputHelper output)
     public void MotionLiteralsOnlyGrowThroughSharedTokensAndEffects()
         => Audit(MotionLiterals, "LegacyMotionLiterals.txt", true);
 
-    private void Audit(Regex rule, string allowlist, bool motion)
+    private void Audit(Regex rule, string allowlist, bool motion, bool exact = false, string? excluded = null)
     {
         var root = Repository();
         var approved = File.ReadLines(Path.Combine(root, "tests", "Dako.Tests", allowlist))
@@ -35,21 +35,21 @@ public sealed class DesignAuditTests(ITestOutputHelper output)
         {
             var relative = Path.GetRelativePath(source, file).Replace('\\', '/');
             if ((!relative.EndsWith(".cs", StringComparison.Ordinal) && !relative.EndsWith(".xaml", StringComparison.Ordinal)) ||
-                relative.StartsWith("obj/", StringComparison.Ordinal) || relative.StartsWith("bin/", StringComparison.Ordinal) ||
+                relative == excluded || relative.StartsWith("obj/", StringComparison.Ordinal) || relative.StartsWith("bin/", StringComparison.Ordinal) ||
                 (!motion && relative.StartsWith("Theme/", StringComparison.Ordinal)) ||
                 (motion && (relative is "Motion/Tokens.cs" or "Motion/MotionEffects.cs")))
                 continue;
             var count = rule.Count(File.ReadAllText(file));
             var legacy = approved.GetValueOrDefault(relative);
             approved.Remove(relative);
-            if (motion && count < legacy)
+            if ((motion || exact) && count < legacy)
                 violations.Add($"{relative}: reduce the recorded count from {legacy} to {count}");
             if (count > 0)
                 output.WriteLine($"{relative}: {count} literals ({legacy} recorded)");
             if (count > legacy)
                 violations.Add($"{relative}: {count} literals exceed the recorded {legacy}");
         }
-        if (motion)
+        if (motion || exact)
             violations.AddRange(approved.Keys.Select(path => $"{path}: remove the stale motion allowance"));
         Assert.Empty(violations);
     }
@@ -61,6 +61,15 @@ public sealed class DesignAuditTests(ITestOutputHelper output)
     [Fact]
     public void PaletteBrushesStayInTheThemeAndPixelCompositing()
         => Audit(new Regex(@"\bBrushes\.(White|Black|Gray|Red|Orange)\b"), "LegacyInkLiterals.txt", false);
+
+    [Fact]
+    public void ColorsOnlyShrinkOutsidePaletteAndPixelWork()
+        => Audit(new Regex(@"\bColor\.From(?:Rgb|Argb|ScRgb)\s*\("), "LegacyColorLiterals.txt", false,
+            exact: true, excluded: "ScreenshotEditor.cs");
+
+    [Fact]
+    public void OnlyStartupMayUseNativeMessageBox()
+        => Audit(new Regex(@"\bMessageBox\.Show\s*\("), "LegacyMessageBoxes.txt", false, exact: true);
 
     [Fact]
     public void UtilityLabelsUseResources()

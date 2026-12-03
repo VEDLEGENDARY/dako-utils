@@ -54,14 +54,18 @@ internal sealed class IslandVolumeControls : Grid
                 Apply(() => this.set(endpoint.Id, null, !endpoint.Muted));
         };
         Children.Add(mute);
-        level = new Slider { Minimum = 0, Maximum = 1, SmallChange = .01, LargeChange = .05,
+        level = new Dako.Controls.ModuleSlider { Minimum = 0, Maximum = 1, SmallChange = .01, LargeChange = .05,
             Height = 24, Margin = new Thickness(6, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center,
-            Foreground = Dako.ThemeInk.Island, Style = OverlayHost.ShellStyle("IslandLevelSlider") };
+            Foreground = Dako.ThemeInk.Island };
         AutomationProperties.SetName(level, Text("IslandOutputVolume"));
         level.ValueChanged += (_, args) =>
         {
             if (!refreshing && current is { } endpoint)
-                Apply(() => this.set(endpoint.Id, (float)args.NewValue, args.NewValue > 0 ? false : null), refresh: false);
+                Apply(() =>
+                {
+                    this.set(endpoint.Id, (float)args.NewValue, args.NewValue > 0 ? false : null);
+                    LevelHud.Show(LevelKind.Volume, (int)Math.Round(args.NewValue * 100));
+                }, refresh: false);
         };
         SetColumn(level, 1);
         Children.Add(level);

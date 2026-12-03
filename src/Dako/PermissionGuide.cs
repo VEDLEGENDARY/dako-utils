@@ -1,0 +1,92 @@
+using System;
+using System.Runtime.InteropServices;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using Dako.Icons;
+using Dako.Material;
+using Dako.Motion;
+using Windows.Security.Authorization.AppCapabilityAccess;
+using Windows.UI.Notifications.Management;
+using static Dako.ShellStrings;
+
+namespace Dako;
+
+internal static class PermissionGuide
+{
+    private static Window? current;
+    private static IDisposable? poll;
+
+    internal static bool? Granted(Capability capability)
+    {
+        try
+        {
+            if (capability == Capability.Notifications && IslandNotifications.SupportsAccess())
+                return UserNotificationListener.Current.GetAccessStatus() == UserNotificationListenerAccessStatus.Allowed;
+            var key = capability switch { Capability.Camera => "webcam", Capability.Microphone => "microphone", _ => null };
+            if (key is null) return null;
+            var access = AppCapability.Create(key).CheckAccess();
+            return access switch
+            {
+                AppCapabilityAccessStatus.Allowed => true,
+                AppCapabilityAccessStatus.DeniedBySystem or AppCapabilityAccessStatus.DeniedByUser or AppCapabilityAccessStatus.UserPromptRequired => false,
+                _ => null
+            };
+        }
+        catch (Exception error) when (error is COMException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
+        {
+            return null;
+        }
+    }
+
+    internal static void Open(Capability capability, string uri)
+    {
+        current?.Close();
+        UtilityUi.ShellOpen(uri);
+        if (capability is not (Capability.Camera or Capability.Microphone or Capability.Notifications)) return;
+        var title = Text(capability.ToString());
+        var window = OverlayHost.Create(title, false, 330, 145);
+        current = window;
+        window.WindowStartupLocation = WindowStartupLocation.Manual;
+        window.SizeToContent = SizeToContent.Height;
+        GlassHost.Apply(window, GlassKind.Acrylic, CornerTier.Region);
+        var flow = new StackPanel { Margin = new Thickness(12) };
+        var heading = UtilityUi.Text(string.Format(Text("PermissionGuideTitle"), title), 16);
+        AutomationProperties.SetHeadingLevel(heading, AutomationHeadingLevel.Level1);
+        flow.Children.Add(heading);
+        flow.Children.Add(UtilityUi.Text(Text("PermissionGuideOpenPrivacy")));
+        flow.Children.Add(UtilityUi.Text(string.Format(Text("PermissionGuideAllow"), title)));
+        var last = UtilityUi.Text(Text("PermissionGuideReturn"));
+        AutomationProperties.SetLiveSetting(last, AutomationLiveSetting.Polite);
+        flow.Children.Add(last);
+        var mark = new IconMorph { Symbol = Icon.Info, Width = 18, Height = 18 };
+        mark.SetResourceReference(IconMorph.InkProperty, "Accent");
+        flow.Children.Add(mark);
+        flow.Children.Add(UtilityUi.Button(Text("WindowCaptionClose"), window.Close));
+        AutomationProperties.SetName(window, title);
+        window.Content = new GlassSurface { Child = flow };
+        var area = System.Windows.Forms.Screen.FromPoint(System.Windows.Forms.Cursor.Position).WorkingArea;
+        window.Loaded += (_, _) => OverlayHost.Position(window, area, false, area.Right - 188, 38);
+        IDisposable? dismiss = null;
+        void Check()
+        {
+            if (Granted(capability) != true || !window.IsVisible) return;
+            poll?.Dispose();
+            poll = null;
+            mark.Symbol = Icon.Check;
+            last.Text = Text("PermissionGuideGranted");
+            dismiss = UiScheduler.Current.After(window.Dispatcher, Tokens.PanelFade.TimeSpan * 3, window.Close);
+        }
+        window.IsVisibleChanged += (_, _) =>
+        {
+            if (window.IsVisible) poll ??= UiScheduler.Current.Every(window.Dispatcher, TimeSpan.FromSeconds(1), Check);
+            else { poll?.Dispose(); poll = null; }
+        };
+        window.Closed += (_, _) =>
+        {
+            poll?.Dispose(); poll = null; dismiss?.Dispose();
+            if (current == window) current = null;
+        };
+        window.Show();
+    }
+}

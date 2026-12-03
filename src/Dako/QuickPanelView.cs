@@ -81,7 +81,7 @@ internal static class QuickPanelView
                     {
                         if (history() is not { } clipboard) return;
                         try { await clipboard.CopyAsync(item); }
-                        catch (Exception error) { MessageBox.Show(error.Message, Program.AppName); }
+                        catch (Exception error) { DakoDialogs.Show(error.Message, Program.AppName); }
                     }, Category: QuickCategory.Clipboard)).ToArray();
             list.ItemsSource = matches;
             list.SelectedItem = previous is not null && matches.Contains(previous) ? previous : matches.FirstOrDefault();

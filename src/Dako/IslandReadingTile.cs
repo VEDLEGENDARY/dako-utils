@@ -28,7 +28,7 @@ internal class IslandReadingTile : Button
         IslandControlTile.Configure(this, symbol, title, action);
         var content = (StackPanel)Content;
         circle = (Border)content.Children[0];
-        fill = new Dako.Motion.ColorSpring(this, Color.FromArgb(19, 255, 255, 255));
+        fill = new Dako.Motion.ColorSpring(this, Dako.ThemeInk.Color("Island.Wash.Subtle"));
         circle.Background = fill.Brush;
         plain = (TextBlock)content.Children[1];
         labels = new StackPanel { Height = 28, Width = 68, Margin = new Thickness(0, 6, 0, 0) };
@@ -37,7 +37,7 @@ internal class IslandReadingTile : Button
             LineHeight = 13, LineStackingStrategy = LineStackingStrategy.BlockLineHeight };
         Typography.SetNumeralAlignment(value, FontNumeralAlignment.Tabular);
         caption = new TextBlock { FontSize = 11, FontWeight = FontWeights.Medium,
-            Foreground = new SolidColorBrush(Color.FromArgb(179, 255, 255, 255)),
+            Foreground = Dako.ThemeInk.Brush("Island.LabelSecondary"),
             MaxWidth = 68 / .85, TextTrimming = TextTrimming.CharacterEllipsis,
             LineHeight = 13, LineStackingStrategy = LineStackingStrategy.BlockLineHeight };
         readingHost = new Viewbox { Height = 13, Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly, Child = value };
@@ -51,8 +51,8 @@ internal class IslandReadingTile : Button
     {
         if (appearance != (symbol, active))
         {
-            fill.Retarget(active ? Color.FromRgb(255, 159, 10) : Color.FromArgb(19, 255, 255, 255));
-            circle.Child = IslandControlTile.Icon(symbol, active ? Dako.ThemeInk.Selected : new SolidColorBrush(Color.FromArgb(217, 255, 255, 255)));
+            fill.Retarget(active ? Dako.ThemeInk.Color("Status.Warning") : Dako.ThemeInk.Color("Island.Wash.Subtle"));
+            circle.Child = IslandControlTile.Icon(symbol, active ? Dako.ThemeInk.Selected : Dako.ThemeInk.Brush("Island.Label"));
             appearance = (symbol, active);
         }
         var old = Reading;

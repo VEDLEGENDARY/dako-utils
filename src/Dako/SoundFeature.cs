@@ -128,7 +128,7 @@ internal sealed class SoundFeature(HotkeyService hotkeys, Func<AppSettings> read
                 Foreground = Brushes.Silver, Margin = new Thickness(0, 0, 0, 7) });
             view.Children.Add(notice);
             view.Children.Add(body);
-            var protect = UtilityUi.Toggle(Dako.ShellStrings.Text("UtilitySoundLowerVolumeWhenHeadphonesDisconnect"), readSettings().LowerVolumeOnHeadphoneDisconnect,
+            var protect = SettingsSchema.ToggleControl(Dako.ShellStrings.Text("UtilitySoundLowerVolumeWhenHeadphonesDisconnect"), readSettings().LowerVolumeOnHeadphoneDisconnect,
                 enabled => save(readSettings() with { LowerVolumeOnHeadphoneDisconnect = enabled }));
             view.Children.Add(protect);
             var safetyOptions = UtilityUi.ToggleDetails(view, protect);

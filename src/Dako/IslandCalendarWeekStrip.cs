@@ -58,10 +58,10 @@ internal sealed class IslandCalendarWeekStrip : Grid
             var content = new StackPanel { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
             content.Children.Add(new TextBlock { Text = StringInfo.GetNextTextElement(CultureInfo.CurrentUICulture.DateTimeFormat.GetAbbreviatedDayName(date.DayOfWeek)),
                 FontSize = 9, FontWeight = FontWeights.Medium, TextAlignment = TextAlignment.Center,
-                Foreground = new SolidColorBrush(Color.FromArgb(115, 255, 255, 255)), Margin = new Thickness(0, 0, 0, 2) });
+                Foreground = Dako.ThemeInk.Brush("Island.LabelSecondary"), Margin = new Thickness(0, 0, 0, 2) });
             content.Children.Add(new Border { Width = 26, Height = 26, CornerRadius = new CornerRadius(13),
-                Background = today ? new SolidColorBrush(Color.FromRgb(255, 92, 99)) : chosen ? Dako.ThemeInk.Island : Brushes.Transparent,
-                BorderBrush = chosen && today ? new SolidColorBrush(Color.FromArgb(204, 255, 255, 255)) : Brushes.Transparent,
+                Background = today ? Dako.ThemeInk.Brush("Recording.Signal") : chosen ? Dako.ThemeInk.Island : Brushes.Transparent,
+                BorderBrush = chosen && today ? Dako.ThemeInk.Brush("Island.Label") : Brushes.Transparent,
                 BorderThickness = new Thickness(chosen && today ? 1.5 : 0), Margin = new Thickness(0, 0, 0, 2),
                 Child = new TextBlock { Text = date.Day.ToString(CultureInfo.CurrentCulture), FontSize = 12,
                     FontWeight = today || chosen ? FontWeights.Bold : FontWeights.Medium,

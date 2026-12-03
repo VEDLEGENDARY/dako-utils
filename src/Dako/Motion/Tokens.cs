@@ -21,6 +21,8 @@ public static class Tokens
     public static Duration PanelFade { get; } = new(TimeSpan.FromMilliseconds(260));
     public static TimeSpan Stagger(int index) => TimeSpan.FromMilliseconds(16 * Math.Clamp(index, 0, 7));
 
+    internal static readonly TimeSpan LevelHudHold = TimeSpan.FromSeconds(1);
+    internal static readonly TimeSpan ToastHold = TimeSpan.FromSeconds(5);
     internal static readonly TimeSpan AgentBreath = TimeSpan.FromSeconds(2);
     internal static readonly TimeSpan MascotBlink = TimeSpan.FromSeconds(5);
     internal static readonly TimeSpan MascotRest = TimeSpan.FromSeconds(32);

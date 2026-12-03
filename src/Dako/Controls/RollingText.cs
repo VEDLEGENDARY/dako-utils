@@ -54,7 +54,7 @@ internal sealed class RollingText : Grid
     {
         if (Text == text) return;
         bool sameLength = Text.Length == text.Length;
-        bool animate = sameLength && IsLoaded && IsVisible && (motion?.Invoke() ?? true) &&
+        bool animate = sameLength && ((IsLoaded && IsVisible) || MotionClock.IsDeterministic) && (motion?.Invoke() ?? true) &&
             Theme.Environment.Motion != MotionLevel.Off && !Theme.Environment.ContrastActive;
         Text = text;
 

@@ -29,7 +29,7 @@ internal static class IslandControlTile
     {
         var content = new StackPanel { Margin = new Thickness(4, 0, 4, 0) };
         content.Children.Add(new Border { Width = 40, Height = 40, CornerRadius = new CornerRadius(20),
-            Background = new SolidColorBrush(Color.FromArgb(19, 255, 255, 255)),
+            Background = Dako.ThemeInk.Brush("Island.Wash.Subtle"),
             Child = Glyph(symbol) });
         var label = new TextBlock { Text = title, Foreground = Dako.ThemeInk.Island, FontSize = 11,
             FontWeight = FontWeights.Medium, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center,

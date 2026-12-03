@@ -14,6 +14,11 @@ internal static class ThemeInk
     internal static Brush Warning => Find("Status.Warning", SystemColors.HighlightBrush);
     internal static Brush Alert => Find("Recording.Signal", SystemColors.HighlightBrush);
 
+    internal static Brush Brush(string token) => Find(token,
+        token == "Accent" || token.StartsWith("Data.", System.StringComparison.Ordinal) || token.StartsWith("Status.", System.StringComparison.Ordinal)
+            ? SystemColors.HighlightBrush : SystemColors.WindowTextBrush);
+    internal static Color Color(string token) => (Brush(token) as SolidColorBrush)?.Color ?? SystemColors.WindowTextColor;
+
     private static Brush Find(string token, Brush fallback)
     {
         var application = Application.Current;
