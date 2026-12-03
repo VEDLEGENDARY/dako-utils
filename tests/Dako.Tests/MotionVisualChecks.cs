@@ -176,13 +176,16 @@ internal static class MotionVisualChecks
             tiling.To(1);
 
             var composite = new DrawingVisual();
+            var digitFrames = new List<string> { "Frame,Digit,DepartingY,IncomingY,Opacity" };
             advance?.Invoke(TimeSpan.Zero);
             using (var drawing = composite.RenderOpen())
             {
                 int index = 0;
                 foreach (double fraction in new[] { .18, .35, .70 })
                 {
-                    advance?.Invoke(TimeSpan.FromSeconds(.30 * fraction));
+                    double seconds = .30 * fraction;
+                    advance?.Invoke(TimeSpan.FromSeconds(seconds));
+                    CaptureDigitTravel(digits, index, digitFrames);
                     root.Measure(new Size(240, 164));
                     root.Arrange(new Rect(0, 0, 240, 164));
                     root.UpdateLayout();
@@ -194,6 +197,9 @@ internal static class MotionVisualChecks
             var output = new RenderTargetBitmap(720, 164, 96, 96, PixelFormats.Pbgra32);
             output.Render(composite);
             string path = Path.Combine(directory, "in-flight.png");
+            string digitPath = Path.Combine(directory, "in-flight-digits.csv");
+            if (update) File.WriteAllLines(digitPath, digitFrames);
+            else Assert.Equal(File.ReadAllLines(digitPath), digitFrames);
             if (update)
             {
                 var png = new PngBitmapEncoder();
@@ -204,7 +210,8 @@ internal static class MotionVisualChecks
             else
             {
                 using var file = File.OpenRead(path);
-                Compare(BitmapFrame.Create(file, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad), output);
+                Compare(BitmapFrame.Create(file, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad), output,
+                    (x, y) => x % 240 is >= 24 and < 118 && y is >= 27 and < 45);
             }
         }
         finally
@@ -215,14 +222,30 @@ internal static class MotionVisualChecks
         }
     }
 
-    private static void Compare(BitmapSource expected, BitmapSource actual)
+    private static void CaptureDigitTravel(RollingText digits, int frame, List<string> rows)
+    {
+        Assert.Equal(2, digits.Children.Count);
+        int digit = 0;
+        foreach (var cell in digits.Children.OfType<Grid>())
+        {
+            var departing = Assert.IsType<TextBlock>(cell.Children[0]);
+            var incoming = Assert.IsType<TextBlock>(cell.Children[1]);
+            double from = ((TranslateTransform)departing.RenderTransform).Y;
+            double to = ((TranslateTransform)incoming.RenderTransform).Y;
+            rows.Add(FormattableString.Invariant($"{frame},{digit++},{from:F3},{to:F3},{incoming.Opacity:F3}"));
+        }
+        Assert.Equal(2, digit);
+    }
+
+    private static void Compare(BitmapSource expected, BitmapSource actual, Func<int, int, bool>? skipPixel = null)
     {
         Assert.Equal(expected.PixelWidth, actual.PixelWidth);
         Assert.Equal(expected.PixelHeight, actual.PixelHeight);
         byte[] reference = Pixels(expected), rendered = Pixels(actual);
         int stride = actual.PixelWidth * 4;
         for (int index = 0; index < reference.Length; index++)
-            if (Math.Abs(reference[index] - rendered[index]) > 3)
+            if (Math.Abs(reference[index] - rendered[index]) > 3 &&
+                !(skipPixel?.Invoke(index % stride / 4, index / stride) ?? false))
                 Assert.Fail($"Pixel ({index % stride / 4}, {index / stride}) channel {index % 4}: expected {reference[index]}, saw {rendered[index]}.");
 
         static byte[] Pixels(BitmapSource source)
