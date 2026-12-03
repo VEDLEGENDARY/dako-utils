@@ -201,6 +201,16 @@ internal static class Program
             await RecordCamera(tray, ready);
             return;
         }
+        if (scenario == "camera-formats")
+        {
+            await RecordCameraFormats(ready);
+            return;
+        }
+        if (scenario == "recording-exclusion")
+        {
+            await RecordExclusion(ready);
+            return;
+        }
         if (scenario.StartsWith("utility-", StringComparison.Ordinal))
         {
             await RunUtility(tray, registry, scenario["utility-".Length..], ready);
@@ -431,6 +441,133 @@ internal static class Program
         }
     }
 
+    private static async Task RecordExclusion(string output)
+    {
+        const int width = 192, height = 128;
+        var region = new System.Drawing.Rectangle(96, 160, width, height);
+        var backdrop = new Window { WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize,
+            ShowInTaskbar = false, ShowActivated = false, Topmost = true, Background = Brushes.Lime };
+        Place(backdrop, region);
+        backdrop.Show();
+        Place(backdrop, region);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(45));
+        try
+        {
+            var tryHardware = (Task)Type("RecordingBackend").GetMethod("TryHardwareAsync", Members)!
+                .Invoke(null, [region, timeout.Token])!;
+            await tryHardware;
+            var hardware = (string[]?)tryHardware.GetType().GetProperty("Result")!.GetValue(tryHardware);
+            var ffmpeg = (string?)Type("Ffmpeg").GetProperty("ExecutablePath", Members)!.GetValue(null)
+                ?? throw new InvalidOperationException("FFmpeg is unavailable.");
+            using var file = new StreamWriter(output) { AutoFlush = true };
+            file.WriteLine("Backend,Overlay,Frames,SceneFrames,OverlayFrames");
+            await CapturePair("gdigrab", null);
+            if (hardware is not null) await CapturePair("ddagrab", hardware);
+
+            async Task CapturePair(string backend, string[]? options)
+            {
+                await Capture(backend, options, excluded: true);
+                await Capture(backend, options, excluded: false);
+            }
+
+            async Task Capture(string backend, string[]? options, bool excluded)
+            {
+                var overlay = new Window { WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize,
+                    ShowInTaskbar = false, ShowActivated = false, Topmost = true, Background = Brushes.Magenta };
+                if (excluded) Type("OverlayHost").GetMethod("ExcludeFromCapture", Members)!.Invoke(null, [overlay]);
+                var overlayBounds = new System.Drawing.Rectangle(region.X + 56, region.Y + 32, 80, 64);
+                Place(overlay, overlayBounds);
+                overlay.Show();
+                Place(overlay, overlayBounds);
+                try
+                {
+                    await Task.Delay(350, timeout.Token);
+                    using var take = (IDisposable)Activator.CreateInstance(Type("DesktopRecording"), Members,
+                        null, [region, false, false, null, options], null)!;
+                    if (excluded && options is null) await CheckLiveTimer(take);
+                    else await Task.Delay(1150, timeout.Token);
+                    await (Task)Call(take, "FinishAsync")!;
+                    var path = (string)take.GetType().GetProperty("VideoPath", Members)!.GetValue(take)!;
+                    var decode = new ProcessStartInfo(ffmpeg) { CreateNoWindow = true, UseShellExecute = false,
+                        RedirectStandardOutput = true, RedirectStandardError = true };
+                    foreach (var arg in new[] { "-v", "error", "-i", path, "-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1" })
+                        decode.ArgumentList.Add(arg);
+                    using var decoder = Process.Start(decode) ?? throw new InvalidOperationException("Could not decode fixture.");
+                    var error = decoder.StandardError.ReadToEndAsync(timeout.Token);
+                    int frames = 0, sceneFrames = 0, overlayFrames = 0;
+                    var pixels = new byte[width * height * 3];
+                    try
+                    {
+                        while (await decoder.StandardOutput.BaseStream.ReadAtLeastAsync(pixels, pixels.Length,
+                            false, timeout.Token) == pixels.Length)
+                        {
+                            frames++;
+                            int scene = (16 * width + 16) * 3;
+                            int center = (64 * width + 96) * 3;
+                            if (pixels[scene] < 45 && pixels[scene + 1] > 210 && pixels[scene + 2] < 45) sceneFrames++;
+                            if (pixels[center] > 210 && pixels[center + 1] < 45 && pixels[center + 2] > 210) overlayFrames++;
+                        }
+                        await decoder.WaitForExitAsync(timeout.Token);
+                        if (decoder.ExitCode != 0) throw new InvalidOperationException(await error);
+                    }
+                    finally { if (!decoder.HasExited) decoder.Kill(); }
+                    file.WriteLine($"{backend},{(excluded ? "excluded" : "included")},{frames},{sceneFrames},{overlayFrames}");
+                    if (frames < 5 || sceneFrames != frames) throw new InvalidOperationException("The synthetic scene was not visible in every captured frame.");
+                    if (overlayFrames != (excluded ? 0 : frames)) throw new InvalidOperationException("Recorded overlay visibility did not match the requested capture affinity.");
+                }
+                finally { overlay.Close(); }
+            }
+
+            async Task CheckLiveTimer(object recording)
+            {
+                var presence = (FrameworkElement)Activator.CreateInstance(Type("RecordingPresence"), Members,
+                    null, [(Action)(() => { })], null)!;
+                var elapsed = recording.GetType().GetProperty("Elapsed", Members)!;
+                Func<TimeSpan> read = () => (TimeSpan)elapsed.GetValue(recording)!;
+                presence.GetType().GetMethod("Attach", Members)!.Invoke(presence, [read, null]);
+                var owner = new Window { Content = presence, Width = 260, Height = 70, Left = 650, Top = 360,
+                    WindowStartupLocation = WindowStartupLocation.Manual, ShowInTaskbar = false };
+                owner.Show();
+                var previewMotion = Type("Theme.Environment").GetMethod("PreviewMotion", Members)!;
+                try
+                {
+                    var label = (DependencyObject)Field(presence, "elapsed");
+                    using var timings = new StreamWriter(output + ".timer.csv") { AutoFlush = true };
+                    timings.WriteLine("Backend,Motion,WallSeconds,Before,After,Accepted");
+                    foreach (var level in Enum.GetValues(Type("Motion.MotionLevel")))
+                    {
+                        previewMotion.Invoke(null, [level]);
+                        var dialog = (Task<bool>)Type("DakoDialogs").GetMethod("Confirm", Members)!
+                            .Invoke(null, [owner, "Recording verification", "Recording fixture"])!;
+                        var sheet = owner.OwnedWindows.Cast<Window>().Single();
+                        string before = System.Windows.Automation.AutomationProperties.GetName(label);
+                        long start = Stopwatch.GetTimestamp();
+                        await Task.Delay(TimeSpan.FromSeconds(5.25), timeout.Token);
+                        string after = System.Windows.Automation.AutomationProperties.GetName(label);
+                        double wall = Stopwatch.GetElapsedTime(start).TotalSeconds;
+                        sheet.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(sheet),
+                            Environment.TickCount, Key.Escape) { RoutedEvent = Keyboard.PreviewKeyDownEvent });
+                        bool accepted = await dialog.WaitAsync(timeout.Token);
+                        timings.WriteLine(FormattableString.Invariant($"gdigrab,{level},{wall:F3},{before},{after},{accepted}"));
+                        if (accepted || Math.Abs(Seconds(after) - Seconds(before) - wall) > 1.5)
+                            throw new InvalidOperationException($"The recording timer did not track elapsed time with {level} motion.");
+                    }
+                }
+                finally { previewMotion.Invoke(null, [null]); owner.Close(); }
+
+                static int Seconds(string value)
+                {
+                    var fields = value.Split(':');
+                    return int.Parse(fields[0]) * 60 + int.Parse(fields[1]);
+                }
+            }
+        }
+        finally { backdrop.Close(); }
+
+        static void Place(Window window, System.Drawing.Rectangle bounds) =>
+            Type("WindowStateHelper").GetMethod("PlacePhysical", Members)!.Invoke(null, [window, bounds]);
+    }
+
     private static void TileSource(string ready)
     {
         var app = new Application();
@@ -482,6 +619,33 @@ internal static class Program
         {
             if (onFrame is not null) CompositionTarget.Rendering -= onFrame;
             window.Close();
+        }
+    }
+
+    private static async Task RecordCameraFormats(string output)
+    {
+        using var capture = new Windows.Media.Capture.MediaCapture();
+        await capture.InitializeAsync(new Windows.Media.Capture.MediaCaptureInitializationSettings
+        {
+            SharingMode = Windows.Media.Capture.MediaCaptureSharingMode.SharedReadOnly,
+            StreamingCaptureMode = Windows.Media.Capture.StreamingCaptureMode.Video,
+            MemoryPreference = Windows.Media.Capture.MediaCaptureMemoryPreference.Cpu
+        });
+        using var file = new StreamWriter(output);
+        file.WriteLine("Source,Stream,Format,Width,Height,Subtype,NominalFps");
+        int index = 0;
+        foreach (var source in capture.FrameSources.Values.Where(source => source.Info.SourceKind == Windows.Media.Capture.Frames.MediaFrameSourceKind.Color))
+        {
+            index++;
+            Write("current", source.CurrentFormat);
+            foreach (var format in source.SupportedFormats) Write("supported", format);
+
+            void Write(string description, Windows.Media.Capture.Frames.MediaFrameFormat format)
+            {
+                var rate = format.FrameRate;
+                double fps = rate.Denominator == 0 ? 0 : rate.Numerator / (double)rate.Denominator;
+                file.WriteLine(FormattableString.Invariant($"{index},{source.Info.MediaStreamType},{description},{format.VideoFormat.Width},{format.VideoFormat.Height},{format.Subtype},{fps:F2}"));
+            }
         }
     }
 

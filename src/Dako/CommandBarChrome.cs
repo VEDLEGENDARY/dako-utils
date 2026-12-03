@@ -15,13 +15,24 @@ internal static class CommandBarChrome
 {
     internal static (double ShowMs, double ActivateMs) Present(Window window, FrameworkElement content, Forms.Screen screen, Rect? summonOrigin)
     {
-        GlassHost.Apply(window, GlassKind.Acrylic, CornerTier.Region, 20);
+        // Paint the solid plate first so compositor setup doesn't delay input on a cold summon.
+        window.SetResourceReference(Window.BackgroundProperty, "Glass.PlateSolid");
+        window.ContentRendered += AttachBackdrop;
+        void AttachBackdrop(object? sender, EventArgs args)
+        {
+            window.ContentRendered -= AttachBackdrop;
+            _ = window.Dispatcher.InvokeAsync(() =>
+            {
+                if (window.IsVisible) GlassHost.Apply(window, GlassKind.Acrylic, CornerTier.Region, 20);
+            }, System.Windows.Threading.DispatcherPriority.Background);
+        }
         var surface = new GlassSurface { Child = content };
         window.Content = surface;
         window.Width = 560;
         window.SizeToContent = SizeToContent.Height;
         window.WindowStartupLocation = WindowStartupLocation.Manual;
         bool placing = false;
+        (double Scale, double Width, int Gap)? placement = null;
 
         void Place()
         {
@@ -36,6 +47,9 @@ internal static class CommandBarChrome
                 int inset = (int)Math.Round(16 * dpi.DpiScaleY);
                 int height = (int)Math.Ceiling(window.ActualHeight * dpi.DpiScaleY);
                 int gap = Math.Max(inset, Math.Min((int)Math.Round(work.Height * .22), work.Height - height - inset));
+                var next = (dpi.DpiScaleX, window.Width, gap);
+                if (placement == next) return;
+                placement = next;
                 OverlayHost.Position(window, work, true, gap: gap);
             }
             finally { placing = false; }

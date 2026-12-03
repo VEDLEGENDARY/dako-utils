@@ -1,0 +1,5 @@
+"Build","Scenario","Samples","CommandFocusP95Ms"
+"baseline","command-cold","20","196.1161"
+"baseline","command-warm","20","67.7148"
+"candidate","command-cold","20","130.2112"
+"candidate","command-warm","20","60.3988"

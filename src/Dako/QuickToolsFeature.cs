@@ -68,16 +68,29 @@ internal sealed class QuickToolsFeature(QuickSurface surface, HotkeyService hotk
     private Window? shortcutEditor;
     private Window? radialEditor;
     private CommandIndex? commandIndex;
+    private DispatcherOperation? primeCommand;
+    private (CommandBarView View, bool Compact)? primedCommand;
     private readonly Dictionary<string, string> querySelections = new(StringComparer.CurrentCultureIgnoreCase);
 
     public void Start(FeatureContext context)
     {
         var key = surface == QuickSurface.Command ? 0x42u : surface == QuickSurface.Panel ? 0x56u : 0x52u;
         context.Own(hotkeys.Register(Id(surface) + ".open", string.Format(Text("CommandOpenSurface"), Title(surface)), 3, key, Open));
+        if (surface == QuickSurface.Command)
+            primeCommand = Dispatcher.CurrentDispatcher.InvokeAsync(() =>
+            {
+                bool compact = settings().CommandBarCompact;
+                var view = new CommandBarView(compact);
+                view.ShowCount(0);
+                view.Measure(new Size(560, double.PositiveInfinity));
+                primedCommand = (view, compact);
+            }, DispatcherPriority.ApplicationIdle);
     }
 
     public void Dispose()
     {
+        primeCommand?.Abort();
+        primedCommand = null;
         overlay?.Close();
         shortcutEditor?.Close();
         radialEditor?.Close();
@@ -120,7 +133,11 @@ internal sealed class QuickToolsFeature(QuickSurface surface, HotkeyService hotk
         {
             var start = System.Diagnostics.Stopwatch.GetTimestamp();
             var picker = OverlayHost.Create(Title(surface), true, 560, 50);
-            var view = new CommandBarView(settings().CommandBarCompact);
+            primeCommand?.Abort();
+            primeCommand = null;
+            bool compact = settings().CommandBarCompact;
+            var view = primedCommand is { } primed && primed.Compact == compact ? primed.View : new CommandBarView(compact);
+            primedCommand = null;
             var constructed = System.Diagnostics.Stopwatch.GetTimestamp();
             ConfigureCommand(picker, view, target);
             var configured = System.Diagnostics.Stopwatch.GetTimestamp();

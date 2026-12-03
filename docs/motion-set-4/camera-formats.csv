@@ -1,0 +1,17 @@
+Source,Stream,Format,Width,Height,Subtype,NominalFps
+1,VideoRecord,current,1920,1080,NV12,30.00
+1,VideoRecord,supported,1920,1080,NV12,30.00
+1,VideoRecord,supported,1280,960,NV12,30.00
+1,VideoRecord,supported,1280,720,NV12,30.00
+1,VideoRecord,supported,640,480,NV12,30.00
+1,VideoRecord,supported,640,360,NV12,30.00
+1,VideoRecord,supported,1920,1080,YUY2,30.00
+1,VideoRecord,supported,1280,960,YUY2,30.00
+1,VideoRecord,supported,1280,720,YUY2,30.00
+1,VideoRecord,supported,640,480,YUY2,30.00
+1,VideoRecord,supported,640,360,YUY2,30.00
+1,VideoRecord,supported,320,240,YUY2,30.00
+1,VideoRecord,supported,320,180,YUY2,30.00
+1,VideoRecord,supported,160,120,YUY2,30.00
+1,VideoRecord,supported,1280,720,YUY2,10.00
+1,VideoRecord,supported,1920,1080,YUY2,5.00
