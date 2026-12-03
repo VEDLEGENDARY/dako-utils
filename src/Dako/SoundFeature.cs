@@ -270,7 +270,7 @@ internal sealed class SoundFeature(HotkeyService hotkeys, Func<AppSettings> read
         var applications = new StackPanel();
         body.Children.Add(new Border
         {
-            Background = new SolidColorBrush(Color.FromRgb(38, 38, 39)), BorderBrush = new SolidColorBrush(Color.FromRgb(64, 64, 66)),
+            Background = ThemeInk.Plate, BorderBrush = ThemeInk.Brush("ShellBorder"),
             BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(13), Padding = new Thickness(10), Child = applications
         });
         var favorites = readSettings().AudioFavorites;
@@ -318,7 +318,7 @@ internal sealed class SoundFeature(HotkeyService hotkeys, Func<AppSettings> read
                 ? new TextBlock { Text = "♪", Foreground = Dako.ThemeInk.Primary, FontSize = 20, TextAlignment = TextAlignment.Center,
                     VerticalAlignment = VerticalAlignment.Center }
                 : new Image { Source = icon, Width = 26, Height = 26 };
-            var badge = new Border { Width = 32, Height = 32, Background = new SolidColorBrush(Color.FromRgb(55, 55, 60)),
+            var badge = new Border { Width = 32, Height = 32, Background = ThemeInk.Brush("ShellRaised"),
                 CornerRadius = new CornerRadius(8), VerticalAlignment = VerticalAlignment.Top,
                 Margin = new Thickness(0, 7, 10, 0), Child = leading };
             DockPanel.SetDock(badge, Dock.Left);

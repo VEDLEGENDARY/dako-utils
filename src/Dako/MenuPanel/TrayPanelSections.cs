@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using Dako.Motion;
 using System.Globalization;
 using System.Linq;
@@ -226,7 +227,7 @@ internal static class TrayPanelSections
         var order = new List<MixerRow>();
         var empty = Label(Text("TrayMixerNoApps"));
         AudioService.AudioPeakRoster? peaks = null;
-        TimeSpan lastSort = default;
+        long lastSort = Stopwatch.GetTimestamp();
         string? outputId = null;
         output.SetMenu(() => state is { } current
             ? current.Outputs.Select(device => new MenuEntry(device.Name, MenuKind.Radio,
@@ -242,6 +243,7 @@ internal static class TrayPanelSections
                 var before = state;
                 state = AudioModel.Current;
                 if (state is null) return;
+                if (ReferenceEquals(before, state) && peaks is not null) return;
                 var master = state.Outputs.FirstOrDefault(device => AudioService.SameEndpoint(device.Id, state.DefaultOutput));
                 output.IsEnabled = state.Outputs.Length > 0;
                 output.Label = master?.Name ?? Text("TrayAudioUnavailable");
@@ -302,10 +304,11 @@ internal static class TrayPanelSections
             }
         }
         IDisposable? watch = null;
-        Action<TimeSpan> frame = Tick;
+        IDisposable? meterPoll = null;
         void Stop()
         {
-            MotionClock.Current.Stop(frame);
+            meterPoll?.Dispose();
+            meterPoll = null;
             peaks = null;
             watch?.Dispose();
             watch = null;
@@ -322,7 +325,7 @@ internal static class TrayPanelSections
                 if (!body.IsMouseCaptureWithin && !body.IsKeyboardFocusWithin) Read();
             });
             Read();
-            MotionClock.Current.Start(frame);
+            meterPoll ??= UiScheduler.Current.Every(body.Dispatcher, TimeSpan.FromSeconds(1d / 30), Tick);
         }
         body.Loaded += (_, _) => Watch();
         body.IsVisibleChanged += (_, _) => Watch();
@@ -342,9 +345,9 @@ internal static class TrayPanelSections
             return row;
         }
 
-        void Tick(TimeSpan time)
+        void Tick()
         {
-            if (peaks is null) return;
+            if (!body.IsVisible || peaks is null) return;
             bool audible = false;
             foreach (var row in order)
             {
@@ -352,15 +355,17 @@ internal static class TrayPanelSections
                 row.Meter.Set(row.Peak);
                 audible |= row.Peak >= .02f;
             }
-            if (!audible || time - lastSort < Tokens.PanelFade.TimeSpan * 3 || rows.IsKeyboardFocusWithin || rows.IsMouseCaptureWithin) return;
-            lastSort = time;
+            if (!audible || Stopwatch.GetElapsedTime(lastSort) < Tokens.PanelFade.TimeSpan * 3 || rows.IsKeyboardFocusWithin || rows.IsMouseCaptureWithin) return;
+            lastSort = Stopwatch.GetTimestamp();
             Arrange();
         }
 
         void Arrange()
         {
             order.Sort(MixerRow.Compare);
-            if (order.Select((row, index) => rows.Children.IndexOf(row.Panel) == index).All(same => same)) return;
+            bool unchanged = rows.Children.Count >= order.Count;
+            for (int i = 0; unchanged && i < order.Count; i++) unchanged = rows.Children[i] == order[i].Panel;
+            if (unchanged) return;
             bool animated = rows.IsLoaded && rows.IsVisible && Theme.Environment.Motion == MotionLevel.Full &&
                 !Theme.Environment.ContrastActive;
             var before = animated ? order.Where(row => rows.Children.Contains(row.Panel)).ToDictionary(row => row,

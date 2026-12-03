@@ -61,9 +61,9 @@ internal sealed class CaptureRegion
         outline.SetResourceReference(Shape.StrokeProperty, "Glass.PlateSolid");
         var dim = new Path
         {
-            Data = new CombinedGeometry(GeometryCombineMode.Exclude, full, cutout),
-            Fill = new SolidColorBrush(Color.FromArgb(89, 0, 0, 0))
+            Data = new CombinedGeometry(GeometryCombineMode.Exclude, full, cutout)
         };
+        dim.SetResourceReference(Shape.FillProperty, "Capture.Dim");
         guide.Children.Insert(0, dim);
         guide.Children.Insert(1, outline);
         for (int i = 0; i < handles.Length; i++)

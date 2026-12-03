@@ -890,4 +890,6 @@
   <data name="PermissionGuideGranted" xml:space="preserve"><value>Windows indique que l’accès est autorisé.</value></data>
   <data name="PermissionGuideUsedBy" xml:space="preserve"><value>Utilisé par {0}.</value></data>
   <data name="PermissionGuideUnusedGrant" xml:space="preserve"><value>L’accès est autorisé et aucune fonctionnalité active ne l’utilise.</value></data>
+  <data name="IslandHoverDelay" xml:space="preserve"><value>Ouvrir au survol</value></data>
+  <data name="IslandCloseDelay" xml:space="preserve"><value>Fermer lorsque le pointeur quitte la zone</value></data>
 </root>

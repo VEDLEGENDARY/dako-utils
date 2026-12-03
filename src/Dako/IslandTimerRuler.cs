@@ -19,6 +19,7 @@ internal sealed class IslandTimerRuler : Slider
     private long lastWheel;
     private readonly SpringDriver detent;
     private readonly StreamGeometry marker = new();
+    private Pen? focusPen;
 
     public IslandTimerRuler()
     {
@@ -69,6 +70,9 @@ internal sealed class IslandTimerRuler : Slider
         double scale = ActualHeight / 82;
         double selected = Math.Round(Value);
         double xSelected = SelectionX(selected, ActualWidth);
+        var ink = ThemeInk.Warning;
+        if (focusPen?.Brush != ink) focusPen = new Pen(ink, 1);
+        drawing.PushOpacity(IsEnabled ? 1 : .4);
         for (int minute = 1; minute <= 180; minute++)
         {
             double x = xSelected + (minute - selected) * 14;
@@ -76,16 +80,17 @@ internal sealed class IslandTimerRuler : Slider
                 continue;
             double fade = minute == selected ? 1 : Math.Clamp(Math.Min(x, ActualWidth - x) / Math.Max(1, ActualWidth * .12), 0, 1);
             double strength = minute <= selected ? 1 : SystemParameters.HighContrast ? .65 : .35;
-            var brush = new SolidColorBrush(Color.FromArgb((byte)Math.Round(255 * fade * strength * (IsEnabled ? 1 : .4)), 255, 159, 10));
-            drawing.DrawRoundedRectangle(brush, null, new Rect(x - 2, 26 * scale, 4, 38 * scale), 2, 2);
+            drawing.PushOpacity(fade * strength);
+            drawing.DrawRoundedRectangle(ink, null, new Rect(x - 2, 26 * scale, 4, 38 * scale), 2, 2);
             if (minute == 1 || minute % 5 == 0)
             {
                 string label = minute < 60 ? minute.ToString(CultureInfo.CurrentCulture) : $"{minute / 60}h{minute % 60:00}";
                 var text = new FormattedText(label, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
                     new Typeface(FontFamily, FontStyles.Normal, FontWeights.Medium, FontStretches.Normal),
-                    14, brush, VisualTreeHelper.GetDpi(this).PixelsPerDip);
+                    14, ink, VisualTreeHelper.GetDpi(this).PixelsPerDip);
                 drawing.DrawText(text, new Point(x - text.Width / 2, 0));
             }
+            drawing.Pop();
         }
         using (var path = marker.Open())
         {
@@ -93,16 +98,16 @@ internal sealed class IslandTimerRuler : Slider
             path.LineTo(new Point(xSelected + 6, 80 * scale), true, false);
             path.LineTo(new Point(xSelected - 6, 80 * scale), true, false);
         }
-        var orange = new SolidColorBrush(Color.FromArgb(IsEnabled ? (byte)255 : (byte)102, 255, 159, 10));
-        drawing.DrawGeometry(orange, null, marker);
+        drawing.DrawGeometry(ink, null, marker);
         if (detent.Value > 0)
         {
             drawing.PushOpacity(Math.Clamp(detent.Value * .65, 0, .65));
-            drawing.DrawRoundedRectangle(orange, null, new Rect(xSelected - 4, 25 * scale, 8, 41 * scale), 4, 4);
+            drawing.DrawRoundedRectangle(ink, null, new Rect(xSelected - 4, 25 * scale, 8, 41 * scale), 4, 4);
             drawing.Pop();
         }
         if (IsKeyboardFocused && keyboardFocus)
-            drawing.DrawRoundedRectangle(null, new Pen(orange, 1), new Rect(1, 1, Math.Max(0, ActualWidth - 2), Math.Max(0, ActualHeight - 2)), 7, 7);
+            drawing.DrawRoundedRectangle(null, focusPen, new Rect(1, 1, Math.Max(0, ActualWidth - 2), Math.Max(0, ActualHeight - 2)), 7, 7);
+        drawing.Pop();
         drawing.Pop();
     }
 

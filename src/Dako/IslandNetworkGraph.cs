@@ -12,8 +12,11 @@ internal sealed class IslandNetworkGraph : FrameworkElement
     private double ceiling = 1;
     private string label = "";
     private bool showScale = true;
-    internal Color PrimaryColor { get; init; } = Dako.ThemeInk.Color("Accent");
-    internal Color SecondaryColor { get; init; } = Dako.ThemeInk.Color("Status.Success");
+    private readonly Trace downloadTrace = new(.16);
+    private readonly Trace uploadTrace = new(.08);
+    private Pen? guide, topGuide;
+    internal string PrimaryInk { get; init; } = "Accent";
+    internal string SecondaryInk { get; init; } = "Status.Success";
     internal IslandNetworkGraph() { Height = 38; IsHitTestVisible = false; }
     internal void Set(double?[] download, double?[] upload, Func<double, string> format,
         NetworkSpeedUnit unit = NetworkSpeedUnit.Bytes, bool showScale = true, double? maxValue = null)
@@ -41,24 +44,27 @@ internal sealed class IslandNetworkGraph : FrameworkElement
     protected override void OnRender(DrawingContext context)
     {
         double baseline = Math.Max(.5, ActualHeight - .5);
-        context.DrawLine(new Pen(Dako.ThemeInk.Brush("Island.Wash.Guide"), 1), new Point(0, baseline), new Point(ActualWidth, baseline));
-        Draw(download, PrimaryColor, .16);
-        Draw(upload, SecondaryColor, .08);
+        var guideInk = ThemeInk.Brush("Island.Wash.Guide");
+        if (guide?.Brush != guideInk)
+        {
+            guide = new Pen(guideInk, 1);
+            topGuide = new Pen(guideInk, 1) { DashStyle = new DashStyle([2, 3], 0) };
+        }
+        context.DrawLine(guide, new Point(0, baseline), new Point(ActualWidth, baseline));
+        Draw(download, downloadTrace, ThemeInk.Brush(PrimaryInk));
+        Draw(upload, uploadTrace, ThemeInk.Brush(SecondaryInk));
         if (!showScale) return;
-        var scale = new Pen(Dako.ThemeInk.Brush("Island.Wash.Guide"), 1) { DashStyle = new DashStyle([2, 3], 0) };
-        context.DrawLine(scale, new Point(0, .5), new Point(ActualWidth, .5));
+        context.DrawLine(topGuide, new Point(0, .5), new Point(ActualWidth, .5));
         var text = new FormattedText(label, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, new Typeface(FontFamilyName), 9,
             Dako.ThemeInk.Brush("Island.LabelSecondary"), VisualTreeHelper.GetDpi(this).PixelsPerDip);
         context.DrawRoundedRectangle(Dako.ThemeInk.Brush("Glass.PlateSolid"), null, new Rect(0, -text.Height / 2, text.Width + 6, text.Height), 3, 3);
         context.DrawText(text, new Point(3, -text.Height / 2));
 
-        void Draw(double?[] values, Color color, double fillOpacity)
+        void Draw(double?[] values, Trace trace, Brush ink)
         {
             if (values.Length < 2) return;
-            var line = new StreamGeometry();
-            var fill = new StreamGeometry();
-            using (var stroke = line.Open())
-            using (var area = fill.Open())
+            using (var stroke = trace.Line.Open())
+            using (var area = trace.Area.Open())
             {
                 bool started = false;
                 double lastX = 0;
@@ -84,8 +90,33 @@ internal sealed class IslandNetworkGraph : FrameworkElement
                 }
                 if (started) area.LineTo(new Point(lastX, baseline), true, false);
             }
-            context.DrawGeometry(new LinearGradientBrush(Color.FromArgb((byte)(255 * fillOpacity), color.R, color.G, color.B), Colors.Transparent, 90), null, fill);
-            context.DrawGeometry(null, new Pen(new SolidColorBrush(color), 1.5) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round, LineJoin = PenLineJoin.Round }, line);
+            trace.Draw(context, ink);
+        }
+    }
+
+    private sealed class Trace(double fillOpacity)
+    {
+        internal readonly StreamGeometry Line = new();
+        internal readonly StreamGeometry Area = new();
+        private Pen? pen;
+        private LinearGradientBrush? gradient;
+
+        internal void Draw(DrawingContext context, Brush ink)
+        {
+            if (pen?.Brush != ink)
+            {
+                pen = new Pen(ink, 1.5) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round, LineJoin = PenLineJoin.Round };
+                if (ink is SolidColorBrush solid)
+                {
+                    var color = solid.Color;
+                    color.A = (byte)(color.A * fillOpacity);
+                    gradient = new LinearGradientBrush(color, Colors.Transparent, 90);
+                    gradient.Freeze();
+                }
+                else gradient = null;
+            }
+            context.DrawGeometry(gradient, null, Area);
+            context.DrawGeometry(null, pen, Line);
         }
     }
 

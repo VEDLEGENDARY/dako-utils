@@ -3,6 +3,7 @@ using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Interop;
+using Dako.Core;
 using Dako.Motion;
 using Microsoft.Win32.SafeHandles;
 using PixelRect = System.Drawing.Rectangle;
@@ -16,10 +17,19 @@ internal sealed class WindowTilingMotion : IDisposable
     private Window? flight;
     private Window? sourceMask;
     private WindowPreview? thumbnail;
-    private SpringDriver? move;
+    private readonly Action<TimeSpan> flightTick;
+    private FrameClock? flightClock;
+    private FlightPath? path;
+    private TimeSpan? flightStart, lastFrame;
+    private IntPtr flyingWindow;
+    private uint flyingProcess;
+    private PixelRect coverBounds;
+    private System.Drawing.Size previewSize;
     private SpringDriver? outline;
     private PixelRect zoneTarget;
     private PixelRect zoneDrawn;
+
+    internal WindowTilingMotion() => flightTick = RenderFlight;
 
     internal void Outline(PixelRect target, PixelPoint cursor)
     {
@@ -58,13 +68,26 @@ internal sealed class WindowTilingMotion : IDisposable
 
     internal bool Place(IntPtr source, PixelRect target)
     {
-        CloseFlight();
         if (!WindowService.IsApplicationWindow(source) || WindowService.IsFullscreen(source)) return false;
         var initial = WindowService.Bounds(source);
+        uint owner = WindowService.ProcessId(source);
         if (Theme.Environment.Motion != MotionLevel.Full || Theme.Environment.ContrastActive ||
-            initial.IsEmpty || target.IsEmpty || initial == target || !WindowService.CanResize(source) || !CanPreview(source) ||
+            initial.IsEmpty || target.IsEmpty || !WindowService.CanResize(source) || !CanPreview(source) ||
             System.Windows.Forms.Screen.FromRectangle(initial).DeviceName != System.Windows.Forms.Screen.FromRectangle(target).DeviceName)
+        {
+            CloseFlight();
             return WindowService.Place(source, target, true);
+        }
+
+        if (path is { } active && source == flyingWindow && owner == flyingProcess)
+        {
+            path = active.Retarget(FlightSeconds(lastFrame), target);
+            flightStart = lastFrame;
+            return true;
+        }
+
+        CloseFlight();
+        if (initial == target) return WindowService.Place(source, target, true);
 
         var panel = new Border();
         panel.SetResourceReference(Border.BackgroundProperty, "Glass.PlateSolid");
@@ -80,7 +103,6 @@ internal sealed class WindowTilingMotion : IDisposable
             return WindowService.Place(source, target, true);
         }
 
-        uint owner = WindowService.ProcessId(source);
         var maskPlate = new Border { IsHitTestVisible = false };
         maskPlate.SetResourceReference(Border.BackgroundProperty, "Glass.PlateSolid");
         sourceMask = Overlay(maskPlate, layered: true);
@@ -93,39 +115,80 @@ internal sealed class WindowTilingMotion : IDisposable
         {
             if (flight == cover) CloseFlight(alreadyClosed: true);
         };
-        var lastCoverBounds = initial;
-        move = new SpringDriver(0, Tokens.Glide, progress =>
-        {
-            if (WindowService.ProcessId(source) != owner)
-            {
-                CloseFlight();
-                return;
-            }
-            var current = Between(initial, target, progress);
-            bool repaint = current != lastCoverBounds;
-            if (repaint)
-            {
-                WindowStateHelper.PlacePhysical(cover, current);
-                lastCoverBounds = current;
-            }
-            if (progress >= 1 || (repaint && !preview.UpdateTile(current.Size, initial.Size)))
-            {
-                if (!WindowService.Place(source, target, true))
-                {
-                    CloseFlight();
-                    return;
-                }
-                cover.Dispatcher.InvokeAsync(() =>
-                {
-                    if (flight != cover) return;
-                    DwmFlush();
-                    CloseFlight();
-                }, System.Windows.Threading.DispatcherPriority.ContextIdle);
-                move?.Dispose();
-            }
-        }, .003);
-        move.To(1);
+        flyingWindow = source;
+        flyingProcess = owner;
+        coverBounds = initial;
+        previewSize = initial.Size;
+        path = new FlightPath(initial, target);
+        flightClock = MotionClock.Current;
+        flightClock.Start(flightTick);
         return true;
+    }
+
+    private double FlightSeconds(TimeSpan? now) =>
+        now is { } time && flightStart is { } start ? (time - start).TotalSeconds : 0;
+
+    private void RenderFlight(TimeSpan now)
+    {
+        if (flight is not { } cover || path is not { } currentPath || thumbnail is not { } preview) return;
+        if (WindowService.ProcessId(flyingWindow) != flyingProcess)
+        {
+            CloseFlight();
+            return;
+        }
+        flightStart ??= now;
+        lastFrame = now;
+        double seconds = FlightSeconds(now);
+        bool settled = seconds >= currentPath.Duration || Theme.Environment.Motion != MotionLevel.Full || Theme.Environment.ContrastActive;
+        var current = settled ? currentPath.Target : currentPath.Bounds(seconds);
+        bool previewFailed = false;
+        if (current != coverBounds)
+        {
+            WindowStateHelper.PlacePhysical(cover, current);
+            if (current.Size != coverBounds.Size) previewFailed = !preview.UpdateTile(current.Size, previewSize);
+            coverBounds = current;
+        }
+        if (!settled && !previewFailed) return;
+        StopFlightClock();
+        if (!WindowService.Place(flyingWindow, currentPath.Target, true))
+        {
+            CloseFlight();
+            return;
+        }
+        cover.Dispatcher.InvokeAsync(() =>
+        {
+            if (flight != cover) return;
+            DwmFlush();
+            CloseFlight();
+        }, System.Windows.Threading.DispatcherPriority.ContextIdle);
+    }
+
+    internal sealed class FlightPath
+    {
+        private const double PixelTolerance = .75;
+        private readonly SpringTrajectory x, y, width, height;
+        internal PixelRect Target { get; }
+        internal double Duration { get; }
+
+        internal FlightPath(PixelRect from, PixelRect to) : this(to, (from.X, 0), (from.Y, 0), (from.Width, 0), (from.Height, 0)) { }
+
+        private FlightPath(PixelRect to, (double Value, double Velocity) left, (double Value, double Velocity) top,
+            (double Value, double Velocity) wide, (double Value, double Velocity) tall)
+        {
+            Target = to;
+            x = Tokens.Glide.Retarget(left.Value, left.Velocity, to.X);
+            y = Tokens.Glide.Retarget(top.Value, top.Velocity, to.Y);
+            width = Tokens.Glide.Retarget(wide.Value, wide.Velocity, to.Width);
+            height = Tokens.Glide.Retarget(tall.Value, tall.Velocity, to.Height);
+            Duration = Math.Max(Math.Max(x.SettleTime(PixelTolerance), y.SettleTime(PixelTolerance)),
+                Math.Max(width.SettleTime(PixelTolerance), height.SettleTime(PixelTolerance)));
+        }
+
+        internal FlightPath Retarget(double seconds, PixelRect to) =>
+            new(to, x.Sample(seconds), y.Sample(seconds), width.Sample(seconds), height.Sample(seconds));
+
+        internal PixelRect Bounds(double seconds) => new((int)Math.Round(x.Sample(seconds).Value), (int)Math.Round(y.Sample(seconds).Value),
+            Math.Max(1, (int)Math.Round(width.Sample(seconds).Value)), Math.Max(1, (int)Math.Round(height.Sample(seconds).Value)));
     }
 
     private static Window Overlay(FrameworkElement child, bool layered)
@@ -165,8 +228,8 @@ internal sealed class WindowTilingMotion : IDisposable
 
     private void CloseFlight(bool alreadyClosed = false)
     {
-        move?.Dispose();
-        move = null;
+        StopFlightClock();
+        flyingWindow = IntPtr.Zero;
         thumbnail?.Dispose();
         thumbnail = null;
         var current = flight;
@@ -175,6 +238,14 @@ internal sealed class WindowTilingMotion : IDisposable
         sourceMask = null;
         if (!alreadyClosed) current?.Close();
         mask?.Close();
+    }
+
+    private void StopFlightClock()
+    {
+        flightClock?.Stop(flightTick);
+        flightClock = null;
+        path = null;
+        flightStart = lastFrame = null;
     }
 
     public void Dispose()

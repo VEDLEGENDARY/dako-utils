@@ -88,23 +88,18 @@ internal sealed class QuickToolsFeature(QuickSurface surface, HotkeyService hotk
     {
         get
         {
-            var open = UtilityUi.Button(string.Format(Text("CommandOpenSurface"), Title(surface)), Open);
-            if (surface == QuickSurface.Command)
+            var open = SettingsSchema.Action(string.Format(Text("CommandOpenSurface"), Title(surface)), Open);
+            return surface switch
             {
-                var controls = new StackPanel();
-                controls.Children.Add(open);
-                controls.Children.Add(SettingsSchema.ToggleControl(Text("CommandCompactSetting"), settings().CommandBarCompact,
-                    value => save(settings() with { CommandBarCompact = value })));
-                return controls;
-            }
-            if (surface != QuickSurface.Radial)
-                return open;
-            var panel = new StackPanel();
-            panel.Children.Add(open);
-            panel.Children.Add(UtilityUi.Button(Dako.ShellStrings.Text("UtilityQuickToolsManageRadialProfiles"), () =>
-                UtilityUi.Show(radialEditor, Dako.ShellStrings.Text("UtilityQuickToolsRadialProfiles"), 480, 355,
-                    _ => RadialProfiles.Build(settings, save, AvailableTools()), value => radialEditor = value)));
-            return panel;
+                QuickSurface.Command => SettingsSchema.Rows(open,
+                    SettingsSchema.Toggle(Text("CommandCompactSetting"), settings().CommandBarCompact,
+                        value => save(settings() with { CommandBarCompact = value }))),
+                QuickSurface.Radial => SettingsSchema.Rows(open,
+                    SettingsSchema.Action(Text("UtilityQuickToolsManageRadialProfiles"), () =>
+                        UtilityUi.Show(radialEditor, Text("UtilityQuickToolsRadialProfiles"), 480, 355,
+                            _ => RadialProfiles.Build(settings, save, AvailableTools()), value => radialEditor = value))),
+                _ => SettingsSchema.Rows(open)
+            };
         }
     }
 

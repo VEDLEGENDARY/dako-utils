@@ -137,25 +137,17 @@ internal sealed class AppSwitcherFeature(InputHookService input, HotkeyService h
     {
         get
         {
-            var block = new StackPanel { Margin = new Thickness(0, 12, 0, 0) };
-            var title = new TextBlock { Text = Text("FirstRunSwitcher"), FontWeight = FontWeights.SemiBold };
-            title.SetResourceReference(TextBlock.ForegroundProperty, "Label.Primary");
-            block.Children.Add(title);
-            var takeover = new Toggle { Content = Text("SwitcherTakeover"),
-                IsChecked = readSettings().SwitcherTakeover };
-            takeover.Click += (_, _) => save(readSettings() with { SwitcherTakeover = takeover.IsChecked == true });
-            var simple = new Toggle { Content = Text("SwitcherSimple"),
-                IsChecked = readSettings().SwitcherSimple };
-            simple.Click += (_, _) => save(readSettings() with { SwitcherSimple = simple.IsChecked == true });
-            var launch = new Button
-            {
-                Content = Text("SwitcherOpen"),
-                ToolTip = hotkeys.Describe("switcher.open")
-            };
-            launch.Click += (_, _) => ShowPicker(WindowService.Foreground, 0);
-            block.Children.Add(takeover);
-            block.Children.Add(simple);
-            block.Children.Add(launch);
+            var settings = readSettings();
+            var block = SettingsSchema.Render(new SettingsSchema.Section(Text("FirstRunSwitcher"),
+            [
+                SettingsSchema.Toggle(Text("SwitcherTakeover"), settings.SwitcherTakeover,
+                    value => save(readSettings() with { SwitcherTakeover = value })),
+                SettingsSchema.Toggle(Text("SwitcherSimple"), settings.SwitcherSimple,
+                    value => save(readSettings() with { SwitcherSimple = value })),
+                SettingsSchema.Action(Text("SwitcherOpen"), () => ShowPicker(WindowService.Foreground, 0),
+                    shortcut: hotkeys.Describe("switcher.open"))
+            ]));
+            block.Margin = new Thickness(0, 12, 0, 0);
             return block;
         }
     }

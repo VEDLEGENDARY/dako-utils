@@ -26,22 +26,21 @@ internal sealed class IslandMetricDetailView : StackPanel
         this.read = read;
         var accent = kind switch
         {
-            IslandMetricKind.Gpu => Dako.ThemeInk.Color("Data.Gpu"),
-            IslandMetricKind.Memory => Dako.ThemeInk.Color("Data.Memory"),
-            IslandMetricKind.Disk => Dako.ThemeInk.Color("Status.Warning"),
-            IslandMetricKind.Battery => Dako.ThemeInk.Color("Status.Success"),
-            IslandMetricKind.Power => Dako.ThemeInk.Color("Status.Warning"),
-            _ => Dako.ThemeInk.Color("Accent")
+            IslandMetricKind.Gpu => "Data.Gpu",
+            IslandMetricKind.Memory => "Data.Memory",
+            IslandMetricKind.Disk or IslandMetricKind.Power => "Status.Warning",
+            IslandMetricKind.Battery => "Status.Success",
+            _ => "Accent"
         };
         graph = new IslandNetworkGraph
         {
             Margin = new Thickness(0, 9, 0, 0),
-            PrimaryColor = accent,
-            SecondaryColor = Dako.ThemeInk.Color("Recording.Signal")
+            PrimaryInk = accent,
+            SecondaryInk = "Recording.Signal"
         };
         var summary = new StackPanel();
         var heading = new StackPanel { Orientation = Orientation.Horizontal };
-        var icon = IslandControlTile.Icon(IslandSystemView.Symbol(kind), new SolidColorBrush(accent));
+        var icon = IslandControlTile.Icon(IslandSystemView.Symbol(kind), ThemeInk.Brush(accent));
         icon.Width = icon.Height = 18; icon.Margin = new Thickness(0, 8, 8, 0); icon.VerticalAlignment = VerticalAlignment.Top;
         heading.Children.Add(icon);
         var labels = new StackPanel();

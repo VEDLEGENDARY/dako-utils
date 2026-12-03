@@ -371,7 +371,7 @@ internal sealed class TrayApp : IDisposable
             };
             body.SetResourceReference(FrameworkElement.StyleProperty, "Surface.ScrollViewer");
             var title = features.Catalog.First(entry => entry.Id == id).Name;
-            UtilityUi.Show(null, title, 460, 470, _ => body, window =>
+            UtilityUi.Show(null, title, 460, 470, _ => SettingsFrame.FeatureBody(body), window =>
             {
                 featureOptions = window;
                 featureOptionsId = window is null ? null : id;

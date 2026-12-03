@@ -74,6 +74,8 @@ public sealed class WindowsTests(ITestOutputHelper output)
                     CheckCommandHighContrast();
                     CheckKeyedPresentation();
                     CheckDesktopSettings(theme);
+                    CheckSettingsRows();
+                    CheckCaptureCrop();
                     CheckFirstRunChoices();
                     CheckSnippetEditor();
                     CheckIslandPages();
@@ -90,6 +92,7 @@ public sealed class WindowsTests(ITestOutputHelper output)
                     await MeasureClipboardPersistenceAsync();
                     await CheckClipboardSaveWarningAsync();
                     await CheckClipboardWriteWarningAsync();
+                    await CheckRecordingPresenceWithDialogAsync(theme);
                     completion.SetResult();
                 }
                 catch (Exception error) { completion.SetException(error); }
@@ -100,6 +103,132 @@ public sealed class WindowsTests(ITestOutputHelper output)
         sta.SetApartmentState(ApartmentState.STA);
         sta.Start();
         await completion.Task.WaitAsync(TimeSpan.FromSeconds(25));
+    }
+
+    private static void CheckSettingsRows()
+    {
+        int selected = 2;
+        var label = ShellStrings.Text("ClipboardAutoClear");
+        var combo = Assert.IsType<ComboBox>(SettingsSchema.Rows(
+            SettingsSchema.Choice(label, new[] { 1, 2, 3 }, selected, value => $"{value}", value => selected = value)));
+        Assert.Equal(1, combo.SelectedIndex);
+        Assert.Equal(label, AutomationProperties.GetName(combo));
+        Assert.Equal(label, SettingsSchema.Title(combo));
+        combo.SelectedIndex = 2;
+        Assert.Equal(3, selected);
+
+        var previousCulture = System.Globalization.CultureInfo.CurrentUICulture;
+        try
+        {
+            System.Globalization.CultureInfo.CurrentUICulture = System.Globalization.CultureInfo.GetCultureInfo("fr-FR");
+            var row = SettingsSchema.Rows(SettingsSchema.Action(ShellStrings.Text("IslandHoverDelay"), () => { },
+                keywords: ShellStrings.Text("IslandCloseDelay")));
+            Assert.True(SettingsFrame.Matches(row, SettingsSchema.Title(row)!, "POINTEUR"));
+        }
+        finally { System.Globalization.CultureInfo.CurrentUICulture = previousCulture; }
+    }
+
+    private static void CheckCaptureCrop()
+    {
+        const int width = 10, height = 9, pixelSize = 4;
+        var source = Enumerable.Range(0, width * height * pixelSize).Select(i => (byte)(i * 17)).ToArray();
+        var bitmap = BitmapSource.Create(width, height, 144, 144, PixelFormats.Bgra32, null, source, width * pixelSize);
+        var region = new Int32Rect(2, 1, 6, 7);
+        var crop = ScreenSelection.Crop(bitmap, region, new System.Drawing.Point(-1920, -1080));
+        Assert.Equal(new System.Drawing.Rectangle(-1918, -1079, 6, 7), crop.Pixels);
+        var actual = new byte[region.Width * region.Height * pixelSize];
+        crop.Image.CopyPixels(actual, region.Width * pixelSize, 0);
+        var expected = Enumerable.Range(region.Y, region.Height)
+            .SelectMany(row => source.Skip((row * width + region.X) * pixelSize).Take(region.Width * pixelSize));
+        Assert.Equal(expected, actual);
+    }
+
+    [Fact]
+    public void ChainedTilingStartsFromTheDisplayedFlightAndKeepsMovingInTheSameDirection()
+    {
+        var origin = new System.Drawing.Rectangle(100, 100, 900, 780);
+        var half = new System.Drawing.Rectangle(1000, 0, 900, 1080);
+        var quarter = new System.Drawing.Rectangle(50, 550, 950, 530);
+        var first = new WindowTilingMotion.FlightPath(origin, half);
+        const double turn = .04;
+        var midpoint = first.Bounds(turn);
+        var next = first.Retarget(turn, quarter);
+        Assert.Equal(midpoint, next.Bounds(0));
+        Assert.True(next.Bounds(.002).X > midpoint.X);
+        Assert.True(next.Bounds(.002).Y < midpoint.Y);
+        Assert.InRange(Math.Abs(next.Bounds(next.Duration).X - quarter.X), 0, 1);
+        Assert.Equal(quarter, next.Target);
+    }
+
+    [Theory]
+    [InlineData("Latency")]
+    [InlineData("Download")]
+    [InlineData("Upload")]
+    public async Task SpeedTestCancelsInEachActivePhase(string phase)
+    {
+        using var client = new System.Net.Http.HttpClient(new SpeedFixture());
+        using var speed = new NetworkSpeedTest(client, sampleSeconds: .025, downloadBytes: 16, uploadBytes: 16);
+        var cancelAt = Enum.Parse<SpeedPhase>(phase);
+        bool reached = false;
+        speed.Changed += () =>
+        {
+            if (speed.Phase != cancelAt) return;
+            reached = true;
+            speed.Cancel();
+        };
+        await speed.StartAsync().WaitAsync(TimeSpan.FromSeconds(3));
+        Assert.True(reached);
+        Assert.Equal(SpeedPhase.Idle, speed.Phase);
+        Assert.False(speed.Running);
+    }
+
+    private sealed class SpeedFixture : System.Net.Http.HttpMessageHandler
+    {
+        protected override async Task<System.Net.Http.HttpResponseMessage> SendAsync(System.Net.Http.HttpRequestMessage request,
+            CancellationToken cancellationToken)
+        {
+            // Keep downloads active until the short sample window ends.
+            if (request.RequestUri?.Query == "?bytes=16") await Task.Delay(5, cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            return new(System.Net.HttpStatusCode.OK) { Content = new System.Net.Http.ByteArrayContent(new byte[16]) };
+        }
+    }
+
+    private static async Task CheckRecordingPresenceWithDialogAsync(Dako.Theme.ThemeService theme)
+    {
+        theme.Preview(1);
+        try
+        {
+            foreach (var level in Enum.GetValues<MotionLevel>())
+            {
+                Dako.Theme.Environment.PreviewMotion(level);
+                var presence = new RecordingPresence(() => { });
+                var elapsed = TimeSpan.Zero;
+                presence.Attach(() => elapsed, null);
+                var owner = new Window { Content = presence, Width = 200, Height = 80, ShowInTaskbar = false };
+                owner.Show();
+                try
+                {
+                    var rolling = Assert.Single(presence.Children.OfType<RollingText>());
+                    var pending = DakoDialogs.Confirm(owner, "Recording fixture", "Confirm fixture");
+                    Assert.False(pending.IsCompleted);
+                    var sheet = Assert.Single(owner.OwnedWindows.OfType<Window>());
+                    elapsed = TimeSpan.FromSeconds(5);
+                    using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+                    while (AutomationProperties.GetName(rolling) != "0:05") await Task.Delay(16, timeout.Token);
+                    Assert.False(pending.IsCompleted);
+                    sheet.Close();
+                    Assert.False(await pending);
+                    Assert.True(owner.IsEnabled);
+                }
+                finally { owner.Close(); }
+            }
+        }
+        finally
+        {
+            Dako.Theme.Environment.PreviewMotion(null);
+            theme.Preview(3);
+        }
     }
 
     private static void CheckMotionModes(ComponentGallery gallery)

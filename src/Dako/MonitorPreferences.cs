@@ -29,7 +29,7 @@ internal sealed class MonitorPreferences : StackPanel
         var segments = new UniformGrid { Rows = 1 };
         bytes = Segment("MB/s"); bits = Segment("Mbps");
         segments.Children.Add(bytes); segments.Children.Add(bits);
-        var frame = new Border { Background = new SolidColorBrush(Color.FromArgb(20, 255, 255, 255)),
+        var frame = new Border { Background = ThemeInk.Brush("Fill.Control"),
             CornerRadius = new CornerRadius(6), Padding = new Thickness(2), Child = segments };
         Grid.SetColumn(frame, 1); row.Children.Add(frame);
         Children.Add(row);

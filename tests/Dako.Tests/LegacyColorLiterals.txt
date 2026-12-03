@@ -1,20 +1,8 @@
-# Remaining conversions. Theme definitions and ScreenshotEditor pixel processing are excluded.
+# Captured pixels, imported calendar/shelf colors, tray bitmap rendering and accent conversion.
+# Theme definitions and ScreenshotEditor pixel processing are excluded.
 2 CaptureFeature.cs
-1 CaptureRegion.cs
-1 DynamicIslandFeature.cs
 1 IslandCalendar.cs
 1 IslandCalendarCard.cs
 1 IslandMedia.cs
-1 IslandNetworkGraph.cs
-1 IslandProgressSpinner.cs
-1 IslandSectionSearch.cs
-1 IslandShortcutRail.cs
-2 IslandTimerRuler.cs
-1 MonitorPreferences.cs
-1 PackagesFeature.cs
-1 ScratchpadFeature.cs
-1 ScreenSelection.cs
 1 ShelfFeature.cs
-3 SoundFeature.cs
 2 SystemMonitorFeature.cs
-3 UtilityUi.cs

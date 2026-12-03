@@ -20,15 +20,9 @@ internal sealed class ExplorerImageFeature(HotkeyService hotkeys, Func<IntPtr> l
         shortcut = null;
     }
 
-    public FrameworkElement SettingsView
-    {
-        get
-        {
-            var button = UtilityUi.Button(Dako.ShellStrings.Text("UtilityExplorerImageSaveClipboardImageInFile"), () => SaveInExplorer(lastApp()));
-            button.ToolTip = hotkeys.Describe("explorer.paste-image");
-            return button;
-        }
-    }
+    public FrameworkElement SettingsView => SettingsSchema.Rows(
+        SettingsSchema.Action(ShellStrings.Text("UtilityExplorerImageSaveClipboardImageInFile"),
+            () => SaveInExplorer(lastApp()), shortcut: hotkeys.Describe("explorer.paste-image")));
 
     private static void SaveInExplorer(IntPtr hwnd)
     {

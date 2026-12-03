@@ -11,21 +11,13 @@ namespace Dako;
 internal sealed class IslandProgressSpinner : FrameworkElement
 {
     private readonly RotateTransform rotation = new(0, 8, 8);
-    private readonly DrawingGroup spokes = new();
+    private DrawingGroup? spokes;
+    private Brush? spokeInk;
 
     public IslandProgressSpinner()
     {
         Width = Height = 16;
         IsHitTestVisible = false;
-        for (int index = 0; index < 12; index++)
-        {
-            var spoke = new GeometryDrawing(new SolidColorBrush(Color.FromArgb((byte)(40 + index * 19), 255, 255, 255)),
-                null, new RectangleGeometry(new Rect(7.25, 1, 1.5, 4), 0.75, 0.75));
-            var segment = new DrawingGroup { Transform = new RotateTransform(index * 30, 8, 8) };
-            segment.Children.Add(spoke);
-            spokes.Children.Add(segment);
-        }
-        spokes.Freeze();
         rotation.Changed += RotationChanged;
         Loaded += (_, _) => { Theme.Environment.Changed += StartMotion; StartMotion(); };
         IsVisibleChanged += (_, _) =>
@@ -42,6 +34,7 @@ internal sealed class IslandProgressSpinner : FrameworkElement
 
     private void StartMotion()
     {
+        InvalidateVisual();
         if (!IsLoaded || !IsVisible || Theme.Environment.Motion != MotionLevel.Full || Theme.Environment.ContrastActive)
         {
             MotionEffects.Apply(rotation, RotateTransform.AngleProperty, null);
@@ -57,6 +50,23 @@ internal sealed class IslandProgressSpinner : FrameworkElement
 
     protected override void OnRender(DrawingContext drawingContext)
     {
+        var ink = ThemeInk.Island;
+        if (spokes is null || ink != spokeInk)
+        {
+            spokeInk = ink;
+            spokes = new DrawingGroup();
+            for (int index = 0; index < 12; index++)
+            {
+                var segment = new DrawingGroup
+                {
+                    Transform = new RotateTransform(index * 30, 8, 8),
+                    Opacity = Theme.Environment.ContrastActive ? 1 : (40 + index * 19) / 255d
+                };
+                segment.Children.Add(new GeometryDrawing(ink, null, new RectangleGeometry(new Rect(7.25, 1, 1.5, 4), .75, .75)));
+                spokes.Children.Add(segment);
+            }
+            if (spokes.CanFreeze) spokes.Freeze();
+        }
         drawingContext.PushTransform(rotation);
         drawingContext.DrawDrawing(spokes);
         drawingContext.Pop();

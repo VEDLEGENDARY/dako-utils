@@ -119,9 +119,9 @@ internal static class UtilityUi
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
         DockPanel.SetDock(buttons, Dock.Left);
         header.Children.Add(buttons);
-        Add("\uE8BB", "Close", Color.FromRgb(91, 41, 55), () => SystemCommands.CloseWindow(window));
-        Add("\uE921", "Minimize", Color.FromRgb(82, 64, 37), () => SystemCommands.MinimizeWindow(window));
-        var zoom = Add("\uE922", "Maximize", Color.FromRgb(36, 69, 66), () =>
+        Add("\uE8BB", "Close", "Caption.Close", () => SystemCommands.CloseWindow(window));
+        Add("\uE921", "Minimize", "ShellRaised", () => SystemCommands.MinimizeWindow(window));
+        var zoom = Add("\uE922", "Maximize", "ShellRaised", () =>
         {
             if (window.WindowState == WindowState.Maximized)
                 SystemCommands.RestoreWindow(window);
@@ -132,25 +132,25 @@ internal static class UtilityUi
         {
             bool maximized = window.WindowState == WindowState.Maximized;
             zoom.Content = maximized ? "\uE923" : "\uE922";
-            zoom.ToolTip = maximized ? "Restore" : "Maximize";
+            zoom.ToolTip = ShellStrings.Text(maximized ? "WindowCaptionRestore" : "WindowCaptionMaximize");
             AutomationProperties.SetName(zoom, (string)zoom.ToolTip);
         };
         header.Children.Add(new TextBlock { Text = window.Title, Margin = new Thickness(10, 0, 0, 0),
             VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis });
         return new UtilityWindow(header, body, document: true);
 
-        Button Add(string glyph, string label, Color color, Action run)
+        Button Add(string glyph, string command, string background, Action run)
         {
             var button = Button(glyph, run);
             button.Style = OverlayHost.ShellStyle("DocumentCaptionButton");
-            button.Background = new SolidColorBrush(color);
+            button.SetResourceReference(Control.BackgroundProperty, background);
             if (SystemParameters.HighContrast)
             {
                 button.SetResourceReference(Control.BackgroundProperty, SystemColors.ControlBrushKey);
                 button.SetResourceReference(Control.ForegroundProperty, SystemColors.ControlTextBrushKey);
             }
-            button.ToolTip = label;
-            AutomationProperties.SetName(button, label);
+            button.ToolTip = ShellStrings.Text("WindowCaption" + command);
+            AutomationProperties.SetName(button, (string)button.ToolTip);
             WindowChrome.SetIsHitTestVisibleInChrome(button, true);
             buttons.Children.Add(button);
             return button;

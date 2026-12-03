@@ -116,7 +116,7 @@ internal sealed class IslandSectionSearch : Border
         bool animate = opened != expanded && (Theme.Environment.Motion == Dako.Motion.MotionLevel.Full);
         if (!(Theme.Environment.Motion == Dako.Motion.MotionLevel.Full)) StopMotion();
         clear.Visibility = Query.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-        var color = Color.FromArgb(expanded ? (byte)18 : (byte)0, 255, 255, 255);
+        var color = expanded ? ThemeInk.Color("Island.Wash.Subtle") : Colors.Transparent;
         if (!Equals(fill.GetAnimationBaseValue(SolidColorBrush.ColorProperty), color))
         {
             Color current = fill.Color;

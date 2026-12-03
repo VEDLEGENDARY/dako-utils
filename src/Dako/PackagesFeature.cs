@@ -47,7 +47,7 @@ internal sealed partial class PackagesFeature : IFeature
         root.Children.Add(header);
         var console = new TextBox
         {
-            Background = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(19, 19, 22)),
+            Background = ThemeInk.Plate,
             IsReadOnly = true, AcceptsReturn = true, AcceptsTab = true, FontFamily = new("Consolas"), FontSize = 12,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Auto
         };

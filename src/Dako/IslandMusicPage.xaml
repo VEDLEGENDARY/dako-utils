@@ -10,7 +10,7 @@
                     <TextBlock x:Name="ArtworkFallback" Text="♫" Style="{DynamicResource Type.Header}"
                                Foreground="{DynamicResource Island.Label}" HorizontalAlignment="Center"
                                VerticalAlignment="Center"/>
-                    <Image x:Name="Artwork" Stretch="UniformToFill"/>
+                    <controls:ArtworkTransition x:Name="Artwork"/>
                 </Grid>
             </Border>
             <StackPanel VerticalAlignment="Center">

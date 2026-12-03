@@ -3,7 +3,6 @@
 1 AutoQuitFeature.cs
 1 BluetoothSleepFeature.cs
 1 CalendarStore.cs
-1 CaptureThumbnails.cs
 1 CleaningModeFeature.cs
 4 ClipboardFeature.cs
 4 CommandBarView.xaml.cs

@@ -110,7 +110,8 @@ internal sealed class IslandShortcutRail : ScrollViewer
     private void Retarget(GradientStop stop, bool fade, bool animate)
     {
         var current = stop.Color;
-        var target = fade ? Color.FromArgb(0, 255, 255, 255) : Colors.White;
+        // Only alpha matters in an opacity mask.
+        var target = fade ? Colors.Transparent : Colors.White;
         stop.BeginAnimation(GradientStop.ColorProperty, null);
         stop.Color = target;
         if (!animate || !IsLoaded || Theme.Environment.Motion != Dako.Motion.MotionLevel.Full || current == target) return;

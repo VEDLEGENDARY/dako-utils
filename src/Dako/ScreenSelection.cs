@@ -31,7 +31,9 @@ internal static class ScreenSelection
         root.Children.Add(new Image { Source = screenshot, Stretch = Stretch.Fill });
         var guide = new Canvas { IsHitTestVisible = false };
         root.Children.Add(guide);
-        var box = new Rectangle { Stroke = Brushes.DeepSkyBlue, StrokeThickness = 2, Fill = new SolidColorBrush(Color.FromArgb(30, 0, 175, 255)) };
+        var box = new Rectangle { StrokeThickness = 2 };
+        box.SetResourceReference(Shape.StrokeProperty, "Focus.Stroke");
+        box.SetResourceReference(Shape.FillProperty, "ShellSelection");
         guide.Children.Add(box);
         var label = new TextBlock
         {
@@ -55,9 +57,7 @@ internal static class ScreenSelection
             var pixels = new Int32Rect(hitX, hitY, pointOnly ? 1 : right - hitX, pointOnly ? 1 : bottom - hitY);
             if (pointOnly || pixels.Width >= 6 && pixels.Height >= 6)
             {
-                var result = new CroppedBitmap(screenshot, pixels);
-                result.Freeze();
-                completed.TrySetResult(new(result, new(bounds.X + pixels.X, bounds.Y + pixels.Y, pixels.Width, pixels.Height)));
+                completed.TrySetResult(Crop(screenshot, pixels, bounds.Location));
                 window.Close();
             }
         }
@@ -115,6 +115,13 @@ internal static class ScreenSelection
         WindowStateHelper.PlacePhysical(window, bounds);
         window.Activate();
         return await completed.Task;
+    }
+
+    internal static ScreenSelectionResult Crop(BitmapSource screenshot, Int32Rect pixels, Drawing.Point origin)
+    {
+        var result = new CroppedBitmap(screenshot, pixels);
+        result.Freeze();
+        return new(result, new(origin.X + pixels.X, origin.Y + pixels.Y, pixels.Width, pixels.Height));
     }
 
     private static Action<Point, double, double> MakeMagnifier(Canvas parent, BitmapSource screenshot)

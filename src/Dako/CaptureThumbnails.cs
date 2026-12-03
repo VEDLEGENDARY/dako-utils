@@ -90,7 +90,7 @@ internal sealed class CaptureThumbnails
         {
             if (closed || surface.IsMouseOver || dragging || menu.IsOpen || expiry is not null) return;
             elapsed.Start();
-            var delay = remaining > TimeSpan.Zero ? remaining : TimeSpan.FromMilliseconds(1);
+            var delay = remaining > TimeSpan.Zero ? remaining : TimeSpan.Zero;
             expiry = UiScheduler.Current.After(window.Dispatcher, delay, () =>
             {
                 Pause();

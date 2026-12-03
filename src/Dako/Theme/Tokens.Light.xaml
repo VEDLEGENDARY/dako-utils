@@ -3,6 +3,7 @@
                     xmlns:po="http://schemas.microsoft.com/winfx/2006/xaml/presentation/options">
     <SolidColorBrush x:Key="Glass.Plate" Color="#E6F5F5F7" po:Freeze="True"/>
     <SolidColorBrush x:Key="Glass.PlateSolid" Color="#F2F2F4" po:Freeze="True"/>
+    <SolidColorBrush x:Key="Capture.Dim" Color="#59000000" po:Freeze="True"/>
     <SolidColorBrush x:Key="Glass.Outline" Color="#1F000000" po:Freeze="True"/>
     <SolidColorBrush x:Key="Label.Primary" Color="#D9000000" po:Freeze="True"/>
     <SolidColorBrush x:Key="Label.Secondary" Color="#99000000" po:Freeze="True"/>

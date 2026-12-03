@@ -4,7 +4,7 @@ param(
     [Parameter(Mandatory)][string]$Before,
     [Parameter(Mandatory)][string]$After,
     [Parameter(Mandatory)][string]$Output,
-    [ValidateSet('cleanup','display-controls','disk-images','media-tools','package-manager','scratchpad','file-shelf','port-manager','quit-apps','keep-awake','clipboard-history','cleaning-mode','quit-protection','screenshot-editor','command-shortcuts','radial-profiles')]
+    [ValidateSet('cleanup','display-controls','disk-images','media-tools','package-manager','scratchpad','file-shelf','port-manager','quit-apps','keep-awake','clipboard-history','cleaning-mode','quit-protection','screenshot-editor','command-shortcuts','radial-profiles','settings-app-switcher','settings-clipboard-history','settings-file-shelf','settings-command-bar','settings-radial-menu','settings-dynamic-island')]
     [string[]]$View = @('cleanup','display-controls','disk-images','media-tools','package-manager','scratchpad','file-shelf','port-manager','quit-apps','keep-awake','clipboard-history','cleaning-mode','quit-protection','screenshot-editor','command-shortcuts','radial-profiles')
 )
 

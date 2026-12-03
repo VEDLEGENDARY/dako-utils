@@ -198,7 +198,7 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
     private MediaSnapshot? media;
     private TextBlock? mediaTitle;
     private TextBlock? artist;
-    private Image? artwork;
+    private Dako.Controls.ArtworkTransition? artwork;
     private TextBlock? artworkFallback;
     private Button? mediaPrevious;
     private Button? mediaNext;
@@ -504,10 +504,9 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
         get
         {
             var block = new StackPanel { Margin = new Thickness(0, 10, 0, 0) };
-            block.Children.Add(new TextBlock { Text = "Dynamic Island", Foreground = Dako.ThemeInk.Island, FontWeight = FontWeights.SemiBold });
-            var focus = UtilityUi.Button(Text("IslandFocus"), OpenFromKeyboard);
-            focus.ToolTip = hotkeys.Describe(OpenShortcut);
-            block.Children.Add(focus);
+            block.Children.Add(new TextBlock { Text = Text("SettingsIsland"), Foreground = Dako.ThemeInk.Island, FontWeight = FontWeights.SemiBold });
+            block.Children.Add(SettingsSchema.Rows(SettingsSchema.Action(Text("IslandFocus"), OpenFromKeyboard,
+                shortcut: hotkeys.Describe(OpenShortcut))));
             var displayLabel = new TextBlock { Text = Text("IslandDisplay"), Foreground = Dako.ThemeInk.Island, Margin = new Thickness(0, 5, 0, 4) };
             block.Children.Add(displayLabel);
             var displays = new ComboBox();
@@ -541,39 +540,41 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
             block.Children.Add(displays);
             var current = readSettings();
             block.Children.Add(SettingsSchema.IslandPreview());
-            block.Children.Add(SettingsSchema.ToggleControl(Text("IslandCompactSetting"), current.IslandCompact,
-                value => save(readSettings() with { IslandCompact = value })));
-            block.Children.Add(SettingsSchema.ToggleControl(Text("IslandTopBarSetting"), current.IslandTopBar,
-                value => save(readSettings() with { IslandTopBar = value })));
+            block.Children.Add(SettingsSchema.Rows(
+                SettingsSchema.Toggle(Text("IslandCompactSetting"), current.IslandCompact,
+                    value => save(readSettings() with { IslandCompact = value })),
+                SettingsSchema.Toggle(Text("IslandTopBarSetting"), current.IslandTopBar,
+                    value => save(readSettings() with { IslandTopBar = value }))));
             block.Children.Add(IslandControls.Settings(readSettings, save, ControlAvailable, SetupControl));
-            block.Children.Add(SettingsSchema.ToggleControl(Text("IslandCodexSetting"), current.IslandShowCodexActivity,
-                value => save(readSettings() with { IslandShowCodexActivity = value })));
-            block.Children.Add(SettingsSchema.ToggleControl(Text("IslandShowLiveAgents"), current.IslandShowLiveAgents,
-                value => save(readSettings() with { IslandShowLiveAgents = value })));
-            block.Children.Add(SettingsSchema.ToggleControl(Text("IslandClaudeActivity"), current.IslandShowClaudeActivity,
-                value => save(readSettings() with { IslandShowClaudeActivity = value })));
-            block.Children.Add(SettingsSchema.ToggleControl(Text("IslandCopilotActivity"), current.IslandShowCopilotActivity,
-                value => save(readSettings() with { IslandShowCopilotActivity = value })));
-            block.Children.Add(SettingsSchema.ToggleControl(Text("IslandOpenCodeActivity"), current.IslandShowOpenCodeActivity,
-                value => save(readSettings() with { IslandShowOpenCodeActivity = value })));
-            block.Children.Add(SettingsSchema.ToggleControl(Text("IslandShowKeepAwakeActivity"), current.IslandShowKeepAwakeActivity,
-                value => save(readSettings() with { IslandShowKeepAwakeActivity = value })));
-            block.Children.Add(SettingsSchema.ToggleControl(Text("IslandSpectrumSetting"), current.IslandLiveSpectrum,
-                value => save(readSettings() with { IslandLiveSpectrum = value })));
-            block.Children.Add(SettingsSchema.ToggleControl(Text("LyricsSetting"), current.IslandLyricsEnabled,
-                value => save(readSettings() with { IslandLyricsEnabled = value })));
-            block.Children.Add(SettingsSchema.ToggleControl(Text("IslandMascotSetting"), current.IslandShowMascot,
-                value => save(readSettings() with { IslandShowMascot = value })));
-            block.Children.Add(SettingsSchema.ToggleControl(Text("IslandCalendarShowCountdown"), current.IslandCalendarCountdown,
-                value => save(readSettings() with { IslandCalendarCountdown = value })));
-            block.Children.Add(SettingsSchema.ToggleControl(Text("IslandCalendarShowTimeLeft"), current.IslandCalendarTimeLeft,
-                value => save(readSettings() with { IslandCalendarTimeLeft = value })));
+            block.Children.Add(SettingsSchema.Rows(
+                SettingsSchema.Toggle(Text("IslandCodexSetting"), current.IslandShowCodexActivity,
+                    value => save(readSettings() with { IslandShowCodexActivity = value })),
+                SettingsSchema.Toggle(Text("IslandShowLiveAgents"), current.IslandShowLiveAgents,
+                    value => save(readSettings() with { IslandShowLiveAgents = value })),
+                SettingsSchema.Toggle(Text("IslandClaudeActivity"), current.IslandShowClaudeActivity,
+                    value => save(readSettings() with { IslandShowClaudeActivity = value })),
+                SettingsSchema.Toggle(Text("IslandCopilotActivity"), current.IslandShowCopilotActivity,
+                    value => save(readSettings() with { IslandShowCopilotActivity = value })),
+                SettingsSchema.Toggle(Text("IslandOpenCodeActivity"), current.IslandShowOpenCodeActivity,
+                    value => save(readSettings() with { IslandShowOpenCodeActivity = value })),
+                SettingsSchema.Toggle(Text("IslandShowKeepAwakeActivity"), current.IslandShowKeepAwakeActivity,
+                    value => save(readSettings() with { IslandShowKeepAwakeActivity = value })),
+                SettingsSchema.Toggle(Text("IslandSpectrumSetting"), current.IslandLiveSpectrum,
+                    value => save(readSettings() with { IslandLiveSpectrum = value })),
+                SettingsSchema.Toggle(Text("LyricsSetting"), current.IslandLyricsEnabled,
+                    value => save(readSettings() with { IslandLyricsEnabled = value })),
+                SettingsSchema.Toggle(Text("IslandMascotSetting"), current.IslandShowMascot,
+                    value => save(readSettings() with { IslandShowMascot = value })),
+                SettingsSchema.Toggle(Text("IslandCalendarShowCountdown"), current.IslandCalendarCountdown,
+                    value => save(readSettings() with { IslandCalendarCountdown = value })),
+                SettingsSchema.Toggle(Text("IslandCalendarShowTimeLeft"), current.IslandCalendarTimeLeft,
+                    value => save(readSettings() with { IslandCalendarTimeLeft = value }))));
             AddNumberChoice(Text("IslandCalendarCountdownLead"), [15, 30, 60, 120], current.IslandCalendarLeadMinutes,
                 value => save(readSettings() with { IslandCalendarLeadMinutes = value }),
                 value => string.Format(Text("IslandTimerMinutes"), value));
-            AddNumberChoice("Open after hover", [100, 250, 500, 750, 1000], current.IslandHoverMilliseconds,
+            AddNumberChoice(Text("IslandHoverDelay"), [100, 250, 500, 750, 1000], current.IslandHoverMilliseconds,
                 value => save(readSettings() with { IslandHoverMilliseconds = value }));
-            AddNumberChoice("Close after pointer leaves", [100, 180, 300, 500, 1000, 2000], current.IslandCloseMilliseconds,
+            AddNumberChoice(Text("IslandCloseDelay"), [100, 180, 300, 500, 1000, 2000], current.IslandCloseMilliseconds,
                 value => save(readSettings() with { IslandCloseMilliseconds = value }));
             return block;
 
@@ -581,14 +582,9 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
             {
                 block.Children.Add(Label(label, 12));
                 var values = presets.Append(selected).Distinct().Order().ToArray();
-                var choice = new ComboBox { ItemsSource = values.Select(value => format?.Invoke(value) ?? $"{value} ms").ToArray(),
-                    SelectedIndex = Array.IndexOf(values, selected), Margin = new Thickness(0, 2, 0, 6) };
-                System.Windows.Automation.AutomationProperties.SetName(choice, label);
-                choice.SelectionChanged += (_, _) =>
-                {
-                    if (choice.SelectedIndex >= 0)
-                        change(values[choice.SelectedIndex]);
-                };
+                var choice = SettingsSchema.Rows(SettingsSchema.Choice(label, values, selected,
+                    value => format?.Invoke(value) ?? $"{value} ms", change));
+                choice.Margin = new Thickness(0, 2, 0, 6);
                 block.Children.Add(choice);
             }
         }
@@ -2196,7 +2192,7 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
         var label = new DockPanel();
         var icon = Label("\uE838", 12);
         icon.FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets");
-        icon.Foreground = Tint(140);
+        icon.SetResourceReference(TextBlock.ForegroundProperty, "Island.NeutralMuted");
         icon.Margin = new Thickness(0, 0, 4, 0);
         DockPanel.SetDock(icon, Dock.Left);
         label.Children.Add(icon);
@@ -3151,7 +3147,7 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
 
     private static TextBlock Label(string title, double size, bool strong = false) => new()
     {
-        Text = title, Foreground = strong ? Dako.ThemeInk.Island : Tint(194), FontSize = size,
+        Text = title, Foreground = strong ? Dako.ThemeInk.Island : Dako.ThemeInk.Brush("Island.LabelSecondary"), FontSize = size,
         FontWeight = strong ? FontWeights.SemiBold : FontWeights.Normal, TextTrimming = TextTrimming.CharacterEllipsis
     };
 
@@ -3166,7 +3162,8 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
         var button = new Button
         {
             Content = name, Padding = new Thickness(7, 4, 7, 4), Margin = new Thickness(2, 0, 2, 3),
-            Background = Tint(33), Foreground = Dako.ThemeInk.Island, BorderBrush = Tint(65), Cursor = Cursors.Hand,
+            Background = Dako.ThemeInk.Brush("ShellInput"), Foreground = Dako.ThemeInk.Primary,
+            BorderBrush = Dako.ThemeInk.Brush("ShellBorder"), Cursor = Cursors.Hand,
             Style = OverlayHost.ShellStyle("ShellButton")
         };
         if (action is not null)
@@ -3174,7 +3171,6 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
         return button;
     }
 
-    private static SolidColorBrush Tint(byte gray) => new(Color.FromRgb(gray, gray, gray));
 
     private enum IslandSection { Music, Timer, Downloads, Controls, Calendar, Notifications, Camera, Agents }
 }

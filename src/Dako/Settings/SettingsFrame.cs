@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Globalization;
 using System.Linq;
 using System.Windows;
@@ -72,41 +73,80 @@ internal sealed class SettingsFrame : DockPanel
         Tabs = tabs;
         tabs.Style = OverlayHost.ShellStyle("SettingsNavigation");
         tabs.Margin = new Thickness(14, 8, 14, 12);
+        IEnumerable<(TabItem Tab, FrameworkElement Row, string Label)>? index = null;
+        tabs.Tag = CreateSearch(query =>
+        {
+            index ??= tabs.Items.OfType<TabItem>().SelectMany(tab =>
+                Index((FrameworkElement)tab.Content).Select(row => (tab, row.Row, row.Label))).ToArray();
+            return index.Where(item => Matches(item.Row, item.Label, query)).DistinctBy(item => (item.Tab, item.Label))
+                .Select(item => (item.Label, (Action)(() =>
+                {
+                    tabs.SelectedItem = item.Tab;
+                    Reveal(item.Row);
+                })));
+        });
+        TrackSidebar(tabs);
+        Children.Add(tabs);
+    }
+
+    internal static FrameworkElement FeatureBody(ScrollViewer body)
+    {
+        FrameworkElement? indexed = null;
+        (FrameworkElement Row, string Label)[] index = [];
+        var search = CreateSearch(query =>
+        {
+            if (!ReferenceEquals(indexed, body.Content))
+            {
+                indexed = body.Content as FrameworkElement;
+                index = indexed is null ? [] : Index(indexed).OrderByDescending(item => item.Row.Focusable).ToArray();
+            }
+            return index.Where(item => Matches(item.Row, item.Label, query)).DistinctBy(item => item.Label)
+                .Select(item => (item.Label, (Action)(() => Reveal(item.Row))));
+        }, out var refresh);
+        var contentProperty = DependencyPropertyDescriptor.FromProperty(ContentControl.ContentProperty, typeof(ScrollViewer));
+        EventHandler contentChanged = (_, _) => refresh();
+        body.Loaded += (_, _) => contentProperty.AddValueChanged(body, contentChanged);
+        body.Unloaded += (_, _) => contentProperty.RemoveValueChanged(body, contentChanged);
+        search.Margin = new Thickness(14, 8, 14, 0);
+        var pane = new DockPanel();
+        DockPanel.SetDock(search, Dock.Top);
+        pane.Children.Add(search);
+        pane.Children.Add(body);
+        return pane;
+    }
+
+    internal static bool Matches(FrameworkElement row, string label, string query) =>
+        CultureInfo.CurrentUICulture.CompareInfo.IndexOf(label + " " + SettingsSchema.Keywords(row), query,
+            CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace) >= 0;
+
+    private static StackPanel CreateSearch(Func<string, IEnumerable<(string Label, Action Select)>> find) => CreateSearch(find, out _);
+
+    private static StackPanel CreateSearch(Func<string, IEnumerable<(string Label, Action Select)>> find, out Action refresh)
+    {
         var search = new SearchField(ShellStrings.Text("SearchSettings"));
         var matches = new ListBox { MaxHeight = 270, Margin = new Thickness(0, 4, 0, 0), Visibility = Visibility.Collapsed };
         var searchArea = new StackPanel();
         searchArea.Children.Add(search);
         searchArea.Children.Add(matches);
-        tabs.Tag = searchArea;
-        IEnumerable<(TabItem Tab, FrameworkElement Row, string Label)>? index = null;
-        TrackSidebar(tabs);
-        search.Editor.TextChanged += (_, _) =>
+        refresh = Update;
+        search.Editor.TextChanged += (_, _) => Update();
+
+        void Update()
         {
             string query = search.Editor.Text.Trim();
             matches.Items.Clear();
             if (query.Length == 0) { matches.Visibility = Visibility.Collapsed; return; }
 
-            index ??= tabs.Items.OfType<TabItem>().SelectMany(tab =>
-                Index((FrameworkElement)tab.Content).Select(row => (tab, row.Row, row.Label))).ToArray();
-            foreach (var match in index.Where(item => CultureInfo.CurrentCulture.CompareInfo.IndexOf(item.Label + " " + SettingsSchema.Keywords(item.Row), query,
-                CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace) >= 0).DistinctBy(item => (item.Tab, item.Label)).Take(24))
+            foreach (var match in find(query).Take(24))
             {
                 var label = new TextBlock { Text = match.Label, TextTrimming = TextTrimming.CharacterEllipsis };
                 var hit = new ListBoxItem { Content = label, ToolTip = match.Label };
                 label.SetBinding(TextBlock.ForegroundProperty, new Binding(nameof(Control.Foreground)) { Source = hit });
-                hit.Selected += (_, _) =>
-                {
-                    tabs.SelectedItem = match.Tab;
-                    tabs.Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
-                    {
-                        match.Row.BringIntoView();
-                        Highlight(match.Row);
-                    });
-                };
+                hit.Selected += (_, _) => match.Select();
                 matches.Items.Add(hit);
             }
             matches.Visibility = matches.HasItems ? Visibility.Visible : Visibility.Collapsed;
-        };
+        }
         search.Editor.PreviewKeyDown += (_, args) =>
         {
             if (args.Key != Key.Down || !matches.HasItems) return;
@@ -114,7 +154,16 @@ internal sealed class SettingsFrame : DockPanel
             if (matches.Items[0] is ListBoxItem first) first.Focus();
             args.Handled = true;
         };
-        Children.Add(tabs);
+        return searchArea;
+    }
+
+    private static void Reveal(FrameworkElement row)
+    {
+        row.Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
+        {
+            row.BringIntoView();
+            Highlight(row);
+        });
     }
 
     private static void TrackSidebar(TabControl tabs)
@@ -211,13 +260,14 @@ internal sealed class SettingsFrame : DockPanel
 
     private static IEnumerable<(FrameworkElement Row, string Label)> Index(FrameworkElement root)
     {
-        string? own = root switch
+        string? own = SettingsSchema.Title(root) ?? (root switch
         {
             TextBlock text => text.Text,
             PopUpButton { Label: string label } => label,
             ContentControl { Content: string label } => label,
+            Control control => AutomationProperties.GetName(control),
             _ => null
-        };
+        });
         if (!string.IsNullOrWhiteSpace(own)) yield return (root, own);
         if (root is ComboBox or ListBox) yield break;
         foreach (var child in LogicalTreeHelper.GetChildren(root).OfType<FrameworkElement>())

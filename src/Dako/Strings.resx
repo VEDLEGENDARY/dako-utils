@@ -952,4 +952,6 @@
   <data name="PermissionGuideUnusedGrant" xml:space="preserve"><value>Access is granted and no enabled feature uses it.</value></data>
   <data name="LevelHudTitle" xml:space="preserve"><value>Display or audio level</value></data>
   <data name="TrayMetricPreview" xml:space="preserve"><value>Tray gauge preview</value></data>
+  <data name="IslandHoverDelay" xml:space="preserve"><value>Open after hover</value></data>
+  <data name="IslandCloseDelay" xml:space="preserve"><value>Close after pointer leaves</value></data>
 </root>

@@ -12,11 +12,19 @@ internal static class SettingsSchema
     internal sealed record Section(string? Title, IReadOnlyList<Row> Rows, Func<FrameworkElement>? Preview = null);
     private static readonly DependencyProperty KeywordsProperty = DependencyProperty.RegisterAttached(
         "Keywords", typeof(string), typeof(SettingsSchema));
+    private static readonly DependencyProperty TitleProperty = DependencyProperty.RegisterAttached(
+        "Title", typeof(string), typeof(SettingsSchema));
 
+    internal static string? Title(FrameworkElement control) => (string?)control.GetValue(TitleProperty);
     internal static string Keywords(FrameworkElement control) => (string?)control.GetValue(KeywordsProperty) ?? "";
 
-    internal static Row Action(string title, Action run, string? detail = null, string? keywords = null) =>
-        new(title, () => UtilityUi.Button(title, run), detail, keywords);
+    internal static Row Action(string title, Action run, string? detail = null, string? keywords = null, string? shortcut = null) =>
+        new(title, () =>
+        {
+            var button = UtilityUi.Button(title, run);
+            button.ToolTip = shortcut;
+            return button;
+        }, detail, keywords);
 
     internal static Row Toggle(string title, bool value, Action<bool> update, string? detail = null, string? keywords = null) =>
         new(title, () => UtilityUi.Toggle(title, value, update), detail, keywords);
@@ -43,6 +51,25 @@ internal static class SettingsSchema
 
     internal static Row Info(string title) => new(title, () => UtilityUi.Text(title));
 
+    internal static Row Choice<T>(string title, IReadOnlyList<T> items, T selected, Func<T, string> label, Action<T> update) =>
+        new(title, () =>
+        {
+            var control = new ComboBox();
+            for (int i = 0; i < items.Count; i++)
+            {
+                control.Items.Add(label(items[i]));
+                if (EqualityComparer<T>.Default.Equals(items[i], selected)) control.SelectedIndex = i;
+            }
+            System.Windows.Automation.AutomationProperties.SetName(control, title);
+            control.SelectionChanged += (_, _) =>
+            {
+                if (control.SelectedIndex >= 0) update(items[control.SelectedIndex]);
+            };
+            return control;
+        });
+
+    internal static FrameworkElement Rows(params Row[] rows) => Render(new Section(null, rows));
+
     internal static FrameworkElement Render(params Section[] sections)
     {
         if (sections is [{ Title: null, Preview: null, Rows: [var row] }] && row.Detail is null)
@@ -67,6 +94,7 @@ internal static class SettingsSchema
     private static FrameworkElement Make(Row row)
     {
         var control = row.Create();
+        control.SetValue(TitleProperty, row.Title);
         control.SetValue(KeywordsProperty, string.Join(" ", row.Title, row.Detail, row.Keywords));
         if (row.Detail is not null) System.Windows.Automation.AutomationProperties.SetHelpText(control, row.Detail);
         return control;

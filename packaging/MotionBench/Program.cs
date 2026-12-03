@@ -45,10 +45,14 @@ internal static class Program
         Directory.CreateDirectory(profile);
         Environment.SetEnvironmentVariable("DAKO_TEST_PROFILE", profile);
         Environment.SetEnvironmentVariable("DAKO_SHARED_SETTINGS", null);
-        File.WriteAllText(Path.Combine(profile, "settings.json"), """
-            {"Version":1,"InstalledFeatures":["dynamic-island","command-bar","radial-menu","app-switcher"],
-            "IslandTopBar":false,"IslandLiveSpectrum":true,"IslandShowLiveAgents":false,"SwitcherTakeover":false}
-            """);
+        string[] installed = args[1] == "mixer"
+            ? ["dynamic-island", "command-bar", "radial-menu", "app-switcher", "volume-mixer"]
+            : ["dynamic-island", "command-bar", "radial-menu", "app-switcher"];
+        File.WriteAllText(Path.Combine(profile, "settings.json"), System.Text.Json.JsonSerializer.Serialize(new
+        {
+            Version = 1, InstalledFeatures = installed, IslandTopBar = false, IslandLiveSpectrum = true,
+            IslandShowLiveAgents = false, SwitcherTakeover = false
+        }));
         Type("Program").GetProperty("IslandPreview", Members)!.SetValue(null, true);
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         using var scheduler = Create("UiScheduler");
@@ -69,7 +73,8 @@ internal static class Program
         if (id is not ("cleanup" or "display-controls" or "disk-images" or "media-tools" or
             "package-manager" or "scratchpad" or "file-shelf" or "port-manager" or "quit-apps" or
             "keep-awake" or "clipboard-history" or "cleaning-mode" or "quit-protection" or "screenshot-editor" or
-            "command-shortcuts" or "radial-profiles"))
+            "command-shortcuts" or "radial-profiles" or "settings-app-switcher" or "settings-clipboard-history" or
+            "settings-file-shelf" or "settings-command-bar" or "settings-radial-menu" or "settings-dynamic-island"))
             throw new ArgumentException("The fixture only opens read-only utility views.");
         if (id == "screenshot-editor")
         {
@@ -85,14 +90,17 @@ internal static class Program
             return;
         }
         var catalog = (System.Collections.IEnumerable)registry.GetType().GetProperty("Catalog", Members)!.GetValue(registry)!;
-        string featureId = id == "command-shortcuts" ? "command-bar" : id == "radial-profiles" ? "radial-menu" : id;
+        bool featureSettings = id.StartsWith("settings-", StringComparison.Ordinal);
+        string featureId = featureSettings ? id["settings-".Length..] : id == "command-shortcuts" ? "command-bar" : id == "radial-profiles" ? "radial-menu" : id;
         var item = catalog.Cast<object>().Single(entry => (string)entry.GetType().GetProperty("Id", Members)!.GetValue(entry)! == featureId);
         var factory = (Delegate)item.GetType().GetProperty("Create", Members)!.GetValue(item)!;
         using var feature = (IDisposable)factory.DynamicInvoke()!;
-        if (id == "quit-protection")
+        if (featureSettings || id == "quit-protection")
         {
             var content = feature.GetType().GetProperty("SettingsView", Members)!.GetValue(feature);
-            new Window { Title = "Dako quit-protection fixture", Width = 525, Height = 560, Content = content }.Show();
+            var fixture = new Window { Title = $"Dako {id} fixture", Width = 525, Height = featureSettings ? 650 : 560,
+                Content = featureSettings ? new ScrollViewer { Content = content } : content };
+            fixture.Show();
         }
         else if (id == "command-shortcuts") Call(feature, "OpenCommandShortcuts");
         else if (id == "radial-profiles")
@@ -143,6 +151,11 @@ internal static class Program
         var registry = Field(tray, "features");
         object Feature(string name) => Call(registry, "Active", name)
             ?? throw new InvalidOperationException($"Feature {name} did not start.");
+        if (scenario == "mixer")
+        {
+            await RecordMixer(tray, Feature("volume-mixer"), ready, profile);
+            return;
+        }
         if (scenario.StartsWith("utility-", StringComparison.Ordinal))
         {
             await RunUtility(registry, scenario["utility-".Length..], ready);
@@ -337,6 +350,40 @@ internal static class Program
         }
         File.WriteAllText(ready, Environment.ProcessId.ToString());
         app.Run();
+    }
+
+    private static async Task RecordMixer(object tray, object sound, string output, string profile)
+    {
+        using var player = await StartAudio(profile);
+        var audio = sound.GetType().GetProperty("PanelAudio", Members)!.GetValue(sound)
+            ?? throw new InvalidOperationException("Windows playback audio is unavailable.");
+        var mixer = Type("MenuPanel.TrayPanelSections").GetMethod("Mixer", Members)!.Invoke(null,
+            [audio, Field(tray, "input"), (Action)(() => { })]);
+        var host = new Window { Width = 420, Height = 540, Title = "Dako mixer benchmark", Content = mixer, ShowInTaskbar = false };
+        using var process = Process.GetCurrentProcess();
+        using var file = new StreamWriter(output) { AutoFlush = true };
+        file.WriteLine("State,WallSeconds,ProcessCpuSeconds,ProcessManagedBytes");
+        try
+        {
+            host.Show();
+            await Sample("visible");
+            host.Hide();
+            await Sample("hidden");
+        }
+        finally { host.Close(); }
+
+        async Task Sample(string state)
+        {
+            await Task.Delay(3000);
+            process.Refresh();
+            var cpu = process.TotalProcessorTime;
+            long bytes = GC.GetTotalAllocatedBytes(precise: true);
+            long tick = Stopwatch.GetTimestamp();
+            await Task.Delay(TimeSpan.FromMinutes(1));
+            var wall = Stopwatch.GetElapsedTime(tick).TotalSeconds;
+            process.Refresh();
+            file.WriteLine(FormattableString.Invariant($"{state},{wall:F3},{(process.TotalProcessorTime - cpu).TotalSeconds:F3},{GC.GetTotalAllocatedBytes(precise: true) - bytes}"));
+        }
     }
 
     private static async Task<MediaPlayer> StartAudio(string profile)

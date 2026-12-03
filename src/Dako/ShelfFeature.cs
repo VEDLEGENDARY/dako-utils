@@ -59,17 +59,10 @@ internal sealed class ShelfFeature(HotkeyService hotkeys, Func<AppSettings> read
         overlay?.Close();
     }
 
-    public FrameworkElement SettingsView
-    {
-        get
-        {
-            var panel = new StackPanel();
-            panel.Children.Add(UtilityUi.Button(Text("ShelfOpen"), Open));
-            panel.Children.Add(SettingsSchema.ToggleControl(Text("ShelfShowDropZone"),
-                read().ShelfShowDropZone, enabled => save(read() with { ShelfShowDropZone = enabled })));
-            return panel;
-        }
-    }
+    public FrameworkElement SettingsView => SettingsSchema.Rows(
+        SettingsSchema.Action(Text("ShelfOpen"), Open),
+        SettingsSchema.Toggle(Text("ShelfShowDropZone"), read().ShelfShowDropZone,
+            enabled => save(read() with { ShelfShowDropZone = enabled })));
 
     private void OnDragEvent(uint type, IntPtr source)
     {

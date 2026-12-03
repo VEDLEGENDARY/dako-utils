@@ -671,51 +671,38 @@ internal sealed class ClipboardFeature(HotkeyService hotkeys, Func<AppSettings> 
     {
         get
         {
-            var panel = new StackPanel { Margin = new Thickness(0, 8, 0, 0) };
-            panel.Children.Add(UtilityUi.Text(Text("FirstRunClipboard"), 16));
-            panel.Children.Add(UtilityUi.Button(Text("ClipboardOpen"), Open));
-            panel.Children.Add(UtilityUi.Button(Text("ClipboardPastePlain"), () =>
-            {
-                var destination = target();
-                if (WindowService.Activate(destination))
-                    ui.BeginInvoke(() => PastePlain(destination), DispatcherPriority.Background);
-            }));
-            panel.Children.Add(UtilityUi.Button(Text("ClipboardCleanCopiedLink"), () =>
-            {
-                var text = Clipboard.GetText();
-                var clean = CleanUrl.Clean(text);
-                if (clean != text)
-                    Clipboard.SetText(clean);
-            }));
             var settings = read();
-            panel.Children.Add(SettingsSchema.ToggleControl(Text("ClipboardClearOnLock"), settings.ClipboardClearOnLock,
-                enabled => save(read() with { ClipboardClearOnLock = enabled })));
-            panel.Children.Add(SettingsSchema.ToggleControl(Text("ClipboardCleanHistoryLinks"), settings.CleanClipboardHistoryLinks,
-                enabled => save(read() with { CleanClipboardHistoryLinks = enabled })));
-            panel.Children.Add(UtilityUi.Text(Text("ClipboardAutoClear")));
             var minutes = new[] { 0, 1, 5, 15, 30, 60 };
-            var choices = new ComboBox { ItemsSource = minutes.Select(value => value == 0 ? Text("ClipboardClearOff") : string.Format(Text("ClipboardClearMinutes"), value)),
-                SelectedIndex = Array.IndexOf(minutes, settings.ClipboardClearMinutes) };
-            System.Windows.Automation.AutomationProperties.SetName(choices, Text("ClipboardAutoClear"));
-            choices.SelectionChanged += (_, _) =>
-            {
-                if (choices.SelectedIndex >= 0)
-                    save(read() with { ClipboardClearMinutes = minutes[choices.SelectedIndex] });
-            };
-            panel.Children.Add(choices);
-            panel.Children.Add(UtilityUi.Text(Text("ClipboardExpireHistory")));
             var days = new[] { 0, 1, 7, 30, 90 };
-            var expiry = new ComboBox { ItemsSource = days.Select(value => value switch { 0 => Text("ClipboardNoLimit"), 1 => Text("ClipboardOneDay"), _ => string.Format(Text("ClipboardDays"), value) }),
-                SelectedIndex = Array.IndexOf(days, settings.ClipboardRetentionDays) };
-            System.Windows.Automation.AutomationProperties.SetName(expiry, Text("ClipboardExpireHistory"));
-            expiry.SelectionChanged += (_, _) =>
-            {
-                if (expiry.SelectedIndex < 0)
-                    return;
-                var selected = days[expiry.SelectedIndex];
-                save(read() with { ClipboardRetentionDays = selected });
-            };
-            panel.Children.Add(expiry);
+            var panel = SettingsSchema.Render(new SettingsSchema.Section(Text("FirstRunClipboard"),
+            [
+                SettingsSchema.Action(Text("ClipboardOpen"), Open),
+                SettingsSchema.Action(Text("ClipboardPastePlain"), () =>
+                {
+                    var destination = target();
+                    if (WindowService.Activate(destination))
+                        ui.BeginInvoke(() => PastePlain(destination), DispatcherPriority.Background);
+                }),
+                SettingsSchema.Action(Text("ClipboardCleanCopiedLink"), () =>
+                {
+                    var text = Clipboard.GetText();
+                    var clean = CleanUrl.Clean(text);
+                    if (clean != text) Clipboard.SetText(clean);
+                }),
+                SettingsSchema.Toggle(Text("ClipboardClearOnLock"), settings.ClipboardClearOnLock,
+                    enabled => save(read() with { ClipboardClearOnLock = enabled })),
+                SettingsSchema.Toggle(Text("ClipboardCleanHistoryLinks"), settings.CleanClipboardHistoryLinks,
+                    enabled => save(read() with { CleanClipboardHistoryLinks = enabled })),
+                SettingsSchema.Info(Text("ClipboardAutoClear")),
+                SettingsSchema.Choice(Text("ClipboardAutoClear"), minutes, settings.ClipboardClearMinutes,
+                    value => value == 0 ? Text("ClipboardClearOff") : string.Format(Text("ClipboardClearMinutes"), value),
+                    value => save(read() with { ClipboardClearMinutes = value })),
+                SettingsSchema.Info(Text("ClipboardExpireHistory")),
+                SettingsSchema.Choice(Text("ClipboardExpireHistory"), days, settings.ClipboardRetentionDays,
+                    value => value switch { 0 => Text("ClipboardNoLimit"), 1 => Text("ClipboardOneDay"), _ => string.Format(Text("ClipboardDays"), value) },
+                    value => save(read() with { ClipboardRetentionDays = value }))
+            ]));
+            panel.Margin = new Thickness(0, 8, 0, 0);
             return panel;
         }
     }

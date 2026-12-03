@@ -9,7 +9,7 @@ namespace Dako;
 
 internal sealed class IslandMusicCard : Border
 {
-    private readonly Image artwork = new() { Stretch = Stretch.UniformToFill };
+    private readonly Dako.Controls.ArtworkTransition artwork = new();
     private readonly TextBlock title;
     private readonly TextBlock artist;
     private readonly Button titles;
@@ -93,11 +93,7 @@ internal sealed class IslandMusicCard : Border
         artist.Text = failed ? Text("IslandPlaybackFailed") : snapshot?.Artist ?? Text("IslandMusicHint");
         artist.Foreground = failed ? Dako.ThemeInk.Warning : Dako.ThemeInk.Brush("Island.LabelSecondary");
         SetLabel(titles, title.Text + (artist.Text.Length > 0 ? " · " + artist.Text : string.Empty));
-        if (!ReferenceEquals(artwork.Source, snapshot?.Artwork))
-        {
-            artwork.Source = snapshot?.Artwork;
-            Motion.MotionEffects.Enter(artwork);
-        }
+        artwork.Source = snapshot?.Artwork;
         progress.Update(snapshot, pending);
         glow.SetTint(snapshot?.Artwork is null ? null : snapshot.Tint);
         transport.Visibility = snapshot is null ? Visibility.Collapsed : Visibility.Visible;

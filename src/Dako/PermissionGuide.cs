@@ -2,6 +2,7 @@ using System;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Automation;
+using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using Dako.Icons;
 using Dako.Material;
@@ -75,6 +76,7 @@ internal static class PermissionGuide
             poll = null;
             mark.Symbol = Icon.Check;
             last.Text = Text("PermissionGuideGranted");
+            UIElementAutomationPeer.FromElement(last)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
             dismiss = UiScheduler.Current.After(window.Dispatcher, Tokens.PanelFade.TimeSpan * 3, window.Close);
         }
         window.IsVisibleChanged += (_, _) =>

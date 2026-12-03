@@ -165,15 +165,7 @@ internal static class MotionVisualChecks
             var screen = DisplayMap.Project(new System.Drawing.Rectangle(-1080, 0, 1080, 1920), desktop, new Size(90, 44));
             var from = new System.Drawing.Rectangle(8, 105, (int)screen.Width, (int)screen.Height);
             var target = new System.Drawing.Rectangle(125, 112, 92, 40);
-            using var tiling = new SpringDriver(0, Tokens.Glide, amount =>
-            {
-                var bounds = WindowTilingMotion.Between(from, target, amount);
-                visual.Width = bounds.Width;
-                visual.Height = bounds.Height;
-                Canvas.SetLeft(visual, bounds.X);
-                Canvas.SetTop(visual, bounds.Y);
-            }, .003);
-            tiling.To(1);
+            var tiling = new WindowTilingMotion.FlightPath(from, target);
 
             var composite = new DrawingVisual();
             var digitFrames = new List<string> { "Frame,Digit,DepartingY,IncomingY,Opacity" };
@@ -185,6 +177,11 @@ internal static class MotionVisualChecks
                 {
                     double seconds = .30 * fraction;
                     advance?.Invoke(TimeSpan.FromSeconds(seconds));
+                    var bounds = tiling.Bounds(seconds);
+                    visual.Width = bounds.Width;
+                    visual.Height = bounds.Height;
+                    Canvas.SetLeft(visual, bounds.X);
+                    Canvas.SetTop(visual, bounds.Y);
                     CaptureDigitTravel(digits, index, digitFrames);
                     root.Measure(new Size(240, 164));
                     root.Arrange(new Rect(0, 0, 240, 164));
