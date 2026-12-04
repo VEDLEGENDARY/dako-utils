@@ -27,7 +27,7 @@ internal sealed class IslandCompactCalendar : Grid
     private readonly Path agentMark;
     private readonly IslandCompactArtwork music = new();
     private readonly ColorSpring eventInk;
-    private FrameworkElement? activeMark;
+    private readonly IslandCompactMarkSwitcher markSwitcher;
     private readonly TextBlock title = new() { FontSize = 11, FontWeight = FontWeights.SemiBold, Foreground = Dako.ThemeInk.Island,
         TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
     private readonly Dako.Controls.RollingText clock = new(fontSize: 13, lineHeight: 17, weight: FontWeights.Medium);
@@ -62,7 +62,7 @@ internal sealed class IslandCompactCalendar : Grid
         marks.Children.Add(music);
         agentMark = IslandCompactAgent.CreateMark(edgeInset);
         marks.Children.Add(agentMark);
-        foreach (FrameworkElement mark in marks.Children) mark.Opacity = 0;
+        markSwitcher = new IslandCompactMarkSwitcher(marks);
         left = Wing(marks, () =>
         {
             if (shownCompanion == IslandCompactActivity.None) openEvent();
@@ -139,7 +139,7 @@ internal sealed class IslandCompactCalendar : Grid
         center.Width = new GridLength(wing > 0 ? centerWidth : 0);
         trailing.Width = wing > 0 ? new GridLength(1, GridUnitType.Star) : GridLength.Auto;
         eventName.HorizontalAlignment = wing > 0 ? HorizontalAlignment.Right : HorizontalAlignment.Stretch;
-        ShowMark(shownCompanion switch
+        markSwitcher.Show(shownCompanion switch
         {
             IslandCompactActivity.Downloads => download,
             IslandCompactActivity.Music => music,
@@ -164,21 +164,6 @@ internal sealed class IslandCompactCalendar : Grid
         return wing;
     }
 
-    private void ShowMark(FrameworkElement next)
-    {
-        if (activeMark == next) return;
-        if (IsVisible && IsLoaded)
-        {
-            if (activeMark is not null) MotionEffects.Opacity(activeMark, 0);
-            MotionEffects.Opacity(next, 1);
-        }
-        else
-        {
-            if (activeMark is not null) activeMark.Opacity = 0;
-            next.Opacity = 1;
-        }
-        activeMark = next;
-    }
 
     private static string TargetTime(IslandCalendarCountdown countdown) =>
         (countdown.Ongoing ? "→ " : "· ") + countdown.Target.ToString("t", CultureInfo.CurrentCulture);

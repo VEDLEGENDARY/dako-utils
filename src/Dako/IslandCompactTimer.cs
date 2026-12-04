@@ -18,7 +18,7 @@ internal sealed class IslandCompactTimer : Grid
     private readonly Button leading;
     private readonly IconMorph timerIcon;
     private readonly ColorSpring calendarInk;
-    private FrameworkElement? currentMark;
+    private readonly IslandCompactMarkSwitcher markSwitcher;
     private readonly Image downloadIcon;
     private readonly IslandCompactArtwork musicArtwork = new();
     private readonly StackPanel calendarMark = new() { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Left };
@@ -64,8 +64,7 @@ internal sealed class IslandCompactTimer : Grid
         calendarDot.Fill = calendarInk.Brush;
         SetResourceReference(TextBlock.ForegroundProperty, "Island.TimerInk");
         if (TryFindResource("Island.TimerInk") is Brush timerInk) digits.Ink = timerInk;
-        foreach (FrameworkElement mark in marks.Children) mark.Opacity = 0;
-        IsVisibleChanged += (_, _) => { if (!IsVisible) ResetMarks(); };
+        markSwitcher = new IslandCompactMarkSwitcher(marks);
         leading = Wing(marks, () => openLeading(companion == IslandCompactActivity.None ? IslandCompactActivity.Timer : companion));
         Children.Add(leading);
         readingInset = inset(16 * .72, 0);
@@ -91,7 +90,7 @@ internal sealed class IslandCompactTimer : Grid
         IslandCalendarCountdown? calendar, DateTime now, int calendarLeadMinutes)
     {
         companion = partner;
-        ShowMark(partner switch
+        markSwitcher.Show(partner switch
         {
             IslandCompactActivity.Downloads => downloadIcon,
             IslandCompactActivity.Music => musicArtwork,
@@ -146,35 +145,4 @@ internal sealed class IslandCompactTimer : Grid
     }
 
 
-    private void ShowMark(FrameworkElement next)
-    {
-        if (currentMark == next) return;
-        var previous = currentMark;
-        currentMark = next;
-        if (!IsVisible || !IsLoaded || Theme.Environment.Motion == MotionLevel.Off || Theme.Environment.ContrastActive)
-        {
-            ResetMarks();
-            return;
-        }
-        if (previous is not null) MotionEffects.Opacity(previous, 0);
-        MotionEffects.Opacity(next, 1);
-        if (Theme.Environment.Motion != MotionLevel.Full) return;
-        var shift = next.RenderTransform as TranslateTransform ?? new TranslateTransform();
-        next.RenderTransform = shift;
-        double from = shift.X;
-        MotionEffects.Apply(shift, TranslateTransform.XProperty,
-            SpringAnimation.Bake(Tokens.Settle, Math.Abs(from) < .05 ? -4 : from, 0));
-    }
-
-    private void ResetMarks()
-    {
-        if (leading?.Content is not Grid marks) return;
-        foreach (FrameworkElement mark in marks.Children)
-        {
-            MotionEffects.Apply(mark, OpacityProperty, null);
-            mark.Opacity = mark == currentMark ? 1 : 0;
-            if (mark.RenderTransform is TranslateTransform shift)
-                MotionEffects.Apply(shift, TranslateTransform.XProperty, null);
-        }
-    }
 }

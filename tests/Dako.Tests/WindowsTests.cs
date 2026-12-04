@@ -71,6 +71,7 @@ public sealed class WindowsTests(ITestOutputHelper output)
                     MotionVisualChecks.Verify(theme);
                     CheckDisplayProjection();
                     CheckCalendarCellReuse();
+                    await CheckCalendarRingMotionAsync(theme);
                     CheckCommandHighContrast();
                     CheckKeyedPresentation();
                     CheckDesktopSettings(theme);
@@ -392,6 +393,46 @@ public sealed class WindowsTests(ITestOutputHelper output)
         calendar.Update(day.AddMonths(1), day.AddMonths(1), day, [], 175);
         Assert.Equal(42, prior.Length);
         Assert.Equal(prior, calendar.Children.OfType<Button>().ToArray());
+
+        var firstMark = new Border();
+        var nextMark = new Border();
+        var marks = new Grid { Children = { firstMark, nextMark } };
+        var switcher = new IslandCompactMarkSwitcher(marks);
+        switcher.Show(firstMark);
+        Assert.Equal(1, firstMark.Opacity);
+        switcher.Show(nextMark);
+        Assert.Equal(0, firstMark.Opacity);
+        Assert.Equal(1, nextMark.Opacity);
+    }
+
+    private static async Task CheckCalendarRingMotionAsync(Dako.Theme.ThemeService theme)
+    {
+        theme.Preview(1);
+        var today = new DateTime(2026, 12, 2);
+        try
+        {
+            foreach (var mode in Enum.GetValues<MotionLevel>())
+            {
+                Dako.Theme.Environment.PreviewMotion(mode);
+                var calendar = new IslandCalendarMonthGrid(_ => { });
+                calendar.Update(today, today, today, [], 175);
+                var button = calendar.Children.OfType<Button>().Single(cell => Equals(cell.Tag, today));
+                var number = Assert.IsType<Grid>(Assert.IsType<StackPanel>(button.Content).Children[0]);
+                var ring = Assert.Single(number.Children.OfType<Border>());
+                var scale = Assert.IsType<ScaleTransform>(ring.RenderTransform);
+                var host = new Window { Content = calendar, Width = 320, Height = 240, ShowInTaskbar = false };
+                host.Show();
+                try
+                {
+                    await Dispatcher.Yield(DispatcherPriority.Loaded);
+                    Assert.Equal(mode == MotionLevel.Full && !Dako.Theme.Environment.ContrastActive, scale.HasAnimatedProperties);
+                    host.Hide();
+                    Assert.False(scale.HasAnimatedProperties);
+                }
+                finally { host.Close(); }
+            }
+        }
+        finally { Dako.Theme.Environment.PreviewMotion(null); theme.Preview(3); }
     }
 
     private static void CheckDisplayProjection()
