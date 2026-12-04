@@ -53,7 +53,7 @@ internal static class Program
         Environment.SetEnvironmentVariable("DAKO_TEST_PROFILE", profile);
         Environment.SetEnvironmentVariable("DAKO_SHARED_SETTINGS", null);
         var installed = new List<string> { "dynamic-island", "command-bar", "radial-menu", "app-switcher" };
-        if (args[1] == "mixer") installed.Add("volume-mixer");
+        if (args[1] is "mixer" or "mixer-samples") installed.Add("volume-mixer");
         if (args[1].StartsWith("utility-capture-", StringComparison.Ordinal)) installed.Add("screen-capture");
         if (args[1] == "recording-overlays") installed.Add("screen-capture");
         if (args[1] != "utility-first-run")
@@ -62,7 +62,14 @@ internal static class Program
                 Version = 1, InstalledFeatures = installed, IslandTopBar = false, IslandLiveSpectrum = true,
                 IslandShowLiveAgents = false, SwitcherTakeover = false,
                 LowerVolumeOnHeadphoneDisconnect = args[1] == "utility-settings-volume-mixer",
-                MonitorAlerts = args[1] == "utility-settings-system-monitor"
+                MonitorAlerts = args[1] == "utility-settings-system-monitor",
+                Input = new
+                {
+                    SmoothScroll = args[1] == "utility-settings-input-controls",
+                    FastScrollWhileAlt = args[1] == "utility-settings-input-controls",
+                    SideButtons = args[1] == "utility-settings-input-controls",
+                    FocusFollowsMouse = args[1] == "utility-settings-input-controls"
+                }
             }));
         Type("Program").GetProperty("IslandPreview", Members)!.SetValue(null, args[1] != "recording-overlays");
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
@@ -87,7 +94,7 @@ internal static class Program
             "command-shortcuts" or "radial-profiles" or "settings-app-switcher" or "settings-clipboard-history" or
             "settings-file-shelf" or "settings-command-bar" or "settings-radial-menu" or "settings-dynamic-island" or
             "settings-auto-quit" or "settings-connected-devices" or "settings-window-layout" or "settings-bluetooth-sleep" or
-            "settings-volume-mixer" or "settings-system-monitor" or
+            "settings-volume-mixer" or "settings-system-monitor" or "settings-input-controls" or "settings-text-snippets" or
             "capture-qr" or "capture-color" or "capture-text" or
             "recording-support" or "updates" or "first-run"))
             throw new ArgumentException("The fixture only opens read-only utility views.");
@@ -189,9 +196,9 @@ internal static class Program
         var registry = Field(tray, "features");
         object Feature(string name) => Call(registry, "Active", name)
             ?? throw new InvalidOperationException($"Feature {name} did not start.");
-        if (scenario == "mixer")
+        if (scenario is "mixer" or "mixer-samples")
         {
-            await RecordMixer(tray, Feature("volume-mixer"), ready, profile);
+            await RecordMixer(tray, Feature("volume-mixer"), ready, profile, scenario == "mixer-samples");
             return;
         }
         if (scenario == "tiling")
@@ -454,17 +461,23 @@ internal static class Program
         app.Run();
     }
 
-    private static async Task RecordMixer(object tray, object sound, string output, string profile)
+    private static async Task RecordMixer(object tray, object sound, string output, string profile, bool measureSamples)
     {
         using var player = await StartAudio(profile);
         var audio = sound.GetType().GetProperty("PanelAudio", Members)!.GetValue(sound)
             ?? throw new InvalidOperationException("Windows playback audio is unavailable.");
-        var mixer = Type("MenuPanel.TrayPanelSections").GetMethod("Mixer", Members)!.Invoke(null,
-            [audio, Field(tray, "input"), (Action)(() => { })]);
+        var createMixer = Type("MenuPanel.TrayPanelSections").GetMethod("Mixer", Members)!;
+        int samples = 0, allocatedSamples = 0;
+        long sampleBytes = 0, maxSampleBytes = 0;
+        Action<long>? countSample = measureSamples ? CountSample : null;
+        object?[] arguments = [audio, Field(tray, "input"), (Action)(() => { })];
+        var mixer = createMixer.Invoke(null, createMixer.GetParameters().Length == 4 ? [.. arguments, countSample] : arguments);
         var host = new Window { Width = 420, Height = 540, Title = "Dako mixer benchmark", Content = mixer, ShowInTaskbar = false };
         using var process = Process.GetCurrentProcess();
         using var file = new StreamWriter(output) { AutoFlush = true };
-        file.WriteLine("State,WallSeconds,ProcessCpuSeconds,ProcessManagedBytes");
+        file.WriteLine(measureSamples
+            ? "State,WallSeconds,ProcessCpuSeconds,ProcessManagedBytes,Samples,AllocatingSamples,SampleBytes,MaxSampleBytes"
+            : "State,WallSeconds,ProcessCpuSeconds,ProcessManagedBytes");
         try
         {
             host.Show();
@@ -480,11 +493,25 @@ internal static class Program
             process.Refresh();
             var cpu = process.TotalProcessorTime;
             long bytes = GC.GetTotalAllocatedBytes(precise: true);
+            samples = allocatedSamples = 0;
+            sampleBytes = maxSampleBytes = 0;
             long tick = Stopwatch.GetTimestamp();
-            await Task.Delay(TimeSpan.FromMinutes(1));
+            await Task.Delay(TimeSpan.FromSeconds(measureSamples ? 8 : 60));
             var wall = Stopwatch.GetElapsedTime(tick).TotalSeconds;
             process.Refresh();
-            file.WriteLine(FormattableString.Invariant($"{state},{wall:F3},{(process.TotalProcessorTime - cpu).TotalSeconds:F3},{GC.GetTotalAllocatedBytes(precise: true) - bytes}"));
+            string row = FormattableString.Invariant($"{state},{wall:F3},{(process.TotalProcessorTime - cpu).TotalSeconds:F3},{GC.GetTotalAllocatedBytes(precise: true) - bytes}");
+            if (measureSamples) row += FormattableString.Invariant($",{samples},{allocatedSamples},{sampleBytes},{maxSampleBytes}");
+            file.WriteLine(row);
+            if (measureSamples && (state == "visible" ? samples == 0 : samples != 0))
+                throw new InvalidOperationException($"The mixer sampled an unexpected number of times while {state}.");
+        }
+
+        void CountSample(long bytes)
+        {
+            samples++;
+            if (bytes > 0) allocatedSamples++;
+            sampleBytes += bytes;
+            maxSampleBytes = Math.Max(maxSampleBytes, bytes);
         }
     }
 

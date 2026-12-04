@@ -919,4 +919,44 @@
   <data name="MonitorBatteryAlert" xml:space="preserve"><value>Alerta de batería</value></data>
   <data name="MonitorTrayDiskShort" xml:space="preserve"><value>Disco</value></data>
   <data name="MonitorTrayBatteryShort" xml:space="preserve"><value>Batería</value></data>
+  <data name="InputResume" xml:space="preserve"><value>Reanudar las mejoras de entrada</value></data>
+  <data name="InputPause" xml:space="preserve"><value>Pausar las mejoras de entrada</value></data>
+  <data name="InputSmoothScroll" xml:space="preserve"><value>Desplazamiento suave</value></data>
+  <data name="InputSmoothDelay" xml:space="preserve"><value>Retardo del desplazamiento suave</value></data>
+  <data name="InputLinearScroll" xml:space="preserve"><value>Desplazamiento lineal</value></data>
+  <data name="InputInvertVertical" xml:space="preserve"><value>Invertir el desplazamiento vertical</value></data>
+  <data name="InputInvertHorizontal" xml:space="preserve"><value>Invertir el desplazamiento horizontal</value></data>
+  <data name="InputShiftScroll" xml:space="preserve"><value>Desplazarse horizontalmente al mantener Mayús</value></data>
+  <data name="InputFastScroll" xml:space="preserve"><value>Desplazarse más rápido al mantener Alt</value></data>
+  <data name="InputAltSpeed" xml:space="preserve"><value>Velocidad de desplazamiento con Alt</value></data>
+  <data name="InputRemapButtons" xml:space="preserve"><value>Reasignar los botones laterales del ratón</value></data>
+  <data name="InputFirstButton" xml:space="preserve"><value>Primer botón lateral</value></data>
+  <data name="InputSecondButton" xml:space="preserve"><value>Segundo botón lateral</value></data>
+  <data name="InputDisableAcceleration" xml:space="preserve"><value>Desactivar la aceleración del puntero en todo el sistema</value></data>
+  <data name="InputFocusFollowsMouse" xml:space="preserve"><value>El foco sigue al ratón en todo el sistema</value></data>
+  <data name="InputFocusDelay" xml:space="preserve"><value>Retardo del foco</value></data>
+  <data name="InputUseWindowsSetting" xml:space="preserve"><value>Usar la configuración de Windows</value></data>
+  <data name="InputRaiseOnFocus" xml:space="preserve"><value>Traer la ventana al frente al recibir el foco</value></data>
+  <data name="InputRaiseWindow" xml:space="preserve"><value>Traer al frente</value></data>
+  <data name="InputKeepWindowOrder" xml:space="preserve"><value>Mantener el orden de las ventanas</value></data>
+  <data name="InputCapsSuper" xml:space="preserve"><value>Bloq Mayús como tecla Super</value></data>
+  <data name="InputCapsDetail" xml:space="preserve"><value>Pulsa para Bloq Mayús. Mantén pulsada junto con otra tecla para Ctrl+Alt+Mayús+Win.</value></data>
+  <data name="InputClickFilter" xml:space="preserve"><value>Filtro de clics adicionales</value></data>
+  <data name="InputKeyDebounce" xml:space="preserve"><value>Filtro de pulsaciones repetidas</value></data>
+  <data name="InputActionBack" xml:space="preserve"><value>Atrás</value></data>
+  <data name="InputActionForward" xml:space="preserve"><value>Adelante</value></data>
+  <data name="InputActionMiddleClick" xml:space="preserve"><value>Clic central</value></data>
+  <data name="InputActionMute" xml:space="preserve"><value>Silenciar o reactivar el audio</value></data>
+  <data name="InputActionOriginal" xml:space="preserve"><value>Mantener la función original</value></data>
+  <data name="InputExcludedApps" xml:space="preserve"><value>Aplicaciones excluidas</value></data>
+  <data name="InputAddExcludedApp" xml:space="preserve"><value>Añadir una aplicación excluida…</value></data>
+  <data name="InputExcludedAppHint" xml:space="preserve"><value>Excluye la aplicación de los filtros de ratón y teclado de Dako.</value></data>
+  <data name="InputExecutableFilter" xml:space="preserve"><value>Aplicaciones de Windows (*.exe)</value></data>
+  <data name="QuitProtectionDefaultMethod" xml:space="preserve"><value>Método predeterminado de confirmación de cierre</value></data>
+  <data name="QuitProtectionAppMethod" xml:space="preserve"><value>Método de confirmación de cierre para {0}</value></data>
+  <data name="QuitProtectionRefreshApps" xml:space="preserve"><value>Actualizar las aplicaciones abiertas</value></data>
+  <data name="QuitProtectionInheritMethod" xml:space="preserve"><value>Usar el método predeterminado</value></data>
+  <data name="QuitProtectionDoublePress" xml:space="preserve"><value>Pulsar el atajo dos veces</value></data>
+  <data name="QuitProtectionHold" xml:space="preserve"><value>Mantener pulsado el atajo</value></data>
+  <data name="QuitProtectionShift" xml:space="preserve"><value>Añadir Mayús al atajo</value></data>
 </root>

@@ -981,4 +981,44 @@
   <data name="MonitorBatteryAlert" xml:space="preserve"><value>Battery alert</value></data>
   <data name="MonitorTrayDiskShort" xml:space="preserve"><value>Disk</value></data>
   <data name="MonitorTrayBatteryShort" xml:space="preserve"><value>Battery</value></data>
+  <data name="InputResume" xml:space="preserve"><value>Resume Input Enhancements</value></data>
+  <data name="InputPause" xml:space="preserve"><value>Pause Input Enhancements</value></data>
+  <data name="InputSmoothScroll" xml:space="preserve"><value>Smooth scrolling</value></data>
+  <data name="InputSmoothDelay" xml:space="preserve"><value>Smooth scroll delay</value></data>
+  <data name="InputLinearScroll" xml:space="preserve"><value>Linear scrolling</value></data>
+  <data name="InputInvertVertical" xml:space="preserve"><value>Invert vertical scrolling</value></data>
+  <data name="InputInvertHorizontal" xml:space="preserve"><value>Invert horizontal scrolling</value></data>
+  <data name="InputShiftScroll" xml:space="preserve"><value>Scroll sideways while holding Shift</value></data>
+  <data name="InputFastScroll" xml:space="preserve"><value>Scroll faster while holding Alt</value></data>
+  <data name="InputAltSpeed" xml:space="preserve"><value>Alt scroll speed</value></data>
+  <data name="InputRemapButtons" xml:space="preserve"><value>Remap mouse side buttons</value></data>
+  <data name="InputFirstButton" xml:space="preserve"><value>First side button</value></data>
+  <data name="InputSecondButton" xml:space="preserve"><value>Second side button</value></data>
+  <data name="InputDisableAcceleration" xml:space="preserve"><value>Disable pointer acceleration (system-wide)</value></data>
+  <data name="InputFocusFollowsMouse" xml:space="preserve"><value>Focus follows mouse (system-wide)</value></data>
+  <data name="InputFocusDelay" xml:space="preserve"><value>Focus delay</value></data>
+  <data name="InputUseWindowsSetting" xml:space="preserve"><value>Use Windows setting</value></data>
+  <data name="InputRaiseOnFocus" xml:space="preserve"><value>Raise window on focus</value></data>
+  <data name="InputRaiseWindow" xml:space="preserve"><value>Raise window</value></data>
+  <data name="InputKeepWindowOrder" xml:space="preserve"><value>Keep window order</value></data>
+  <data name="InputCapsSuper" xml:space="preserve"><value>Caps Lock as Super Key</value></data>
+  <data name="InputCapsDetail" xml:space="preserve"><value>Tap for Caps Lock. Hold with another key for Ctrl+Alt+Shift+Win.</value></data>
+  <data name="InputClickFilter" xml:space="preserve"><value>Extra click filter</value></data>
+  <data name="InputKeyDebounce" xml:space="preserve"><value>Key debounce</value></data>
+  <data name="InputActionBack" xml:space="preserve"><value>Back</value></data>
+  <data name="InputActionForward" xml:space="preserve"><value>Forward</value></data>
+  <data name="InputActionMiddleClick" xml:space="preserve"><value>Middle click</value></data>
+  <data name="InputActionMute" xml:space="preserve"><value>Mute or unmute audio</value></data>
+  <data name="InputActionOriginal" xml:space="preserve"><value>Keep original</value></data>
+  <data name="InputExcludedApps" xml:space="preserve"><value>Apps to leave alone</value></data>
+  <data name="InputAddExcludedApp" xml:space="preserve"><value>Add excluded app…</value></data>
+  <data name="InputExcludedAppHint" xml:space="preserve"><value>Excludes the app from Dako’s mouse and keyboard filters.</value></data>
+  <data name="InputExecutableFilter" xml:space="preserve"><value>Windows applications (*.exe)</value></data>
+  <data name="QuitProtectionDefaultMethod" xml:space="preserve"><value>Default close confirmation method</value></data>
+  <data name="QuitProtectionAppMethod" xml:space="preserve"><value>Close confirmation method for {0}</value></data>
+  <data name="QuitProtectionRefreshApps" xml:space="preserve"><value>Refresh Open Apps</value></data>
+  <data name="QuitProtectionInheritMethod" xml:space="preserve"><value>Use default method</value></data>
+  <data name="QuitProtectionDoublePress" xml:space="preserve"><value>Press the shortcut twice</value></data>
+  <data name="QuitProtectionHold" xml:space="preserve"><value>Hold the shortcut</value></data>
+  <data name="QuitProtectionShift" xml:space="preserve"><value>Add Shift to the shortcut</value></data>
 </root>

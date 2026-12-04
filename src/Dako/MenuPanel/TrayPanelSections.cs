@@ -210,7 +210,7 @@ internal static class TrayPanelSections
         panel.Children.Insert(index, item);
     }
 
-    internal static FrameworkElement Mixer(AudioService audio, InputHookService input, Action showSettings)
+    internal static FrameworkElement Mixer(AudioService audio, InputHookService input, Action showSettings, Action<long>? measureSample = null)
     {
         var body = new StackPanel();
         var status = Label("");
@@ -351,6 +351,7 @@ internal static class TrayPanelSections
             if (!body.IsVisible || peaks is null || now < nextSample) return;
             // Hold roughly 30 samples per second even when display callbacks arrive faster.
             nextSample = now - nextSample >= meterInterval ? now + meterInterval : nextSample + meterInterval;
+            long before = measureSample is null ? 0 : GC.GetAllocatedBytesForCurrentThread();
             bool audible = false;
             foreach (var row in order)
             {
@@ -358,6 +359,7 @@ internal static class TrayPanelSections
                 row.Meter.Set(row.Peak);
                 audible |= row.Peak >= .02f;
             }
+            measureSample?.Invoke(GC.GetAllocatedBytesForCurrentThread() - before);
             if (!audible || now - lastSort < Tokens.PanelFade.TimeSpan * 3 || rows.IsKeyboardFocusWithin || rows.IsMouseCaptureWithin) return;
             lastSort = now;
             Arrange();

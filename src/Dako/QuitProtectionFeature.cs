@@ -7,6 +7,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Threading;
+using static Dako.ShellStrings;
 
 namespace Dako;
 
@@ -244,44 +245,32 @@ internal sealed class QuitProtectionFeature(InputHookService input, Func<AppSett
     {
         get
         {
-            var panel = new StackPanel { Margin = new Thickness(0, 12, 0, 0) };
-            panel.Children.Add(new TextBlock
-            {
-                Text = "Quit and Close Protection", Foreground = Dako.ThemeInk.Primary, FontWeight = FontWeights.SemiBold
-            });
             var list = new StackPanel();
-            var modePicker = CreateModePicker("Default close confirmation method", false);
-            modePicker.SelectedIndex = (int)ReadMode(readSettings());
-            modePicker.SelectionChanged += (_, _) =>
-            {
-                var selected = (CloseConfirmationMode)modePicker.SelectedIndex;
-                if (modePicker.SelectedIndex < 0)
-                    return;
-                save(readSettings() with { QuitProtectionDefaultMode = selected });
-                RefreshProcesses();
-                HideConfirmation();
-            };
-            panel.Children.Add(modePicker);
-            var refresh = new Button { Content = "Refresh Open Apps", Margin = new Thickness(0, 4, 0, 4) };
-            refresh.Click += (_, _) => Populate(list);
-            panel.Children.Add(refresh);
-            panel.Children.Add(list);
             Populate(list);
+            var panel = SettingsSchema.Render(new SettingsSchema.Section(Text("FeatureQuitProtection"),
+            [
+                SettingsSchema.Choice(Text("QuitProtectionDefaultMethod"), Enum.GetValues<CloseConfirmationMode>(),
+                    ReadMode(readSettings()), method => MethodLabel(method), method =>
+                    {
+                        save(readSettings() with { QuitProtectionDefaultMode = method });
+                        RefreshProcesses();
+                        HideConfirmation();
+                    }, () => ReadMode(readSettings())),
+                SettingsSchema.Action(Text("QuitProtectionRefreshApps"), () => Populate(list)),
+                new SettingsSchema.Row(string.Empty, () => list)
+            ]));
+            panel.Margin = new Thickness(0, 12, 0, 0);
             return panel;
         }
     }
 
-    private static ComboBox CreateModePicker(string name, bool includeDefault)
+    private static string MethodLabel(CloseConfirmationMode? mode) => Text(mode switch
     {
-        var picker = new ComboBox { Margin = new Thickness(0, 4, 0, 4) };
-        System.Windows.Automation.AutomationProperties.SetName(picker, name);
-        if (includeDefault)
-            picker.Items.Add("Use default method");
-        picker.Items.Add("Press the shortcut twice");
-        picker.Items.Add("Hold the shortcut");
-        picker.Items.Add("Add Shift to the shortcut");
-        return picker;
-    }
+        CloseConfirmationMode.DoublePress => "QuitProtectionDoublePress",
+        CloseConfirmationMode.Hold => "QuitProtectionHold",
+        CloseConfirmationMode.RequireShift => "QuitProtectionShift",
+        _ => "QuitProtectionInheritMethod"
+    });
 
     private void Populate(StackPanel list)
     {
@@ -296,47 +285,42 @@ internal sealed class QuitProtectionFeature(InputHookService input, Func<AppSett
         foreach (var path in choices.Order(StringComparer.OrdinalIgnoreCase))
         {
             var appName = System.IO.Path.GetFileNameWithoutExtension(path);
-            var choice = new CheckBox
-            {
-                Content = appName,
-                ToolTip = path,
-                Foreground = Dako.ThemeInk.Primary,
-                IsChecked = settings.ProtectedApps.Contains(path, StringComparer.OrdinalIgnoreCase)
-            };
-            var methodPicker = CreateModePicker($"Close confirmation method for {appName}", true);
-            methodPicker.IsEnabled = choice.IsChecked == true;
-            methodPicker.SelectedIndex = 0;
-            foreach (var (appPath, method) in settings.QuitProtectionAppModes)
-                if (StringComparer.OrdinalIgnoreCase.Equals(appPath, path) && Enum.IsDefined(method))
-                    methodPicker.SelectedIndex = (int)method + 1;
-            methodPicker.SelectionChanged += (_, _) =>
-            {
-                if (methodPicker.SelectedIndex < 0)
-                    return;
-                var current = readSettings();
-                var updated = current.QuitProtectionAppModes
-                    .Where(entry => !StringComparer.OrdinalIgnoreCase.Equals(entry.Key, path))
-                    .ToDictionary(entry => entry.Key, entry => entry.Value);
-                if (methodPicker.SelectedIndex > 0)
-                    updated[path] = (CloseConfirmationMode)(methodPicker.SelectedIndex - 1);
-                save(current with { QuitProtectionAppModes = updated });
-                RefreshProcesses();
-                HideConfirmation();
-            };
-            choice.Click += (_, _) =>
+            var methodPicker = SettingsSchema.Rows(SettingsSchema.Choice<CloseConfirmationMode?>(
+                string.Format(Text("QuitProtectionAppMethod"), appName),
+                [null, CloseConfirmationMode.DoublePress, CloseConfirmationMode.Hold, CloseConfirmationMode.RequireShift],
+                SavedMethod(), MethodLabel, method =>
+                {
+                    var current = readSettings();
+                    var updated = current.QuitProtectionAppModes
+                        .Where(entry => !StringComparer.OrdinalIgnoreCase.Equals(entry.Key, path))
+                        .ToDictionary(entry => entry.Key, entry => entry.Value);
+                    if (method is { } specific) updated[path] = specific;
+                    save(current with { QuitProtectionAppModes = updated });
+                    RefreshProcesses();
+                    HideConfirmation();
+                }, SavedMethod));
+            var choice = SettingsSchema.ToggleControl(appName, settings.ProtectedApps.Contains(path, StringComparer.OrdinalIgnoreCase), enabled =>
             {
                 var current = readSettings();
                 var updated = new HashSet<string>(current.ProtectedApps, StringComparer.OrdinalIgnoreCase);
-                if (choice.IsChecked == true)
-                    updated.Add(path);
-                else
-                    updated.Remove(path);
+                if (enabled) updated.Add(path);
+                else updated.Remove(path);
                 save(current with { ProtectedApps = updated });
-                methodPicker.IsEnabled = choice.IsChecked == true;
+                methodPicker.IsEnabled = readSettings().ProtectedApps.Contains(path, StringComparer.OrdinalIgnoreCase);
                 RefreshProcesses();
-            };
+            });
+            choice.ToolTip = path;
+            methodPicker.IsEnabled = choice.IsChecked == true;
+            methodPicker.Margin = new Thickness(0, 4, 0, 4);
             list.Children.Add(choice);
             list.Children.Add(methodPicker);
+
+            CloseConfirmationMode? SavedMethod()
+            {
+                foreach (var (appPath, method) in readSettings().QuitProtectionAppModes)
+                    if (StringComparer.OrdinalIgnoreCase.Equals(appPath, path) && Enum.IsDefined(method)) return method;
+                return null;
+            }
         }
     }
 }

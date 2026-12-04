@@ -76,6 +76,8 @@ public sealed class WindowsTests(ITestOutputHelper output)
                     CheckKeyedPresentation();
                     CheckDesktopSettings(theme);
                     CheckSettingsRows();
+                    CheckInputSettings();
+                    CheckQuitProtectionSettings();
                     CheckBluetoothSleepSettings();
                     CheckCaptureCrop();
                     CheckFirstRunChoices();
@@ -674,6 +676,7 @@ public sealed class WindowsTests(ITestOutputHelper output)
         var save = controls.Children.OfType<Button>().Single(button => Equals(button.Content, ShellStrings.Text("SnippetSave")));
         var remove = controls.Children.OfType<Button>().Single(button => Equals(button.Content, ShellStrings.Text("SnippetDelete")));
         Assert.Single(snippets.Items);
+        Assert.Equal(ShellStrings.Text("SnippetSave"), SettingsSchema.Title(save));
 
         trigger.Text = "second";
         content.Text = "Added text";
@@ -690,6 +693,54 @@ public sealed class WindowsTests(ITestOutputHelper output)
         Assert.Null(snippets.SelectedItem);
         Assert.Equal("first", Assert.IsType<TextSnippet>(Assert.Single(snippets.Items.Cast<object>())).Trigger);
         Assert.Empty(trigger.Text);
+    }
+
+    private static void CheckInputSettings()
+    {
+        using var hooks = new InputHookService();
+        using var hotkeys = new HotkeyService();
+        var prefs = new AppSettings { Input = new InputPreferences { SmoothScrollDelayMilliseconds = 137 } };
+        using var feature = new InputFeature(hooks, hotkeys, () => prefs, next => prefs = next, () => { });
+        var view = feature.SettingsView;
+        var boxes = Children(view).OfType<ComboBox>().ToArray();
+        var delay = Assert.Single(boxes, picker => SettingsSchema.Title(picker) == ShellStrings.Text("InputSmoothDelay"));
+        Assert.Equal("137 ms", delay.SelectedItem);
+        delay.SelectedItem = "25 ms";
+        Assert.Equal(25, prefs.Input.SmoothScrollDelayMilliseconds);
+        var focus = Assert.Single(boxes, picker => SettingsSchema.Title(picker) == ShellStrings.Text("InputRaiseOnFocus"));
+        focus.SelectedIndex = 2;
+        Assert.False(prefs.Input.FocusMouseRaisesWindow);
+        focus.SelectedIndex = 0;
+        Assert.Null(prefs.Input.FocusMouseRaisesWindow);
+
+        static IEnumerable<DependencyObject> Children(DependencyObject root)
+        {
+            foreach (var child in LogicalTreeHelper.GetChildren(root).OfType<DependencyObject>())
+            {
+                yield return child;
+                foreach (var descendant in Children(child)) yield return descendant;
+            }
+        }
+    }
+
+    private static void CheckQuitProtectionSettings()
+    {
+        const string executable = @"C:\DakoFixture\retained-app.exe";
+        using var hooks = new InputHookService();
+        var settings = new AppSettings { ProtectedApps = new(StringComparer.OrdinalIgnoreCase) { executable } };
+        using var feature = new QuitProtectionFeature(hooks, () => settings, next => settings = next);
+        var panel = Assert.IsType<StackPanel>(feature.SettingsView);
+        var defaultMode = Assert.Single(panel.Children.OfType<ComboBox>());
+        defaultMode.SelectedIndex = (int)CloseConfirmationMode.RequireShift;
+        Assert.Equal(CloseConfirmationMode.RequireShift, settings.QuitProtectionDefaultMode);
+        var apps = Assert.Single(panel.Children.OfType<StackPanel>());
+        var target = Assert.Single(apps.Children.OfType<ComboBox>(), picker =>
+            SettingsSchema.Title(picker) == string.Format(ShellStrings.Text("QuitProtectionAppMethod"), "retained-app"));
+        target.SelectedIndex = 1 + (int)CloseConfirmationMode.Hold;
+        Assert.Equal(CloseConfirmationMode.Hold, settings.QuitProtectionAppModes[executable]);
+        target.SelectedIndex = 0;
+        Assert.False(settings.QuitProtectionAppModes.ContainsKey(executable));
+        Assert.Contains(executable, settings.ProtectedApps);
     }
 
     private static void CheckDesktopSettings(Dako.Theme.ThemeService theme)

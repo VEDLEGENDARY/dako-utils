@@ -919,4 +919,44 @@
   <data name="MonitorBatteryAlert" xml:space="preserve"><value>Akkuwarnung</value></data>
   <data name="MonitorTrayDiskShort" xml:space="preserve"><value>Laufwerk</value></data>
   <data name="MonitorTrayBatteryShort" xml:space="preserve"><value>Akku</value></data>
+  <data name="InputResume" xml:space="preserve"><value>Eingabeerweiterungen fortsetzen</value></data>
+  <data name="InputPause" xml:space="preserve"><value>Eingabeerweiterungen pausieren</value></data>
+  <data name="InputSmoothScroll" xml:space="preserve"><value>Sanftes Scrollen</value></data>
+  <data name="InputSmoothDelay" xml:space="preserve"><value>Verzögerung für sanftes Scrollen</value></data>
+  <data name="InputLinearScroll" xml:space="preserve"><value>Lineares Scrollen</value></data>
+  <data name="InputInvertVertical" xml:space="preserve"><value>Vertikales Scrollen umkehren</value></data>
+  <data name="InputInvertHorizontal" xml:space="preserve"><value>Horizontales Scrollen umkehren</value></data>
+  <data name="InputShiftScroll" xml:space="preserve"><value>Mit Umschalttaste horizontal scrollen</value></data>
+  <data name="InputFastScroll" xml:space="preserve"><value>Mit Alt schneller scrollen</value></data>
+  <data name="InputAltSpeed" xml:space="preserve"><value>Scrollgeschwindigkeit mit Alt</value></data>
+  <data name="InputRemapButtons" xml:space="preserve"><value>Seitentasten der Maus neu belegen</value></data>
+  <data name="InputFirstButton" xml:space="preserve"><value>Erste Seitentaste</value></data>
+  <data name="InputSecondButton" xml:space="preserve"><value>Zweite Seitentaste</value></data>
+  <data name="InputDisableAcceleration" xml:space="preserve"><value>Zeigerbeschleunigung systemweit deaktivieren</value></data>
+  <data name="InputFocusFollowsMouse" xml:space="preserve"><value>Fokus folgt der Maus (systemweit)</value></data>
+  <data name="InputFocusDelay" xml:space="preserve"><value>Fokusverzögerung</value></data>
+  <data name="InputUseWindowsSetting" xml:space="preserve"><value>Windows-Einstellung übernehmen</value></data>
+  <data name="InputRaiseOnFocus" xml:space="preserve"><value>Fenster bei Fokus in den Vordergrund bringen</value></data>
+  <data name="InputRaiseWindow" xml:space="preserve"><value>Fenster in den Vordergrund bringen</value></data>
+  <data name="InputKeepWindowOrder" xml:space="preserve"><value>Fensterreihenfolge beibehalten</value></data>
+  <data name="InputCapsSuper" xml:space="preserve"><value>Feststelltaste als Supertaste</value></data>
+  <data name="InputCapsDetail" xml:space="preserve"><value>Kurz drücken für Feststelltaste. Mit einer weiteren Taste gedrückt halten für Strg+Alt+Umschalt+Win.</value></data>
+  <data name="InputClickFilter" xml:space="preserve"><value>Filter für zusätzliche Klicks</value></data>
+  <data name="InputKeyDebounce" xml:space="preserve"><value>Filter für wiederholte Tastendrücke</value></data>
+  <data name="InputActionBack" xml:space="preserve"><value>Zurück</value></data>
+  <data name="InputActionForward" xml:space="preserve"><value>Weiter</value></data>
+  <data name="InputActionMiddleClick" xml:space="preserve"><value>Mittelklick</value></data>
+  <data name="InputActionMute" xml:space="preserve"><value>Ton aus- oder einschalten</value></data>
+  <data name="InputActionOriginal" xml:space="preserve"><value>Originalfunktion beibehalten</value></data>
+  <data name="InputExcludedApps" xml:space="preserve"><value>Ausgeschlossene Apps</value></data>
+  <data name="InputAddExcludedApp" xml:space="preserve"><value>Ausgeschlossene App hinzufügen…</value></data>
+  <data name="InputExcludedAppHint" xml:space="preserve"><value>Die Maus- und Tastaturfilter von Dako gelten nicht für diese App.</value></data>
+  <data name="InputExecutableFilter" xml:space="preserve"><value>Windows-Anwendungen (*.exe)</value></data>
+  <data name="QuitProtectionDefaultMethod" xml:space="preserve"><value>Standardmethode für die Schließbestätigung</value></data>
+  <data name="QuitProtectionAppMethod" xml:space="preserve"><value>Schließbestätigung für {0}</value></data>
+  <data name="QuitProtectionRefreshApps" xml:space="preserve"><value>Geöffnete Apps aktualisieren</value></data>
+  <data name="QuitProtectionInheritMethod" xml:space="preserve"><value>Standardmethode verwenden</value></data>
+  <data name="QuitProtectionDoublePress" xml:space="preserve"><value>Tastenkombination zweimal drücken</value></data>
+  <data name="QuitProtectionHold" xml:space="preserve"><value>Tastenkombination gedrückt halten</value></data>
+  <data name="QuitProtectionShift" xml:space="preserve"><value>Umschalttaste zur Tastenkombination hinzufügen</value></data>
 </root>

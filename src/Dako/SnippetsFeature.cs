@@ -346,9 +346,8 @@ internal sealed class SnippetsFeature(InputHookService hooks, HotkeyService hotk
         {
             var panel = new StackPanel { Margin = new Thickness(0, 12, 0, 0) };
             panel.Children.Add(Label(Text("FeatureSnippets"), true));
-            var open = UtilityUi.Button(Text("SnippetOpen"), () => OpenPicker(panelTarget()));
-            open.ToolTip = hotkeys.Describe("snippets.open");
-            panel.Children.Add(open);
+            panel.Children.Add(SettingsSchema.Rows(SettingsSchema.Action(Text("SnippetOpen"), () => OpenPicker(panelTarget()),
+                shortcut: hotkeys.Describe("snippets.open"))));
             AddEditor(panel);
             AddApplications(panel);
             return panel;
@@ -387,7 +386,7 @@ internal sealed class SnippetsFeature(InputHookService hooks, HotkeyService hotk
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Visibility = Visibility.Collapsed };
         AutomationProperties.SetName(preview, Text("SnippetPreview"));
         content.TextChanged += (_, _) => preview.Visibility = Visibility.Collapsed;
-        panel.Children.Add(UtilityUi.Button(Text("SnippetShowPreview"), () =>
+        panel.Children.Add(SettingsSchema.Command(Text("SnippetShowPreview"), () =>
         {
             preview.Text = SnippetText.Expand(content.Text, DateTime.Now, () => Text("SnippetClipboardPlaceholder"));
             preview.Visibility = Visibility.Visible;
@@ -395,7 +394,7 @@ internal sealed class SnippetsFeature(InputHookService hooks, HotkeyService hotk
         panel.Children.Add(preview);
         panel.Children.Add(label);
         var buttons = new System.Windows.Controls.Primitives.UniformGrid { Rows = 1 };
-        var add = UtilityUi.Button(Text("SnippetNew"), () =>
+        var add = SettingsSchema.Command(Text("SnippetNew"), () =>
         {
             list.SelectedIndex = -1;
             trigger.Clear();
@@ -403,13 +402,13 @@ internal sealed class SnippetsFeature(InputHookService hooks, HotkeyService hotk
             trigger.Focus();
             label.Text = "";
         });
-        var store = UtilityUi.Button(Text("SnippetSave"), () =>
+        var store = SettingsSchema.Command(Text("SnippetSave"), () =>
         {
             var name = trigger.Text.Trim();
             var body = content.Text;
             if (!TextSnippet.ValidTrigger(name) || string.IsNullOrWhiteSpace(body) || body.Contains('\0'))
             {
-                label.Text = Text("SnippetInvalid");
+                Report("SnippetInvalid");
                 return;
             }
             var before = (list.SelectedItem as TextSnippet)?.Trigger;
@@ -417,7 +416,7 @@ internal sealed class SnippetsFeature(InputHookService hooks, HotkeyService hotk
             var updated = current.TextSnippets.Where(item => !string.Equals(item.Trigger, before, StringComparison.OrdinalIgnoreCase)).ToList();
             if (updated.Any(item => string.Equals(item.Trigger, name, StringComparison.OrdinalIgnoreCase)))
             {
-                label.Text = Text("SnippetDuplicate");
+                Report("SnippetDuplicate");
                 return;
             }
             updated.Add(new(name, body));
@@ -427,10 +426,10 @@ internal sealed class SnippetsFeature(InputHookService hooks, HotkeyService hotk
             {
                 list.ItemsSource = accepted;
                 list.SelectedItem = snippet;
-                label.Text = Text("SnippetSaved");
+                Report("SnippetSaved");
             }
         });
-        var remove = UtilityUi.Button(Text("SnippetDelete"), () =>
+        var remove = SettingsSchema.Command(Text("SnippetDelete"), () =>
         {
             if (list.SelectedItem is TextSnippet selected)
             {
@@ -442,7 +441,7 @@ internal sealed class SnippetsFeature(InputHookService hooks, HotkeyService hotk
                 list.SelectedIndex = -1;
                 trigger.Clear();
                 content.Clear();
-                label.Text = Text("SnippetDeleted");
+                Report("SnippetDeleted");
                 trigger.Focus();
             }
         });
@@ -450,6 +449,12 @@ internal sealed class SnippetsFeature(InputHookService hooks, HotkeyService hotk
         buttons.Children.Add(store);
         buttons.Children.Add(remove);
         panel.Children.Add(buttons);
+
+        void Report(string key)
+        {
+            label.Text = Text(key);
+            AccessibilityAnnouncements.Live(label);
+        }
     }
 
     private void AddApplications(StackPanel panel)
@@ -478,7 +483,8 @@ internal sealed class SnippetsFeature(InputHookService hooks, HotkeyService hotk
             applications.Children.Clear();
             foreach (var path in read().SnippetApps.Order(StringComparer.OrdinalIgnoreCase))
             {
-                var remove = UtilityUi.Button(string.Format(Text("SnippetDisallowApp"), Path.GetFileNameWithoutExtension(path)), () =>
+                applications.Children.Add(SettingsSchema.Rows(SettingsSchema.Action(
+                    string.Format(Text("SnippetDisallowApp"), Path.GetFileNameWithoutExtension(path)), () =>
                 {
                     var current = read();
                     var apps = new HashSet<string>(current.SnippetApps, StringComparer.OrdinalIgnoreCase);
@@ -487,9 +493,7 @@ internal sealed class SnippetsFeature(InputHookService hooks, HotkeyService hotk
                     if (read().SnippetApps.Contains(path)) return;
                     UpdateApplications();
                     browse.Focus();
-                });
-                remove.ToolTip = path;
-                applications.Children.Add(remove);
+                }, shortcut: path)));
             }
         }
     }
