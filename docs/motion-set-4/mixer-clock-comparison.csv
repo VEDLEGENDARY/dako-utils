@@ -1,0 +1,5 @@
+"Sampling","State","WallSeconds","ProcessCpuSeconds","ProcessManagedBytes"
+"scheduler","visible","60.000","21.703","41398032"
+"scheduler","hidden","60.005","3.375","16560120"
+"frame-clock","visible","60.001","20.594","42843920"
+"frame-clock","hidden","60.002","2.625","16312888"

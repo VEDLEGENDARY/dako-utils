@@ -127,11 +127,33 @@ public sealed class WindowsTests(ITestOutputHelper output)
         Assert.Equal(0, rejected.SelectedIndex);
         Assert.Equal(1, attempts);
 
+        var segments = Assert.IsType<SegmentedControl>(SettingsSchema.Rows(
+            SettingsSchema.Segmented("Preview", ["System drive usage"], 0, _ => { }, _ => "Disk")));
+        var segment = Assert.IsType<ListBoxItem>(Assert.Single(segments.Items.Cast<object>()));
+        Assert.Equal("Disk", segment.Content);
+        Assert.Equal("System drive usage", AutomationProperties.GetName(segment));
+
         var preview = Assert.IsType<Card>(FeaturePreview.TrayGauge(TrayMetric.Cpu, "CPU", 35));
         var image = Assert.Single(Assert.IsType<StackPanel>(preview.Child).Children.OfType<Image>());
         Assert.True(Assert.IsAssignableFrom<BitmapSource>(image.Source).IsFrozen);
         var off = Assert.IsType<Card>(FeaturePreview.TrayGauge(TrayMetric.Off, "Off", 0));
         Assert.Empty(Assert.IsType<StackPanel>(off.Child).Children.OfType<Image>());
+
+        var monitorSettings = new AppSettings { MonitorTrayMetric = TrayMetric.Off };
+        int saves = 0;
+        using var monitor = new SystemMonitorFeature(() => monitorSettings,
+            value => { monitorSettings = value; saves++; }, (_, _) => { }, _ => { });
+        var monitorView = Assert.IsType<StackPanel>(monitor.SettingsView);
+        var monitorRows = monitorView.Children.OfType<StackPanel>().SelectMany(panel => panel.Children.Cast<UIElement>()).ToArray();
+        var samplePicker = Assert.Single(monitorRows.OfType<SegmentedControl>());
+        var livePicker = Assert.Single(monitorRows.OfType<ComboBox>(), picker =>
+            SettingsSchema.Title(picker) == ShellStrings.Text("MonitorTrayGauge"));
+        samplePicker.SelectedIndex = (int)TrayMetric.Battery;
+        Assert.Equal(0, saves);
+        Assert.Equal(TrayMetric.Off, monitorSettings.MonitorTrayMetric);
+        livePicker.SelectedIndex = (int)TrayMetric.Cpu;
+        Assert.Equal(1, saves);
+        Assert.Equal(TrayMetric.Cpu, monitorSettings.MonitorTrayMetric);
 
         var previousCulture = System.Globalization.CultureInfo.CurrentUICulture;
         try

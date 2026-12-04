@@ -917,4 +917,6 @@
   <data name="MonitorMemoryAlert" xml:space="preserve"><value>Alerta de memoria</value></data>
   <data name="MonitorDiskAlert" xml:space="preserve"><value>Alerta de espacio libre en disco</value></data>
   <data name="MonitorBatteryAlert" xml:space="preserve"><value>Alerta de batería</value></data>
+  <data name="MonitorTrayDiskShort" xml:space="preserve"><value>Disco</value></data>
+  <data name="MonitorTrayBatteryShort" xml:space="preserve"><value>Batería</value></data>
 </root>

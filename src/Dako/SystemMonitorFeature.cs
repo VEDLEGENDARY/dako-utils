@@ -318,7 +318,14 @@ internal sealed class SystemMonitorFeature(Func<AppSettings> readSettings, Actio
             PreviewMetric(previewMetric);
             var previewTitle = ShellStrings.Text("TrayMetricPreview");
             root.Children.Add(SettingsSchema.Render(new SettingsSchema.Section(previewTitle,
-                [SettingsSchema.Segmented(previewTitle, choices.Select(MetricLabel).ToArray(), previewMetric, PreviewMetric)],
+                [SettingsSchema.Segmented(previewTitle, choices.Select(MetricLabel).ToArray(), previewMetric, PreviewMetric,
+                    index => choices[index] switch
+                    {
+                        TrayMetric.Memory => "RAM",
+                        TrayMetric.SystemDrive => ShellStrings.Text("MonitorTrayDiskShort"),
+                        TrayMetric.Battery => ShellStrings.Text("MonitorTrayBatteryShort"),
+                        _ => MetricLabel(choices[index])
+                    })],
                 () => metricSample)));
             var alertsToggle = SettingsSchema.ToggleControl(Dako.ShellStrings.Text("UtilitySystemMonitorSystemAlerts"), readSettings().MonitorAlerts,
                 enabled => save(readSettings() with { MonitorAlerts = enabled }));

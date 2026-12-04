@@ -917,4 +917,6 @@
   <data name="MonitorMemoryAlert" xml:space="preserve"><value>Arbeitsspeicherwarnung</value></data>
   <data name="MonitorDiskAlert" xml:space="preserve"><value>Warnung bei wenig freiem Speicherplatz</value></data>
   <data name="MonitorBatteryAlert" xml:space="preserve"><value>Akkuwarnung</value></data>
+  <data name="MonitorTrayDiskShort" xml:space="preserve"><value>Laufwerk</value></data>
+  <data name="MonitorTrayBatteryShort" xml:space="preserve"><value>Akku</value></data>
 </root>

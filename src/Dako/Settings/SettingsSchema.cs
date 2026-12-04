@@ -32,10 +32,22 @@ internal static class SettingsSchema
     internal static CheckBox ToggleControl(string title, bool value, Action<bool> update) =>
         (CheckBox)Make(Toggle(title, value, update, keywords: title));
 
-    internal static Row Segmented(string title, IReadOnlyList<string> items, int selected, Action<int> update) =>
+    internal static Row Segmented(string title, IReadOnlyList<string> items, int selected, Action<int> update,
+        Func<int, string>? shortLabel = null) =>
         new(title, () =>
         {
-            var control = new SegmentedControl { ItemsSource = items, SelectedIndex = selected };
+            var control = new SegmentedControl();
+            if (shortLabel is null) control.ItemsSource = items;
+            else
+            {
+                for (int i = 0; i < items.Count; i++)
+                {
+                    var segment = new ListBoxItem { Content = shortLabel(i), ToolTip = items[i] };
+                    System.Windows.Automation.AutomationProperties.SetName(segment, items[i]);
+                    control.Items.Add(segment);
+                }
+            }
+            control.SelectedIndex = selected;
             System.Windows.Automation.AutomationProperties.SetName(control, title);
             control.SelectionChanged += (_, _) => { if (control.SelectedIndex >= 0) update(control.SelectedIndex); };
             return control;
