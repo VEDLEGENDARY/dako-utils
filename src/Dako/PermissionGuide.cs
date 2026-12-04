@@ -48,11 +48,13 @@ internal static class PermissionGuide
         else current?.Close();
     }
 
-    internal static Window Show(Capability capability, Func<bool?> granted)
+    internal static Window Show(Capability capability, Func<bool?> granted,
+        Func<TimeSpan, Action, IDisposable>? schedule = null)
     {
         current?.Close();
         var title = Text(capability.ToString());
         var window = OverlayHost.Create(title, false, 330, 145);
+        schedule ??= (delay, action) => UiScheduler.Current.After(window.Dispatcher, delay, action);
         current = window;
         window.WindowStartupLocation = WindowStartupLocation.Manual;
         window.SizeToContent = SizeToContent.Height;
@@ -78,19 +80,23 @@ internal static class PermissionGuide
         bool confirmed = false;
         void Check()
         {
-            if (!window.IsVisible || granted() != true) return;
-            confirmed = true;
-            poll?.Dispose();
             poll = null;
+            if (!window.IsVisible) return;
+            if (granted() != true)
+            {
+                poll = schedule(TimeSpan.FromSeconds(1), Check);
+                return;
+            }
+            confirmed = true;
             mark.Symbol = Icon.Check;
             instructions.Text = Text("PermissionGuideGranted");
             AccessibilityAnnouncements.Live(instructions);
-            dismiss = UiScheduler.Current.After(window.Dispatcher, Tokens.PanelFade.TimeSpan * 3, window.Close);
+            dismiss = schedule(Tokens.PanelFade.TimeSpan * 3, window.Close);
             AccessChanged?.Invoke();
         }
         window.IsVisibleChanged += (_, _) =>
         {
-            if (window.IsVisible && !confirmed) poll ??= UiScheduler.Current.Every(window.Dispatcher, TimeSpan.FromSeconds(1), Check);
+            if (window.IsVisible && !confirmed) poll ??= schedule(TimeSpan.FromSeconds(1), Check);
             else { poll?.Dispose(); poll = null; }
         };
         window.Closed += (_, _) =>

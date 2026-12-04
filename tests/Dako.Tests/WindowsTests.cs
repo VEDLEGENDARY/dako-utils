@@ -97,7 +97,7 @@ public sealed class WindowsTests(ITestOutputHelper output)
                     await CheckClipboardSaveWarningAsync();
                     await CheckClipboardWriteWarningAsync();
                     await CheckRecordingPresenceWithDialogAsync(theme);
-                    await CheckPermissionGuideLifetimeAsync();
+                    CheckPermissionGuideLifetime();
                     await CheckSpeedGaugeLifetimeAsync();
                     completion.SetResult();
                 }
@@ -108,7 +108,7 @@ public sealed class WindowsTests(ITestOutputHelper output)
         }) { IsBackground = true };
         sta.SetApartmentState(ApartmentState.STA);
         sta.Start();
-        await completion.Task.WaitAsync(TimeSpan.FromSeconds(35));
+        await completion.Task.WaitAsync(TimeSpan.FromSeconds(25));
     }
 
     private static void CheckSettingsRows()
@@ -197,44 +197,68 @@ public sealed class WindowsTests(ITestOutputHelper output)
         Assert.Equal(expected, actual);
     }
 
-    private static async Task CheckPermissionGuideLifetimeAsync()
+    private static void CheckPermissionGuideLifetime()
     {
-        int polls = 0;
-        var checkedWhileDenied = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var changed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        bool access = false;
+        int polls = 0, changes = 0;
+        bool access = false, closed = false;
+        var pending = new Queue<GuideCallback>();
         var guide = PermissionGuide.Show(Capability.Camera, () =>
         {
             polls++;
-            if (!access) checkedWhileDenied.TrySetResult();
             return access;
+        }, (delay, action) =>
+        {
+            var callback = new GuideCallback(delay, action);
+            pending.Enqueue(callback);
+            return callback;
         });
-        var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        guide.Closed += (_, _) => closed.TrySetResult();
+        guide.Closed += (_, _) => closed = true;
         PermissionGuide.AccessChanged += OnAccessChanged;
         try
         {
             Assert.False(guide.ShowActivated);
             guide.Hide();
-            await Task.Delay(1200);
+            pending.Dequeue().Run();
             Assert.Equal(0, polls);
+            Assert.Empty(pending);
             guide.Show();
-            await checkedWhileDenied.Task.WaitAsync(TimeSpan.FromSeconds(2));
-            Assert.False(changed.Task.IsCompleted);
-            Assert.False(closed.Task.IsCompleted);
+            var denied = pending.Dequeue();
+            Assert.Equal(TimeSpan.FromSeconds(1), denied.Delay);
+            denied.Run();
+            Assert.Equal(1, polls);
+            Assert.Equal(0, changes);
+            Assert.False(closed);
             access = true;
-            await changed.Task.WaitAsync(TimeSpan.FromSeconds(2));
-            // The WPF window can finish closing later on a busy runner than the grant callback.
-            await closed.Task.WaitAsync(TimeSpan.FromSeconds(6));
+            pending.Dequeue().Run();
             Assert.Equal(2, polls);
+            Assert.Equal(1, changes);
+            Assert.False(closed);
+            var dismissal = pending.Dequeue();
+            Assert.Equal(Tokens.PanelFade.TimeSpan * 3, dismissal.Delay);
+            dismissal.Run();
+            Assert.True(closed);
+            Assert.Empty(pending);
         }
         finally
         {
             PermissionGuide.AccessChanged -= OnAccessChanged;
-            if (!closed.Task.IsCompleted) guide.Close();
+            if (!closed) guide.Close();
         }
 
-        void OnAccessChanged() => changed.TrySetResult();
+        void OnAccessChanged() => changes++;
+    }
+
+    private sealed class GuideCallback(TimeSpan delay, Action action) : IDisposable
+    {
+        private Action? pending = action;
+        internal TimeSpan Delay { get; } = delay;
+        internal void Run()
+        {
+            var next = pending;
+            Dispose();
+            next?.Invoke();
+        }
+        public void Dispose() => pending = null;
     }
 
     private static void CheckBluetoothSleepSettings()
