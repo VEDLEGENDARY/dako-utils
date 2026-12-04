@@ -892,4 +892,18 @@
   <data name="PermissionGuideUnusedGrant" xml:space="preserve"><value>L’accès est autorisé et aucune fonctionnalité active ne l’utilise.</value></data>
   <data name="IslandHoverDelay" xml:space="preserve"><value>Ouvrir au survol</value></data>
   <data name="IslandCloseDelay" xml:space="preserve"><value>Fermer lorsque le pointeur quitte la zone</value></data>
+  <data name="BluetoothSleepToggle" xml:space="preserve"><value>Désactiver le Bluetooth pendant la veille</value></data>
+  <data name="BluetoothSleepRefresh" xml:space="preserve"><value>Vérifier les adaptateurs Bluetooth</value></data>
+  <data name="BluetoothSleepEnabled" xml:space="preserve"><value>Le Bluetooth se désactive pendant la veille.</value></data>
+  <data name="BluetoothSleepDisabled" xml:space="preserve"><value>L’état du Bluetooth reste inchangé pendant la veille.</value></data>
+  <data name="BluetoothSleepChecking" xml:space="preserve"><value>Vérification de l’accès Windows aux adaptateurs…</value></data>
+  <data name="BluetoothSleepSaveFailed" xml:space="preserve"><value>Impossible d’enregistrer la préférence.</value></data>
+  <data name="BluetoothSleepDenied" xml:space="preserve"><value>Windows a refusé le contrôle des adaptateurs.</value></data>
+  <data name="BluetoothSleepUnavailable" xml:space="preserve"><value>Le contrôle des adaptateurs Bluetooth est indisponible.</value></data>
+  <data name="BluetoothSleepNoRadios" xml:space="preserve"><value>Aucun adaptateur Bluetooth n’a été trouvé.</value></data>
+  <data name="BluetoothSleepStatusUnavailable" xml:space="preserve"><value>L’état du Bluetooth est indisponible.</value></data>
+  <data name="BluetoothRadioOn" xml:space="preserve"><value>Activé</value></data>
+  <data name="BluetoothRadioOff" xml:space="preserve"><value>Éteint</value></data>
+  <data name="BluetoothRadioDisabled" xml:space="preserve"><value>Désactivé</value></data>
+  <data name="BluetoothRadioUnknown" xml:space="preserve"><value>Inconnu</value></data>
 </root>

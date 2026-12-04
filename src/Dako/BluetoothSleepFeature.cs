@@ -4,9 +4,12 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
+using Dako.Controls;
 using Microsoft.Win32;
 using Windows.Devices.Radios;
+using static Dako.ShellStrings;
 
 namespace Dako;
 
@@ -42,66 +45,101 @@ internal sealed class BluetoothSleepFeature(Func<AppSettings> read, Action<AppSe
     {
         get
         {
-            var panel = new StackPanel();
-            var status = UtilityUi.Text(enabled ? "Bluetooth sleep handling is enabled." : "Bluetooth sleep handling is off.");
-            var toggle = new CheckBox { Content = "Turn Bluetooth off during sleep", IsChecked = enabled, Foreground = Dako.ThemeInk.Primary };
+            var title = Text("BluetoothSleepToggle");
+            var refreshTitle = Text("BluetoothSleepRefresh");
+            var status = UtilityUi.Text(CurrentStatus());
+            var toggle = new Toggle { Content = title, IsChecked = enabled };
+            AutomationProperties.SetName(toggle, title);
+            AutomationProperties.SetLiveSetting(status, AutomationLiveSetting.Polite);
             toggle.Click += async (_, _) =>
             {
                 var turnOff = toggle.IsChecked == true;
                 if (!turnOff)
                 {
                     save(read() with { BluetoothOffDuringSleep = false });
+                    toggle.IsChecked = read().BluetoothOffDuringSleep;
+                    SetStatus(toggle.IsChecked == true ? "BluetoothSleepSaveFailed" : "BluetoothSleepDisabled");
                     return;
                 }
 
                 toggle.IsEnabled = false;
-                status.Text = "Checking Windows radio access…";
+                SetStatus("BluetoothSleepChecking");
                 try
                 {
                     var access = await Radio.RequestAccessAsync();
                     if (!running)
                         return;
-                    if (access == RadioAccessStatus.Allowed && (await Radio.GetRadiosAsync()).Any(radio => radio.Kind == RadioKind.Bluetooth))
-                    {
-                        save(read() with { BluetoothOffDuringSleep = true });
-                        toggle.IsChecked = read().BluetoothOffDuringSleep;
-                        status.Text = toggle.IsChecked == true ? "Bluetooth sleep handling is enabled." : "The preference could not be saved.";
-                    }
-                    else
+                    if (access != RadioAccessStatus.Allowed)
                     {
                         toggle.IsChecked = false;
-                        status.Text = "Bluetooth radio control is unavailable.";
+                        SetStatus("BluetoothSleepDenied");
+                        return;
                     }
+                    bool available = (await Radio.GetRadiosAsync()).Any(radio => radio.Kind == RadioKind.Bluetooth);
+                    if (!running) return;
+                    if (!available)
+                    {
+                        toggle.IsChecked = false;
+                        SetStatus("BluetoothSleepUnavailable");
+                        return;
+                    }
+                    save(read() with { BluetoothOffDuringSleep = true });
+                    toggle.IsChecked = read().BluetoothOffDuringSleep;
+                    SetStatus(toggle.IsChecked == true ? "BluetoothSleepEnabled" : "BluetoothSleepSaveFailed");
                 }
                 catch (Exception error)
                 {
                     SettingsStore.Log(error);
                     toggle.IsChecked = false;
-                    status.Text = "Windows did not grant radio control.";
+                    SetStatus("BluetoothSleepDenied");
                 }
                 finally { toggle.IsEnabled = running; }
             };
-            panel.Children.Add(toggle);
-            panel.Children.Add(status);
             var radios = UtilityUi.Text(string.Empty);
-            var refresh = new Button { Content = "Check Bluetooth Radios" };
-            refresh.Click += async (_, _) =>
+            AutomationProperties.SetLiveSetting(radios, AutomationLiveSetting.Polite);
+            var refresh = new Button { Content = refreshTitle };
+            refresh.SetResourceReference(FrameworkElement.StyleProperty, "ShellButton");
+            refresh.Click += (_, _) => _ = RefreshRadios();
+            return SettingsSchema.Rows(
+                new SettingsSchema.Row(title, () => toggle),
+                new SettingsSchema.Row(string.Empty, () => status),
+                new SettingsSchema.Row(refreshTitle, () => refresh),
+                new SettingsSchema.Row(string.Empty, () => radios));
+
+            string CurrentStatus() => Text(enabled ? "BluetoothSleepEnabled" : "BluetoothSleepDisabled");
+
+            void SetStatus(string key)
+            {
+                status.Text = Text(key);
+                AccessibilityAnnouncements.Live(status);
+            }
+
+            async Task RefreshRadios()
             {
                 refresh.IsEnabled = false;
                 try
                 {
                     var available = (await Radio.GetRadiosAsync()).Where(radio => radio.Kind == RadioKind.Bluetooth).ToArray();
-                    radios.Text = available.Length == 0 ? "No Bluetooth radios reported." :
-                        string.Join(Environment.NewLine, available.Select(radio => $"{radio.Name} · {radio.State}"));
+                    radios.Text = available.Length == 0 ? Text("BluetoothSleepNoRadios") :
+                        string.Join(Environment.NewLine, available.Select(radio => $"{radio.Name} · {RadioStatus(radio.State)}"));
                 }
-                catch (Exception error) { SettingsStore.Log(error); radios.Text = "Bluetooth status is unavailable."; }
-                finally { refresh.IsEnabled = running; }
-            };
-            panel.Children.Add(refresh);
-            panel.Children.Add(radios);
-            return panel;
+                catch (Exception error) { SettingsStore.Log(error); radios.Text = Text("BluetoothSleepStatusUnavailable"); }
+                finally
+                {
+                    refresh.IsEnabled = running;
+                    AccessibilityAnnouncements.Live(radios);
+                }
+            }
         }
     }
+
+    private static string RadioStatus(RadioState state) => Text(state switch
+    {
+        RadioState.On => "BluetoothRadioOn",
+        RadioState.Off => "BluetoothRadioOff",
+        RadioState.Disabled => "BluetoothRadioDisabled",
+        _ => "BluetoothRadioUnknown"
+    });
 
     private void OnPowerMode(object sender, PowerModeChangedEventArgs args)
     {

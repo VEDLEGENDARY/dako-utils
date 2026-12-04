@@ -76,6 +76,7 @@ public sealed class WindowsTests(ITestOutputHelper output)
                     CheckKeyedPresentation();
                     CheckDesktopSettings(theme);
                     CheckSettingsRows();
+                    CheckBluetoothSleepSettings();
                     CheckCaptureCrop();
                     CheckFirstRunChoices();
                     CheckSnippetEditor();
@@ -163,15 +164,18 @@ public sealed class WindowsTests(ITestOutputHelper output)
     private static async Task CheckPermissionGuideLifetimeAsync()
     {
         int polls = 0;
-        var granted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var checkedWhileDenied = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var changed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        bool access = false;
         var guide = PermissionGuide.Show(Capability.Camera, () =>
         {
             polls++;
-            granted.TrySetResult();
-            return true;
+            if (!access) checkedWhileDenied.TrySetResult();
+            return access;
         });
         var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         guide.Closed += (_, _) => closed.TrySetResult();
+        PermissionGuide.AccessChanged += OnAccessChanged;
         try
         {
             Assert.False(guide.ShowActivated);
@@ -179,11 +183,42 @@ public sealed class WindowsTests(ITestOutputHelper output)
             await Task.Delay(1200);
             Assert.Equal(0, polls);
             guide.Show();
-            await granted.Task.WaitAsync(TimeSpan.FromSeconds(2));
+            await checkedWhileDenied.Task.WaitAsync(TimeSpan.FromSeconds(2));
+            Assert.False(changed.Task.IsCompleted);
+            Assert.False(closed.Task.IsCompleted);
+            access = true;
+            await changed.Task.WaitAsync(TimeSpan.FromSeconds(2));
             await closed.Task.WaitAsync(TimeSpan.FromSeconds(2));
-            Assert.Equal(1, polls);
+            Assert.Equal(2, polls);
         }
-        finally { if (!closed.Task.IsCompleted) guide.Close(); }
+        finally
+        {
+            PermissionGuide.AccessChanged -= OnAccessChanged;
+            if (!closed.Task.IsCompleted) guide.Close();
+        }
+
+        void OnAccessChanged() => changed.TrySetResult();
+    }
+
+    private static void CheckBluetoothSleepSettings()
+    {
+        var previous = System.Globalization.CultureInfo.CurrentUICulture;
+        try
+        {
+            foreach (string locale in new[] { "en", "de", "es", "fr" })
+            {
+                System.Globalization.CultureInfo.CurrentUICulture = System.Globalization.CultureInfo.GetCultureInfo(locale);
+                var view = Assert.IsType<StackPanel>(new BluetoothSleepFeature(() => new AppSettings(), _ => { }).SettingsView);
+                var toggle = Assert.IsType<Toggle>(view.Children[0]);
+                var status = Assert.IsType<TextBlock>(view.Children[1]);
+                var refresh = Assert.IsType<Button>(view.Children[2]);
+                Assert.Equal(ShellStrings.Text("BluetoothSleepToggle"), AutomationProperties.GetName(toggle));
+                Assert.Equal(ShellStrings.Text("BluetoothSleepRefresh"), SettingsSchema.Title(refresh));
+                Assert.Equal(ShellStrings.Text("BluetoothSleepDisabled"), status.Text);
+                Assert.NotEqual("BluetoothSleepDisabled", status.Text);
+            }
+        }
+        finally { System.Globalization.CultureInfo.CurrentUICulture = previous; }
     }
 
     private static async Task CheckSpeedGaugeLifetimeAsync()

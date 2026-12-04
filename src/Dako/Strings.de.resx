@@ -892,4 +892,18 @@
   <data name="PermissionGuideUnusedGrant" xml:space="preserve"><value>Der Zugriff ist erlaubt und keine aktive Funktion nutzt ihn.</value></data>
   <data name="IslandHoverDelay" xml:space="preserve"><value>Beim Daraufzeigen öffnen</value></data>
   <data name="IslandCloseDelay" xml:space="preserve"><value>Beim Verlassen mit dem Mauszeiger schließen</value></data>
+  <data name="BluetoothSleepToggle" xml:space="preserve"><value>Bluetooth im Energiesparmodus ausschalten</value></data>
+  <data name="BluetoothSleepRefresh" xml:space="preserve"><value>Bluetooth-Funkgeräte prüfen</value></data>
+  <data name="BluetoothSleepEnabled" xml:space="preserve"><value>Bluetooth wird im Energiesparmodus ausgeschaltet.</value></data>
+  <data name="BluetoothSleepDisabled" xml:space="preserve"><value>Bluetooth bleibt im Energiesparmodus unverändert.</value></data>
+  <data name="BluetoothSleepChecking" xml:space="preserve"><value>Windows-Zugriff auf Funkgeräte wird geprüft…</value></data>
+  <data name="BluetoothSleepSaveFailed" xml:space="preserve"><value>Die Einstellung konnte nicht gespeichert werden.</value></data>
+  <data name="BluetoothSleepDenied" xml:space="preserve"><value>Windows hat den Zugriff auf Funkgeräte verweigert.</value></data>
+  <data name="BluetoothSleepUnavailable" xml:space="preserve"><value>Bluetooth-Funkgeräte können nicht gesteuert werden.</value></data>
+  <data name="BluetoothSleepNoRadios" xml:space="preserve"><value>Es wurden keine Bluetooth-Funkgeräte gefunden.</value></data>
+  <data name="BluetoothSleepStatusUnavailable" xml:space="preserve"><value>Der Bluetooth-Status ist nicht verfügbar.</value></data>
+  <data name="BluetoothRadioOn" xml:space="preserve"><value>Ein</value></data>
+  <data name="BluetoothRadioOff" xml:space="preserve"><value>Aus</value></data>
+  <data name="BluetoothRadioDisabled" xml:space="preserve"><value>Deaktiviert</value></data>
+  <data name="BluetoothRadioUnknown" xml:space="preserve"><value>Unbekannt</value></data>
 </root>

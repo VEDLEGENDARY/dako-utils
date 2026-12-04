@@ -954,4 +954,18 @@
   <data name="TrayMetricPreview" xml:space="preserve"><value>Tray gauge preview</value></data>
   <data name="IslandHoverDelay" xml:space="preserve"><value>Open after hover</value></data>
   <data name="IslandCloseDelay" xml:space="preserve"><value>Close after pointer leaves</value></data>
+  <data name="BluetoothSleepToggle" xml:space="preserve"><value>Turn Bluetooth off during sleep</value></data>
+  <data name="BluetoothSleepRefresh" xml:space="preserve"><value>Check Bluetooth Radios</value></data>
+  <data name="BluetoothSleepEnabled" xml:space="preserve"><value>Bluetooth sleep handling is enabled.</value></data>
+  <data name="BluetoothSleepDisabled" xml:space="preserve"><value>Bluetooth sleep handling is off.</value></data>
+  <data name="BluetoothSleepChecking" xml:space="preserve"><value>Checking Windows radio access…</value></data>
+  <data name="BluetoothSleepSaveFailed" xml:space="preserve"><value>The preference could not be saved.</value></data>
+  <data name="BluetoothSleepDenied" xml:space="preserve"><value>Windows did not grant radio control.</value></data>
+  <data name="BluetoothSleepUnavailable" xml:space="preserve"><value>Bluetooth radio control is unavailable.</value></data>
+  <data name="BluetoothSleepNoRadios" xml:space="preserve"><value>No Bluetooth radios were found.</value></data>
+  <data name="BluetoothSleepStatusUnavailable" xml:space="preserve"><value>Bluetooth status is unavailable.</value></data>
+  <data name="BluetoothRadioOn" xml:space="preserve"><value>On</value></data>
+  <data name="BluetoothRadioOff" xml:space="preserve"><value>Off</value></data>
+  <data name="BluetoothRadioDisabled" xml:space="preserve"><value>Disabled</value></data>
+  <data name="BluetoothRadioUnknown" xml:space="preserve"><value>Unknown</value></data>
 </root>

@@ -601,12 +601,29 @@ internal sealed class TrayApp : IDisposable
         tabs.Items.Add(new TabItem { Header = Text("Features"), Tag = "\uE71D", Content = SettingsScroll(hub) });
 
         var permissions = new StackPanel { Margin = new Thickness(0, 0, 10, 0) };
-        AddPermission(permissions, Capability.Microphone, "ms-settings:privacy-microphone");
-        AddPermission(permissions, Capability.Camera, "ms-settings:privacy-webcam");
-        AddPermission(permissions, Capability.ScreenCapture, null);
-        AddPermission(permissions, Capability.Notifications, "ms-settings:privacy-notifications");
-        AddPermission(permissions, Capability.Startup, "ms-settings:startupapps");
-        AddPermission(permissions, Capability.Elevation, null);
+        Action[] readPermissions =
+        [
+            AddPermission(permissions, Capability.Microphone, "ms-settings:privacy-microphone"),
+            AddPermission(permissions, Capability.Camera, "ms-settings:privacy-webcam"),
+            AddPermission(permissions, Capability.ScreenCapture, null),
+            AddPermission(permissions, Capability.Notifications, "ms-settings:privacy-notifications"),
+            AddPermission(permissions, Capability.Startup, "ms-settings:startupapps"),
+            AddPermission(permissions, Capability.Elevation, null)
+        ];
+        var settingsWindow = preferences;
+        EventHandler refreshOnActivation = (_, _) => RefreshPermissions();
+        permissions.Loaded += (_, _) =>
+        {
+            if (settingsWindow is not null) settingsWindow.Activated += refreshOnActivation;
+            PermissionGuide.AccessChanged += RefreshPermissions;
+            RefreshPermissions();
+        };
+        permissions.Unloaded += (_, _) =>
+        {
+            if (settingsWindow is not null) settingsWindow.Activated -= refreshOnActivation;
+            PermissionGuide.AccessChanged -= RefreshPermissions;
+        };
+        permissions.IsVisibleChanged += (_, _) => RefreshPermissions();
         tabs.Items.Add(new TabItem
         {
             Header = Text("Permissions"), Tag = "\uE72E", Content = SettingsScroll(permissions)
@@ -628,6 +645,12 @@ internal sealed class TrayApp : IDisposable
                 replacement.Loaded -= RestoreScroll;
                 replacement.ScrollToVerticalOffset(offset);
             }
+        }
+
+        void RefreshPermissions()
+        {
+            if (!permissions.IsLoaded || !permissions.IsVisible) return;
+            foreach (var readPermission in readPermissions) readPermission();
         }
         tabs.SelectedIndex = selected;
         SettingsFrame.Decorate(tabs);
@@ -745,16 +768,14 @@ internal sealed class TrayApp : IDisposable
         Save(settings with { InstalledFeatures = installed });
     }
 
-    private void AddPermission(StackPanel panel, Capability capability, string? settingsUri)
+    private Action AddPermission(StackPanel panel, Capability capability, string? settingsUri)
     {
         var key = capability.ToString();
         var usingFeatures = features.Catalog.Where(entry => features.Active(entry.Id) is not null &&
             Array.IndexOf(entry.RequiredCapabilities, capability) >= 0).Select(entry => entry.Name).ToArray();
         bool inUse = usingFeatures.Length > 0;
-        var granted = PermissionGuide.Granted(capability);
         var detail = Text(key + "Detail");
         if (inUse) detail += " " + string.Format(Text("PermissionGuideUsedBy"), string.Join(", ", usingFeatures));
-        else if (granted == true) detail += " " + Text("PermissionGuideUnusedGrant");
         var permission = new DockPanel();
         var dot = new Border { Width = 8, Height = 8,
             VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) };
@@ -762,7 +783,8 @@ internal sealed class TrayApp : IDisposable
         dot.SetResourceReference(Border.BackgroundProperty, inUse ? "Warning" : "Label.Tertiary");
         DockPanel.SetDock(dot, Dock.Left);
         permission.Children.Add(dot);
-        permission.Children.Add(SettingsDetail(detail, new Thickness(0)));
+        var description = SettingsDetail(detail, new Thickness(0));
+        permission.Children.Add(description);
         var card = SettingsCard(panel, key, permission);
         if (settingsUri is not null)
         {
@@ -771,6 +793,8 @@ internal sealed class TrayApp : IDisposable
             System.Windows.Automation.AutomationProperties.SetName(button, $"{button.Content} · {Text(key)}");
             card.Children.Add(button);
         }
+        return () => description.Text = !inUse && PermissionGuide.Granted(capability) == true
+            ? detail + " " + Text("PermissionGuideUnusedGrant") : detail;
     }
 
     private void Save(AppSettings next) => Save(next, refreshAll: false);

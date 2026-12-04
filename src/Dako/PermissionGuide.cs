@@ -2,8 +2,8 @@ using System;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Automation;
-using System.Windows.Automation.Peers;
 using System.Windows.Controls;
+using Dako.Controls;
 using Dako.Icons;
 using Dako.Material;
 using Dako.Motion;
@@ -16,7 +16,7 @@ namespace Dako;
 internal static class PermissionGuide
 {
     private static Window? current;
-    private static IDisposable? poll;
+    internal static event Action? AccessChanged;
 
     internal static bool? Granted(Capability capability)
     {
@@ -61,33 +61,36 @@ internal static class PermissionGuide
         var heading = UtilityUi.Text(string.Format(Text("PermissionGuideTitle"), title), 16);
         AutomationProperties.SetHeadingLevel(heading, AutomationHeadingLevel.Level1);
         flow.Children.Add(heading);
-        flow.Children.Add(UtilityUi.Text(Text("PermissionGuideOpenPrivacy")));
-        flow.Children.Add(UtilityUi.Text(string.Format(Text("PermissionGuideAllow"), title)));
-        var last = UtilityUi.Text(Text("PermissionGuideReturn"));
-        AutomationProperties.SetLiveSetting(last, AutomationLiveSetting.Polite);
-        flow.Children.Add(last);
+        var instructions = UtilityUi.Text(string.Join(System.Environment.NewLine, Text("PermissionGuideOpenPrivacy"),
+            string.Format(Text("PermissionGuideAllow"), title), Text("PermissionGuideReturn")));
+        AutomationProperties.SetLiveSetting(instructions, AutomationLiveSetting.Polite);
+        flow.Children.Add(instructions);
         var mark = new IconMorph { Symbol = Icon.Info, Width = 18, Height = 18 };
         mark.SetResourceReference(IconMorph.InkProperty, "Accent");
         flow.Children.Add(mark);
         flow.Children.Add(UtilityUi.Button(Text("WindowCaptionClose"), window.Close));
         AutomationProperties.SetName(window, title);
         window.Content = new GlassSurface { Child = flow };
+        AccessibilityAnnouncements.OnFirstRender(window, instructions);
         var area = System.Windows.Forms.Screen.FromPoint(System.Windows.Forms.Cursor.Position).WorkingArea;
         window.Loaded += (_, _) => OverlayHost.Position(window, area, false, area.Right - 188, 38);
-        IDisposable? dismiss = null;
+        IDisposable? poll = null, dismiss = null;
+        bool confirmed = false;
         void Check()
         {
             if (!window.IsVisible || granted() != true) return;
+            confirmed = true;
             poll?.Dispose();
             poll = null;
             mark.Symbol = Icon.Check;
-            last.Text = Text("PermissionGuideGranted");
-            UIElementAutomationPeer.FromElement(last)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
+            instructions.Text = Text("PermissionGuideGranted");
+            AccessibilityAnnouncements.Live(instructions);
             dismiss = UiScheduler.Current.After(window.Dispatcher, Tokens.PanelFade.TimeSpan * 3, window.Close);
+            AccessChanged?.Invoke();
         }
         window.IsVisibleChanged += (_, _) =>
         {
-            if (window.IsVisible) poll ??= UiScheduler.Current.Every(window.Dispatcher, TimeSpan.FromSeconds(1), Check);
+            if (window.IsVisible && !confirmed) poll ??= UiScheduler.Current.Every(window.Dispatcher, TimeSpan.FromSeconds(1), Check);
             else { poll?.Dispose(); poll = null; }
         };
         window.Closed += (_, _) =>

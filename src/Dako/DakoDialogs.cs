@@ -7,6 +7,7 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using Dako.Controls;
 using Dako.Material;
 using Dako.Motion;
 using Forms = System.Windows.Forms;
@@ -22,8 +23,8 @@ internal static class DakoDialogs
     private static IDisposable? expiry;
     internal static Func<Window?>? ToastAnchor { get; set; }
 
-    internal static void Show(string message, string title) => Toast(message, title);
-    internal static void Show(Window owner, string message, string title) => Show(message, title);
+    internal static void Show(string message, string title) => Toast(null, message, title);
+    internal static void Show(Window owner, string message, string title) => Toast(owner, message, title);
     internal static void Info(string message, string title) => _ = Sheet(null, message, title, confirm: false);
 
     internal static Task<bool> Confirm(Window? owner, string message, string title) =>
@@ -62,6 +63,7 @@ internal static class DakoDialogs
         if (confirm) buttons.Children.Add(UtilityUi.Button(Text("DialogContinue"), () => { accepted = true; dialog.Close(); }));
         body.Children.Add(buttons);
         dialog.Content = new GlassSurface { Child = body };
+        AccessibilityAnnouncements.OnFirstRender(dialog, text);
         AutomationProperties.SetName(dialog, title);
         bool enabled = owner?.IsEnabled ?? false;
         if (owner is not null) owner.IsEnabled = false;
@@ -93,13 +95,13 @@ internal static class DakoDialogs
         return completion.Task;
     }
 
-    private static void Toast(string message, string title)
+    private static void Toast(Window? owner, string message, string title)
     {
         var app = Application.Current;
         if (app is null || app.Dispatcher.HasShutdownStarted) return;
         if (!app.Dispatcher.CheckAccess())
         {
-            app.Dispatcher.InvokeAsync(() => Toast(message, title));
+            app.Dispatcher.InvokeAsync(() => Toast(owner, message, title));
             return;
         }
 
@@ -116,9 +118,11 @@ internal static class DakoDialogs
         AutomationProperties.SetLiveSetting(reading, AutomationLiveSetting.Polite);
         content.Children.Add(reading);
         notice.Content = new GlassSurface { Child = content, Padding = new Thickness(10) };
+        AccessibilityAnnouncements.OnFirstRender(notice, reading);
         AutomationProperties.SetName(notice, title + " " + message);
         Window? anchor = ToastAnchor?.Invoke();
         bool island = anchor is { IsVisible: true, ShowActivated: false };
+        if (anchor is not { IsVisible: true }) anchor = owner;
         var area = anchor is { IsVisible: true }
             ? Forms.Screen.FromHandle(new System.Windows.Interop.WindowInteropHelper(anchor).Handle).WorkingArea
             : Forms.Screen.FromPoint(Forms.Cursor.Position).WorkingArea;

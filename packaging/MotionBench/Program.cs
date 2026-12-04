@@ -84,7 +84,8 @@ internal static class Program
             "keep-awake" or "clipboard-history" or "cleaning-mode" or "quit-protection" or "screenshot-editor" or
             "command-shortcuts" or "radial-profiles" or "settings-app-switcher" or "settings-clipboard-history" or
             "settings-file-shelf" or "settings-command-bar" or "settings-radial-menu" or "settings-dynamic-island" or
-            "settings-auto-quit" or "settings-connected-devices" or "settings-window-layout" or "capture-qr" or "capture-color" or "capture-text" or
+            "settings-auto-quit" or "settings-connected-devices" or "settings-window-layout" or "settings-bluetooth-sleep" or
+            "capture-qr" or "capture-color" or "capture-text" or
             "recording-support" or "updates" or "first-run"))
             throw new ArgumentException("The fixture only opens read-only utility views.");
         if (id == "screenshot-editor")
