@@ -120,6 +120,18 @@ public sealed class WindowsTests(ITestOutputHelper output)
         Assert.Equal(label, SettingsSchema.Title(combo));
         combo.SelectedIndex = 2;
         Assert.Equal(3, selected);
+        int attempts = 0;
+        var rejected = Assert.IsType<ComboBox>(SettingsSchema.Rows(
+            SettingsSchema.Choice(label, new[] { 1, 2 }, 1, value => $"{value}", _ => attempts++, () => 1)));
+        rejected.SelectedIndex = 1;
+        Assert.Equal(0, rejected.SelectedIndex);
+        Assert.Equal(1, attempts);
+
+        var preview = Assert.IsType<Card>(FeaturePreview.TrayGauge(TrayMetric.Cpu, "CPU", 35));
+        var image = Assert.Single(Assert.IsType<StackPanel>(preview.Child).Children.OfType<Image>());
+        Assert.True(Assert.IsAssignableFrom<BitmapSource>(image.Source).IsFrozen);
+        var off = Assert.IsType<Card>(FeaturePreview.TrayGauge(TrayMetric.Off, "Off", 0));
+        Assert.Empty(Assert.IsType<StackPanel>(off.Child).Children.OfType<Image>());
 
         var previousCulture = System.Globalization.CultureInfo.CurrentUICulture;
         try

@@ -906,4 +906,15 @@
   <data name="BluetoothRadioOff" xml:space="preserve"><value>Aus</value></data>
   <data name="BluetoothRadioDisabled" xml:space="preserve"><value>Deaktiviert</value></data>
   <data name="BluetoothRadioUnknown" xml:space="preserve"><value>Unbekannt</value></data>
+  <data name="SoundHeadphoneVolumeCap" xml:space="preserve"><value>Lautstärkebegrenzung nach dem Trennen der Kopfhörer</value></data>
+  <data name="SoundPerAppWindowsOutput" xml:space="preserve"><value>Audioausgabe pro App in Windows</value></data>
+  <data name="SoundWindowsUnavailable" xml:space="preserve"><value>Windows-Audio ist nicht verfügbar.</value></data>
+  <data name="MonitorCollectingReadings" xml:space="preserve"><value>Systemwerte werden erfasst…</value></data>
+  <data name="MonitorTrayGauge" xml:space="preserve"><value>Anzeige im Infobereich</value></data>
+  <data name="MonitorTraySystemDrive" xml:space="preserve"><value>Belegung des Systemlaufwerks</value></data>
+  <data name="MonitorTrayBattery" xml:space="preserve"><value>Akkuladung</value></data>
+  <data name="MonitorCpuAlert" xml:space="preserve"><value>CPU-Warnung</value></data>
+  <data name="MonitorMemoryAlert" xml:space="preserve"><value>Arbeitsspeicherwarnung</value></data>
+  <data name="MonitorDiskAlert" xml:space="preserve"><value>Warnung bei wenig freiem Speicherplatz</value></data>
+  <data name="MonitorBatteryAlert" xml:space="preserve"><value>Akkuwarnung</value></data>
 </root>

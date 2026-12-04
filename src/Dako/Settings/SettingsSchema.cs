@@ -51,21 +51,33 @@ internal static class SettingsSchema
 
     internal static Row Info(string title) => new(title, () => UtilityUi.Text(title));
 
-    internal static Row Choice<T>(string title, IReadOnlyList<T> items, T selected, Func<T, string> label, Action<T> update) =>
+    internal static Row Choice<T>(string title, IReadOnlyList<T> items, T selected, Func<T, string> label, Action<T> update,
+        Func<T>? saved = null) =>
         new(title, () =>
         {
             var control = new ComboBox();
-            for (int i = 0; i < items.Count; i++)
-            {
-                control.Items.Add(label(items[i]));
-                if (EqualityComparer<T>.Default.Equals(items[i], selected)) control.SelectedIndex = i;
-            }
+            foreach (var item in items) control.Items.Add(label(item));
+            Select(selected);
             System.Windows.Automation.AutomationProperties.SetName(control, title);
-            control.SelectionChanged += (_, _) =>
-            {
-                if (control.SelectedIndex >= 0) update(items[control.SelectedIndex]);
-            };
+            control.SelectionChanged += SaveSelection;
             return control;
+
+            void Select(T value)
+            {
+                int index = 0;
+                while (index < items.Count && !EqualityComparer<T>.Default.Equals(items[index], value)) index++;
+                control.SelectedIndex = index < items.Count ? index : -1;
+            }
+
+            void SaveSelection(object sender, SelectionChangedEventArgs args)
+            {
+                if (control.SelectedIndex < 0 || args.OriginalSource != control) return;
+                update(items[control.SelectedIndex]);
+                if (saved is null) return;
+                control.SelectionChanged -= SaveSelection;
+                try { Select(saved()); }
+                finally { control.SelectionChanged += SaveSelection; }
+            }
         });
 
     internal static FrameworkElement Rows(params Row[] rows) => Render(new Section(null, rows));

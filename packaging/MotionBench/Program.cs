@@ -60,7 +60,9 @@ internal static class Program
             File.WriteAllText(Path.Combine(profile, "settings.json"), System.Text.Json.JsonSerializer.Serialize(new
             {
                 Version = 1, InstalledFeatures = installed, IslandTopBar = false, IslandLiveSpectrum = true,
-                IslandShowLiveAgents = false, SwitcherTakeover = false
+                IslandShowLiveAgents = false, SwitcherTakeover = false,
+                LowerVolumeOnHeadphoneDisconnect = args[1] == "utility-settings-volume-mixer",
+                MonitorAlerts = args[1] == "utility-settings-system-monitor"
             }));
         Type("Program").GetProperty("IslandPreview", Members)!.SetValue(null, args[1] != "recording-overlays");
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
@@ -85,6 +87,7 @@ internal static class Program
             "command-shortcuts" or "radial-profiles" or "settings-app-switcher" or "settings-clipboard-history" or
             "settings-file-shelf" or "settings-command-bar" or "settings-radial-menu" or "settings-dynamic-island" or
             "settings-auto-quit" or "settings-connected-devices" or "settings-window-layout" or "settings-bluetooth-sleep" or
+            "settings-volume-mixer" or "settings-system-monitor" or
             "capture-qr" or "capture-color" or "capture-text" or
             "recording-support" or "updates" or "first-run"))
             throw new ArgumentException("The fixture only opens read-only utility views.");

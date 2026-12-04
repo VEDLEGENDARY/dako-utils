@@ -2,7 +2,9 @@ using System;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using Dako.Icons;
 using Dako.Motion;
 
@@ -33,6 +35,20 @@ internal static class FeaturePreview
         visual.Focusable = false;
         KeyboardNavigation.SetTabNavigation(visual, KeyboardNavigationMode.None);
         return visual;
+    }
+
+    internal static FrameworkElement TrayGauge(TrayMetric metric, string label, int sample)
+    {
+        var row = new StackPanel { Orientation = Orientation.Horizontal };
+        if (metric != TrayMetric.Off)
+        {
+            using var icon = SystemMonitorFeature.CreateTrayGauge(sample);
+            var image = Imaging.CreateBitmapSourceFromHIcon(icon.Handle, Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions());
+            image.Freeze();
+            row.Children.Add(new Image { Source = image, Width = 24, Height = 24, Margin = new Thickness(0, 0, 8, 0) });
+        }
+        row.Children.Add(UtilityUi.Text(label));
+        return new Card { Child = row };
     }
 
     internal static FrameworkElement Island(bool compact, bool attached, bool rounded)

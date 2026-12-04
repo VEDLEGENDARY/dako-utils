@@ -124,29 +124,22 @@ internal sealed class SoundFeature(HotkeyService hotkeys, Func<AppSettings> read
             var notice = Text(string.Empty);
             System.Windows.Automation.AutomationProperties.SetLiveSetting(notice, System.Windows.Automation.AutomationLiveSetting.Polite);
             var body = new StackPanel();
-            view.Children.Add(new TextBlock { Text = "VOLUME MIXER", FontWeight = FontWeights.Bold, FontSize = 12,
-                Foreground = Brushes.Silver, Margin = new Thickness(0, 0, 0, 7) });
+            view.Children.Add(UtilityUi.Text(Dako.ShellStrings.Text("FeatureMixer"), 16));
             view.Children.Add(notice);
             view.Children.Add(body);
             var protect = SettingsSchema.ToggleControl(Dako.ShellStrings.Text("UtilitySoundLowerVolumeWhenHeadphonesDisconnect"), readSettings().LowerVolumeOnHeadphoneDisconnect,
                 enabled => save(readSettings() with { LowerVolumeOnHeadphoneDisconnect = enabled }));
             view.Children.Add(protect);
             var safetyOptions = UtilityUi.ToggleDetails(view, protect);
-            var options = new[] { 0, 10, 20, 30, 40, 50, 75, 100 }.Append(readSettings().HeadphoneDisconnectVolume).Distinct().Order().ToArray();
-            var limit = new ComboBox { ItemsSource = options.Select(value => $"{value}%").ToArray(),
-                SelectedIndex = Array.IndexOf(options, readSettings().HeadphoneDisconnectVolume) };
-            var limitLabel = Text("Volume cap after headphone disconnect");
-            System.Windows.Automation.AutomationProperties.SetLabeledBy(limit, limitLabel);
-            limit.SelectionChanged += (_, _) =>
-            {
-                if (limit.SelectedIndex >= 0)
-                    save(readSettings() with { HeadphoneDisconnectVolume = options[limit.SelectedIndex] });
-            };
-            safetyOptions.Children.Add(limitLabel);
-            safetyOptions.Children.Add(limit);
-            var system = Button("Per-app output in Windows", () => Process.Start(new ProcessStartInfo("ms-settings:apps-volume")
-            { UseShellExecute = true }));
-            view.Children.Add(system);
+            int selected = readSettings().HeadphoneDisconnectVolume;
+            var options = new[] { 0, 10, 20, 30, 40, 50, 75, 100 }.Append(selected).Distinct().Order().ToArray();
+            var limitTitle = Dako.ShellStrings.Text("SoundHeadphoneVolumeCap");
+            safetyOptions.Children.Add(SettingsSchema.Rows(SettingsSchema.Info(limitTitle),
+                SettingsSchema.Choice(limitTitle, options, selected, value => $"{value}%",
+                    value => save(readSettings() with { HeadphoneDisconnectVolume = value }),
+                    () => readSettings().HeadphoneDisconnectVolume)));
+            view.Children.Add(SettingsSchema.Command(Dako.ShellStrings.Text("SoundPerAppWindowsOutput"),
+                () => UtilityUi.ShellOpen("ms-settings:apps-volume")));
 
             AudioSnapshot? last = null;
             void Refresh(bool force = false)
@@ -166,7 +159,7 @@ internal sealed class SoundFeature(HotkeyService hotkeys, Func<AppSettings> read
                 catch (Exception error)
                 {
                     SettingsStore.Log(error);
-                    notice.Text = "Windows audio is unavailable.";
+                    notice.Text = Dako.ShellStrings.Text("SoundWindowsUnavailable");
                 }
             }
 

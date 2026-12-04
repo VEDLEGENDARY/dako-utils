@@ -221,6 +221,12 @@ internal sealed class SystemMonitorFeature(Func<AppSettings> readSettings, Actio
             currentBadge = (metric, level, percent);
             return;
         }
+        ReplaceTray(CreateTrayGauge(level), tooltip);
+        currentBadge = (metric, level, percent);
+    }
+
+    internal static Drawing.Icon CreateTrayGauge(int level)
+    {
         using var bitmap = new Drawing.Bitmap(32, 32);
         using var canvas = Drawing.Graphics.FromImage(bitmap);
         canvas.Clear(Drawing.Color.Transparent);
@@ -233,8 +239,7 @@ internal sealed class SystemMonitorFeature(Func<AppSettings> readSettings, Actio
         try
         {
             using var raw = Drawing.Icon.FromHandle(handle);
-            ReplaceTray((Drawing.Icon)raw.Clone(), tooltip);
-            currentBadge = (metric, level, percent);
+            return (Drawing.Icon)raw.Clone();
         }
         finally { DestroyIcon(handle); }
     }
@@ -262,10 +267,10 @@ internal sealed class SystemMonitorFeature(Func<AppSettings> readSettings, Actio
         get
         {
             var root = new StackPanel();
-            root.Children.Add(Text("System Monitor", 16));
+            root.Children.Add(Text(ShellStrings.Text("FeatureSystemMonitor"), 16));
             var preferences = new MonitorPreferences(readSettings, save);
             root.Children.Add(preferences);
-            var status = Text("Collecting system readings…");
+            var status = Text(ShellStrings.Text("MonitorCollectingReadings"));
             root.Children.Add(status);
             var cpu = new MonitorGraph("CPU", "Data.Cpu");
             var gpu = new MonitorGraph("GPU", "Data.Gpu");
@@ -291,38 +296,29 @@ internal sealed class SystemMonitorFeature(Func<AppSettings> readSettings, Actio
             root.Children.Add(copyIp);
             root.Children.Add(battery);
             root.Children.Add(processes);
-            root.Children.Add(Text("System tray gauge"));
-            var metric = new ComboBox
+            var trayMetricTitle = ShellStrings.Text("MonitorTrayGauge");
+            var choices = Enum.GetValues<TrayMetric>();
+            var selected = SelectedMetric(readSettings());
+            string MetricLabel(TrayMetric value) => value switch
             {
-                ItemsSource = new[] { "Off", "CPU", "GPU", "Memory", "System drive usage", "Battery charge" },
-                SelectedIndex = (int)SelectedMetric(readSettings())
+                TrayMetric.Cpu => "CPU",
+                TrayMetric.Gpu => "GPU",
+                TrayMetric.Memory => ShellStrings.Text("MetricMemory"),
+                TrayMetric.SystemDrive => ShellStrings.Text("MonitorTraySystemDrive"),
+                TrayMetric.Battery => ShellStrings.Text("MonitorTrayBattery"),
+                _ => ShellStrings.Text("MotionOff")
             };
-            System.Windows.Automation.AutomationProperties.SetName(metric, "System tray gauge");
-            metric.SelectionChanged += (_, _) =>
-            {
-                if (metric.SelectedIndex < 0)
-                    return;
-                var selected = (TrayMetric)metric.SelectedIndex;
-                save(readSettings() with { MonitorTrayMetric = selected, MonitorTrayCpu = selected == TrayMetric.Cpu });
-                metric.SelectedIndex = (int)SelectedMetric(readSettings());
-            };
-            root.Children.Add(metric);
+            root.Children.Add(SettingsSchema.Rows(SettingsSchema.Info(trayMetricTitle), SettingsSchema.Choice(trayMetricTitle,
+                choices, selected, MetricLabel, value => save(readSettings() with
+                { MonitorTrayMetric = value, MonitorTrayCpu = value == TrayMetric.Cpu }), () => SelectedMetric(readSettings()))));
             var metricSample = new ContentControl();
-            var metrics = new[] { ShellStrings.Text("MotionOff"), "CPU", "GPU", ShellStrings.Text("MetricMemory"),
-                ShellStrings.Text("MetricDisk"), ShellStrings.Text("IslandBattery") };
-            void PreviewMetric(int index)
-            {
-                var meter = new ProgressBar { Height = 8, Value = index == 0 ? 0 : 20 + index * 10 };
-                meter.SetResourceReference(FrameworkElement.StyleProperty, "Surface.Progress");
-                var tile = new StackPanel();
-                tile.Children.Add(UtilityUi.Text(metrics[index]));
-                tile.Children.Add(meter);
-                metricSample.Content = new Dako.Controls.Card { Child = tile };
-            }
-            int previewMetric = Math.Max(0, metric.SelectedIndex);
+            void PreviewMetric(int index) => metricSample.Content = Dako.Controls.FeaturePreview.TrayGauge(
+                choices[index], MetricLabel(choices[index]), 20 + index * 10);
+            int previewMetric = Math.Max(0, Array.IndexOf(choices, selected));
             PreviewMetric(previewMetric);
-            root.Children.Add(SettingsSchema.Render(new SettingsSchema.Section(ShellStrings.Text("TrayMetricPreview"),
-                [SettingsSchema.Segmented(ShellStrings.Text("TrayMetricPreview"), metrics, previewMetric, PreviewMetric)],
+            var previewTitle = ShellStrings.Text("TrayMetricPreview");
+            root.Children.Add(SettingsSchema.Render(new SettingsSchema.Section(previewTitle,
+                [SettingsSchema.Segmented(previewTitle, choices.Select(MetricLabel).ToArray(), previewMetric, PreviewMetric)],
                 () => metricSample)));
             var alertsToggle = SettingsSchema.ToggleControl(Dako.ShellStrings.Text("UtilitySystemMonitorSystemAlerts"), readSettings().MonitorAlerts,
                 enabled => save(readSettings() with { MonitorAlerts = enabled }));
@@ -330,13 +326,13 @@ internal sealed class SystemMonitorFeature(Func<AppSettings> readSettings, Actio
             {
                 var thresholds = UtilityUi.ToggleDetails(root, alertsToggle);
                 var settings = readSettings();
-                AddThreshold(thresholds, "CPU alert", "%", [50, 60, 70, 80, 90, 95, 100], settings.MonitorCpuAlertPercent,
+                AddThreshold(thresholds, ShellStrings.Text("MonitorCpuAlert"), "%", [50, 60, 70, 80, 90, 95, 100], settings.MonitorCpuAlertPercent,
                     (value, current) => current with { MonitorCpuAlertPercent = value });
-                AddThreshold(thresholds, "Memory alert", "%", [50, 60, 70, 80, 90, 95, 100], settings.MonitorMemoryAlertPercent,
+                AddThreshold(thresholds, ShellStrings.Text("MonitorMemoryAlert"), "%", [50, 60, 70, 80, 90, 95, 100], settings.MonitorMemoryAlertPercent,
                     (value, current) => current with { MonitorMemoryAlertPercent = value });
-                AddThreshold(thresholds, "Free disk space alert", " GiB", [1, 2, 5, 10, 20, 50, 100], settings.MonitorDiskAlertGiB,
+                AddThreshold(thresholds, ShellStrings.Text("MonitorDiskAlert"), " GiB", [1, 2, 5, 10, 20, 50, 100], settings.MonitorDiskAlertGiB,
                     (value, current) => current with { MonitorDiskAlertGiB = value });
-                AddThreshold(thresholds, "Battery alert", "%", [5, 10, 15, 20, 25, 30, 40, 50], settings.MonitorBatteryAlertPercent,
+                AddThreshold(thresholds, ShellStrings.Text("MonitorBatteryAlert"), "%", [5, 10, 15, 20, 25, 30, 40, 50], settings.MonitorBatteryAlertPercent,
                     (value, current) => current with { MonitorBatteryAlertPercent = value });
             }
             root.Children.Add(new IslandSpeedTestCard(speed));
@@ -363,19 +359,13 @@ internal sealed class SystemMonitorFeature(Func<AppSettings> readSettings, Actio
 
     private void AddThreshold(StackPanel root, string label, string unit, int[] presets, int selected, Func<int, AppSettings, AppSettings> change)
     {
-        root.Children.Add(Text(label));
         var choices = presets.Append(selected).Distinct().Order().ToArray();
-        var picker = new ComboBox { ItemsSource = choices.Select(value => $"{value}{unit}").ToArray(), SelectedIndex = Array.IndexOf(choices, selected) };
-        System.Windows.Automation.AutomationProperties.SetName(picker, label);
-        picker.SelectionChanged += (_, _) =>
-        {
-            if (picker.SelectedIndex >= 0)
+        root.Children.Add(SettingsSchema.Rows(SettingsSchema.Info(label), SettingsSchema.Choice(label, choices, selected,
+            value => $"{value}{unit}", value =>
             {
                 alerts.Clear();
-                save(change(choices[picker.SelectedIndex], readSettings()));
-            }
-        };
-        root.Children.Add(picker);
+                save(change(value, readSettings()));
+            })));
     }
 
     internal FrameworkElement NetworkView
