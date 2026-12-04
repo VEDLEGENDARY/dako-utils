@@ -84,7 +84,7 @@ internal static class Program
             "keep-awake" or "clipboard-history" or "cleaning-mode" or "quit-protection" or "screenshot-editor" or
             "command-shortcuts" or "radial-profiles" or "settings-app-switcher" or "settings-clipboard-history" or
             "settings-file-shelf" or "settings-command-bar" or "settings-radial-menu" or "settings-dynamic-island" or
-            "settings-auto-quit" or "settings-connected-devices" or "capture-qr" or "capture-color" or "capture-text" or
+            "settings-auto-quit" or "settings-connected-devices" or "settings-window-layout" or "capture-qr" or "capture-color" or "capture-text" or
             "recording-support" or "updates" or "first-run"))
             throw new ArgumentException("The fixture only opens read-only utility views.");
         if (id == "screenshot-editor")
@@ -952,6 +952,8 @@ internal static class Program
         start.ArgumentList.Add("tile-source");
         start.ArgumentList.Add(ready);
         using var source = Process.Start(start) ?? throw new InvalidOperationException("Could not start the tiling source.");
+        var previewMotion = Type("Theme.Environment").GetMethod("PreviewMotion", Members)!;
+        previewMotion.Invoke(null, [Enum.Parse(Type("Motion.MotionLevel"), "Full")]);
         try
         {
             long handle = 0;
@@ -959,17 +961,25 @@ internal static class Program
             while (!File.Exists(ready) || !long.TryParse(File.ReadAllText(ready), out handle)) await Task.Delay(50, startup.Token);
             using var motion = Create("WindowTilingMotion");
             var hwnd = new IntPtr(handle);
-            var initial = (System.Drawing.Rectangle)Type("WindowService").GetMethod("Bounds", Members)!.Invoke(null, [hwnd])!;
+            var boundsMethod = Type("WindowService").GetMethod("Bounds", Members)!;
+            var fullscreenMethod = Type("WindowService").GetMethod("IsFullscreen", Members)!;
+            System.Drawing.Rectangle Bounds() => (System.Drawing.Rectangle)boundsMethod.Invoke(null, [hwnd])!;
+            var initial = Bounds();
             var left = new System.Drawing.Rectangle(initial.X, initial.Y, 330, 450);
             var right = new System.Drawing.Rectangle(initial.X + 450, initial.Y - 60, 440, 540);
             using var file = new StreamWriter(output) { AutoFlush = true };
-            file.WriteLine("Leg,PositionUpdates,FlightMs,PositionIntervalP50Ms,PositionIntervalP95Ms");
-            for (int leg = 0; leg < 10; leg++)
+            file.WriteLine("Leg,Kind,PositionUpdates,FlightMs,PositionIntervalP50Ms,PositionIntervalP95Ms,MaxFinalEdgeErrorPx");
+            for (int leg = 0; leg <= 10; leg++)
             {
                 await Task.Delay(180);
+                using var shellReady = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+                while ((bool)fullscreenMethod.Invoke(null, [hwnd, true])!) await Task.Delay(70, shellReady.Token);
                 long trigger = Stopwatch.GetTimestamp();
-                if (Call(motion, "Place", hwnd, leg % 2 == 0 ? right : left) is not true || OptionalField(motion, "flight") is not Window cover)
-                    throw new InvalidOperationException("Tiling did not start a thumbnail flight.");
+                bool chained = leg == 10;
+                var target = leg % 2 == 0 ? right : left;
+                bool placed = Call(motion, "Place", hwnd, target, true) is true;
+                if (!placed || OptionalField(motion, "flight") is not Window cover)
+                    throw new InvalidOperationException($"Tiling did not start a thumbnail flight (placed: {placed}, source: {Bounds()}).");
                 var updates = new List<long>(64);
                 var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
                 var hook = new HwndSourceHook((IntPtr _, int message, IntPtr _, IntPtr _, ref bool _) =>
@@ -979,13 +989,24 @@ internal static class Program
                 });
                 HwndSource.FromHwnd(new WindowInteropHelper(cover).Handle).AddHook(hook);
                 cover.Closed += (_, _) => closed.TrySetResult();
+                if (chained)
+                {
+                    await Task.Delay(70);
+                    target = new System.Drawing.Rectangle(right.X + 100, right.Y + 190, 350, 320);
+                    if (Call(motion, "Place", hwnd, target, true) is not true || !ReferenceEquals(OptionalField(motion, "flight"), cover))
+                        throw new InvalidOperationException("Retargeting did not reuse the running thumbnail cover.");
+                }
                 await closed.Task.WaitAsync(TimeSpan.FromSeconds(3));
+                var actual = Bounds();
+                int maxError = Math.Max(Math.Max(Math.Abs(actual.Left - target.Left), Math.Abs(actual.Top - target.Top)),
+                    Math.Max(Math.Abs(actual.Right - target.Right), Math.Abs(actual.Bottom - target.Bottom)));
                 var intervals = updates.Zip(updates.Skip(1), (a, b) => Stopwatch.GetElapsedTime(a, b).TotalMilliseconds).Order().ToArray();
                 double Percentile(double fraction) => intervals.Length == 0 ? double.NaN : intervals[(int)Math.Ceiling(intervals.Length * fraction) - 1];
-                file.WriteLine(FormattableString.Invariant($"{leg + 1},{updates.Count},{Stopwatch.GetElapsedTime(trigger).TotalMilliseconds:F3},{Percentile(.5):F3},{Percentile(.95):F3}"));
+                file.WriteLine(FormattableString.Invariant($"{leg + 1},{(chained ? "chained" : "single")},{updates.Count},{Stopwatch.GetElapsedTime(trigger).TotalMilliseconds:F3},{Percentile(.5):F3},{Percentile(.95):F3},{maxError}"));
+                if (maxError > 2) throw new InvalidOperationException("The source window finished outside the requested tiling bounds.");
             }
         }
-        finally { if (!source.HasExited) source.Kill(); }
+        finally { previewMotion.Invoke(null, [null]); if (!source.HasExited) source.Kill(); }
     }
 
     private static async Task<MediaPlayer> StartAudio(string profile)

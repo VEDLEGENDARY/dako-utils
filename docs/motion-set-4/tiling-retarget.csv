@@ -1,0 +1,12 @@
+Leg,Kind,PositionUpdates,FlightMs,PositionIntervalP50Ms,PositionIntervalP95Ms,MaxFinalEdgeErrorPx
+1,single,32,510.505,9.222,48.305,0
+2,single,32,482.815,8.403,41.723,0
+3,single,31,503.428,8.498,47.741,0
+4,single,32,456.599,9.469,32.269,0
+5,single,33,482.910,8.520,41.942,0
+6,single,36,469.820,8.272,32.697,0
+7,single,28,456.540,9.492,46.730,0
+8,single,31,444.791,8.879,40.269,0
+9,single,34,467.592,8.854,35.856,0
+10,single,35,465.225,8.771,26.972,0
+11,chained,39,498.716,9.464,26.768,0

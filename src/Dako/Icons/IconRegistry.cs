@@ -14,7 +14,8 @@ public enum Icon
     Layout, Capture, Region, Window, Video, Record, Clipboard, Clock, Pin, Apps, Tools,
     Network, Power, Info, ArrowUp, ArrowDown, Folder, File, Location,
     Play, Pause, Stop, Sun, Coffee, Microphone, MicrophoneMuted, Music, Stopwatch,
-    Gauge, Processor, Graphics, Charging, Drive, Plug, Home, Note, Command, Calendar, Sliders
+    Gauge, Processor, Graphics, Charging, Drive, Plug, Home, Note, Command, Calendar, Sliders,
+    SoundLow, BrightnessLow
 }
 
 internal static class IconRegistry
@@ -32,8 +33,10 @@ internal static class IconRegistry
             [Icon.Bluetooth] = Parse("M6,6 L18,18 12,22 V2 L18,6 6,18"),
             [Icon.Hotspot] = Parse("M5,5 Q-1,12 5,19 M19,5 Q25,12 19,19 M8,8 Q4,12 8,16 M16,8 Q20,12 16,16 M12,11.5 V12.5"),
             [Icon.Sound] = Parse("M3,9 H7 L12,5 V19 L7,15 H3 Z M16,9 Q19,12 16,15 M19,6 Q25,12 19,18"),
+            [Icon.SoundLow] = Parse("M3,9 H7 L12,5 V19 L7,15 H3 Z M16,9 Q19,12 16,15"),
             [Icon.Mute] = Parse("M3,9 H7 L12,5 V19 L7,15 H3 Z M16,10 Q18.5,12.5 21,15 M21,10 Q18.5,12.5 16,15"),
             [Icon.Brightness] = Parse("M12,3 V5 M12,19 V21 M3,12 H5 M19,12 H21 M5.6,5.6 L7,7 M17,17 L18.4,18.4 M5.6,18.4 L7,17 M17,7 L18.4,5.6 M16,12 A4,4 0 1 1 8,12 A4,4 0 1 1 16,12"),
+            [Icon.BrightnessLow] = Parse("M12,5 V7 M12,17 V19 M5,12 H7 M17,12 H19 M15,12 A3,3 0 1 1 9,12 A3,3 0 1 1 15,12"),
             [Icon.Focus] = Parse("M9,4 H4 V9 M15,4 H20 V9 M4,15 V20 H9 M20,15 V20 H15 M14.5,12 A2.5,2.5 0 1 1 9.5,12 A2.5,2.5 0 1 1 14.5,12"),
             [Icon.Moon] = Parse("M21,14 A9,9 0 1 1 10,3 A8,8 0 0 0 21,14 Z"),
             [Icon.Battery] = Parse("M3,7 H19 V17 H3 Z M22,10 V14 M6,10 H14 V14 H6 Z"),

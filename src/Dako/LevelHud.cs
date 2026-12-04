@@ -36,7 +36,7 @@ internal sealed class LevelHudView : StackPanel
     internal void Update(LevelKind kind, int amount)
     {
         var level = Math.Clamp(amount, 0, 100);
-        glyph.Symbol = kind == LevelKind.Brightness ? level == 0 ? Icon.Moon : Icon.Sun : level == 0 ? Icon.Mute : Icon.Sound;
+        glyph.Symbol = GlyphFor(kind, level);
         bar.Set(level / 100d);
         var text = level.ToString(System.Globalization.CultureInfo.CurrentCulture) + "%";
         value.Update(text, countsDown: false);
@@ -51,6 +51,16 @@ internal sealed class LevelHudView : StackPanel
             UIElementAutomationPeer.CreatePeerForElement(value)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
         });
     }
+
+    internal static Icon GlyphFor(LevelKind kind, int level) => (kind, level) switch
+    {
+        (LevelKind.Brightness, <= 0) => Icon.Moon,
+        (LevelKind.Brightness, < 45) => Icon.BrightnessLow,
+        (LevelKind.Brightness, _) => Icon.Sun,
+        (_, <= 0) => Icon.Mute,
+        (_, < 45) => Icon.SoundLow,
+        _ => Icon.Sound
+    };
 }
 
 internal static class LevelHud

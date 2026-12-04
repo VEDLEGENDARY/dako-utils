@@ -7,7 +7,6 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Media;
-using Dako.Controls;
 using Dako.Icons;
 using Dako.Motion;
 using static Dako.ShellStrings;
@@ -88,36 +87,24 @@ internal sealed class WindowLayoutFeature(HotkeyService hotkeys, Func<IntPtr> pa
     {
         get
         {
-            var content = new StackPanel();
             var status = UtilityUi.Text(string.Empty);
-            content.Children.Add(new TextBlock
-            {
-                Text = Text("FeatureWindowLayout"), FontWeight = FontWeights.SemiBold,
-                FontSize = 15
-            });
-            var edgeSnap = new Toggle
-            {
-                Content = Text("LayoutEdgeSnap"), IsChecked = readSettings().WindowEdgeSnap
-            };
-            edgeSnap.Click += (_, _) => save(readSettings() with { WindowEdgeSnap = edgeSnap.IsChecked == true });
-            content.Children.Add(edgeSnap);
-            var selector = new SegmentedControl
-            {
-                ItemsSource = Groups.Select(group => LayoutText(group.Group)).ToArray(),
-                SelectedIndex = 0
-            };
-            content.Children.Add(selector);
             var layouts = new UniformGrid { Columns = 2 };
-            content.Children.Add(layouts);
-            void Populate()
+            var title = Text("FeatureWindowLayout");
+            var content = (StackPanel)SettingsSchema.Render(new SettingsSchema.Section(title,
+            [
+                SettingsSchema.Toggle(Text("LayoutEdgeSnap"), readSettings().WindowEdgeSnap,
+                    value => save(readSettings() with { WindowEdgeSnap = value })),
+                SettingsSchema.Segmented(title, Groups.Select(group => LayoutText(group.Group)).ToArray(), 0, Populate),
+                new SettingsSchema.Row(string.Empty, () => layouts)
+            ]));
+
+            void Populate(int selected)
             {
-                if (selector.SelectedIndex < 0) return;
                 layouts.Children.Clear();
-                foreach (var tile in Groups[selector.SelectedIndex].Tiles)
+                foreach (var tile in Groups[selected].Tiles)
                     AddButton(layouts, status, tile.Label, window => Apply(window, tile), tile.Key, tile);
             }
-            selector.SelectionChanged += (_, _) => Populate();
-            Populate();
+            Populate(0);
 
             var other = AddGroup(content, "Other");
             AddButton(other, status, "Maximize", window => SavePosition(window, () => WindowService.Maximize(window)));
@@ -274,9 +261,9 @@ internal sealed class WindowLayoutFeature(HotkeyService hotkeys, Func<IntPtr> pa
         return WindowService.Place(window, target, false);
     }
 
-    internal static bool TileWindow(IntPtr window, int index) =>
+    internal static bool TileWindow(IntPtr window, int index, WindowTilingMotion motion) =>
         WindowService.IsApplicationWindow(window) && !WindowService.IsFullscreen(window) &&
-        WindowService.Place(window, Groups[0].Tiles[index].Within(Screen.FromHandle(window).WorkingArea), true);
+        motion.Place(window, Groups[0].Tiles[index].Within(Screen.FromHandle(window).WorkingArea));
 
     private bool MoveDisplay(IntPtr window, int direction)
     {
@@ -287,11 +274,11 @@ internal sealed class WindowLayoutFeature(HotkeyService hotkeys, Func<IntPtr> pa
             if (displays.Length < 2)
                 return false;
             var index = Array.FindIndex(displays, screen => screen.DeviceName == source.DeviceName);
-            return index >= 0 && MoveWindow(window, displays[(index + direction + displays.Length) % displays.Length]);
+            return index >= 0 && MoveWindow(window, displays[(index + direction + displays.Length) % displays.Length], motion);
         });
     }
 
-    internal static bool MoveWindow(IntPtr window, Screen destination)
+    internal static bool MoveWindow(IntPtr window, Screen destination, WindowTilingMotion motion)
     {
         if (!WindowService.IsApplicationWindow(window) || WindowService.IsFullscreen(window))
             return false;
@@ -302,6 +289,8 @@ internal sealed class WindowLayoutFeature(HotkeyService hotkeys, Func<IntPtr> pa
         var height = Math.Min(bounds.Height, to.Height);
         var x = to.Left + Math.Clamp(bounds.Left - from.Left, 0, to.Width - width);
         var y = to.Top + Math.Clamp(bounds.Top - from.Top, 0, to.Height - height);
-        return WindowService.Place(window, new(x, y, width, height), width != bounds.Width || height != bounds.Height);
+        var target = new Rectangle(x, y, width, height);
+        bool resize = width != bounds.Width || height != bounds.Height;
+        return motion.Place(window, target, resize);
     }
 }

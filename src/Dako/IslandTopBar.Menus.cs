@@ -47,7 +47,7 @@ internal sealed partial class IslandTopBar
             }
             else
                 entries.AddRange(NativeRoots(target));
-            entries.Add(new MenuEntry(Text("TopBarWindow"), Submenu: WindowMenu.Build(target)));
+            entries.Add(new MenuEntry(Text("TopBarWindow"), Submenu: WindowMenu.Build(target, windowTiling)));
         }
         entries.Add(new MenuEntry(ShellStrings.Text("TopBarOpenFiles"), Invoke: () => Open("explorer.exe")));
         ShowBarMenu(overflowButton, entries);
@@ -76,7 +76,7 @@ internal sealed partial class IslandTopBar
     }
 
     private void OpenWindowMenu() =>
-        ShowBarMenu(windowMenuButton, WindowMenu.Build(WindowService.Foreground));
+        ShowBarMenu(windowMenuButton, WindowMenu.Build(WindowService.Foreground, windowTiling));
 
     private void OpenHelpMenu() => ShowBarMenu(helpMenuButton, [new(Text("TopBarSearchMenus"), Invoke: OpenHelpSearch)]);
 
@@ -98,7 +98,7 @@ internal sealed partial class IslandTopBar
         helpSearch.Toggle(helpMenuButton, target, [
             new(application.Text, Submenu: BuildAppMenu(target, native)),
             .. appRoots,
-            new(Text("TopBarWindow"), Submenu: WindowMenu.Build(target))
+            new(Text("TopBarWindow"), Submenu: WindowMenu.Build(target, windowTiling))
         ]);
     }
 

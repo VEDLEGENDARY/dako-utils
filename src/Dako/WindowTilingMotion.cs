@@ -23,7 +23,9 @@ internal sealed class WindowTilingMotion : IDisposable
     private TimeSpan? flightStart, lastFrame;
     private IntPtr flyingWindow;
     private uint flyingProcess;
+    private bool resizeAtHandoff;
     private PixelRect coverBounds;
+    private bool coverDpiChanged;
     private System.Drawing.Size previewSize;
     private SpringDriver? outline;
     private PixelRect zoneTarget;
@@ -66,28 +68,31 @@ internal sealed class WindowTilingMotion : IDisposable
         outline.To(1);
     }
 
-    internal bool Place(IntPtr source, PixelRect target)
+    internal bool Place(IntPtr source, PixelRect target, bool resize = true)
     {
         if (!WindowService.IsApplicationWindow(source) || WindowService.IsFullscreen(source)) return false;
         var initial = WindowService.Bounds(source);
         uint owner = WindowService.ProcessId(source);
+        bool continuing = path is not null && source == flyingWindow && owner == flyingProcess;
+        var from = continuing ? coverBounds : initial;
         if (Theme.Environment.Motion != MotionLevel.Full || Theme.Environment.ContrastActive ||
-            initial.IsEmpty || target.IsEmpty || !WindowService.CanResize(source) || !CanPreview(source) ||
-            System.Windows.Forms.Screen.FromRectangle(initial).DeviceName != System.Windows.Forms.Screen.FromRectangle(target).DeviceName)
+            initial.IsEmpty || target.IsEmpty || (resize && !WindowService.CanResize(source)) || !CanPreview(source) ||
+            !HasFlightCoverage(from, target))
         {
             CloseFlight();
-            return WindowService.Place(source, target, true);
+            return WindowService.Place(source, target, resize);
         }
 
-        if (path is { } active && source == flyingWindow && owner == flyingProcess)
+        if (continuing && path is { } active)
         {
             path = active.Retarget(FlightSeconds(lastFrame), target);
             flightStart = lastFrame;
+            resizeAtHandoff = resize;
             return true;
         }
 
         CloseFlight();
-        if (initial == target) return WindowService.Place(source, target, true);
+        if (initial == target) return WindowService.Place(source, target, resize);
 
         var panel = new Border();
         panel.SetResourceReference(Border.BackgroundProperty, "Glass.PlateSolid");
@@ -100,7 +105,7 @@ internal sealed class WindowTilingMotion : IDisposable
         {
             cover.Close();
             preview.Dispose();
-            return WindowService.Place(source, target, true);
+            return WindowService.Place(source, target, resize);
         }
 
         var maskPlate = new Border { IsHitTestVisible = false };
@@ -111,12 +116,14 @@ internal sealed class WindowTilingMotion : IDisposable
         WindowStateHelper.PlacePhysical(cover, initial);
         flight = cover;
         thumbnail = preview;
+        cover.DpiChanged += (_, _) => { if (flight == cover) coverDpiChanged = true; };
         cover.Closed += (_, _) =>
         {
             if (flight == cover) CloseFlight(alreadyClosed: true);
         };
         flyingWindow = source;
         flyingProcess = owner;
+        resizeAtHandoff = resize;
         coverBounds = initial;
         previewSize = initial.Size;
         path = new FlightPath(initial, target);
@@ -142,15 +149,24 @@ internal sealed class WindowTilingMotion : IDisposable
         bool settled = seconds >= currentPath.Duration || Theme.Environment.Motion != MotionLevel.Full || Theme.Environment.ContrastActive;
         var current = settled ? currentPath.Target : currentPath.Bounds(seconds);
         bool previewFailed = false;
-        if (current != coverBounds)
+        if (current != coverBounds || coverDpiChanged)
         {
+            bool resizeThumbnail = current.Size != coverBounds.Size || coverDpiChanged;
+            coverDpiChanged = false;
             WindowStateHelper.PlacePhysical(cover, current);
-            if (current.Size != coverBounds.Size) previewFailed = !preview.UpdateTile(current.Size, previewSize);
+            if (coverDpiChanged)
+            {
+                // WPF can apply the suggested DPI bounds during SetWindowPos. Restore the flight's physical rectangle.
+                coverDpiChanged = false;
+                WindowStateHelper.PlacePhysical(cover, current);
+                resizeThumbnail = true;
+            }
+            if (resizeThumbnail) previewFailed = !preview.UpdateTile(current.Size, previewSize);
             coverBounds = current;
         }
         if (!settled && !previewFailed) return;
         StopFlightClock();
-        if (!WindowService.Place(flyingWindow, currentPath.Target, true))
+        if (!WindowService.Place(flyingWindow, currentPath.Target, resizeAtHandoff))
         {
             CloseFlight();
             return;
@@ -161,6 +177,24 @@ internal sealed class WindowTilingMotion : IDisposable
             DwmFlush();
             CloseFlight();
         }, System.Windows.Threading.DispatcherPriority.ContextIdle);
+    }
+
+    private static bool HasFlightCoverage(PixelRect from, PixelRect target)
+    {
+        var origin = System.Windows.Forms.Screen.FromRectangle(from);
+        var destination = System.Windows.Forms.Screen.FromRectangle(target);
+        return origin.DeviceName == destination.DeviceName || CoversFlight(from, target, origin.Bounds, destination.Bounds);
+    }
+
+    internal static bool CoversFlight(PixelRect from, PixelRect target, PixelRect origin, PixelRect destination)
+    {
+        var envelope = PixelRect.Union(from, target);
+        var first = PixelRect.Intersect(envelope, origin);
+        var second = PixelRect.Intersect(envelope, destination);
+        // A background gap in the enclosing rectangle can hide part of the cover during transit.
+        return Area(first) + Area(second) - Area(PixelRect.Intersect(first, second)) == Area(envelope);
+
+        static long Area(PixelRect rect) => (long)rect.Width * rect.Height;
     }
 
     internal sealed class FlightPath
@@ -230,6 +264,7 @@ internal sealed class WindowTilingMotion : IDisposable
     {
         StopFlightClock();
         flyingWindow = IntPtr.Zero;
+        coverDpiChanged = false;
         thumbnail?.Dispose();
         thumbnail = null;
         var current = flight;

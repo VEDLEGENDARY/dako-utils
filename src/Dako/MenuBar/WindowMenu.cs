@@ -9,7 +9,7 @@ namespace Dako.MenuBar;
 
 internal static class WindowMenu
 {
-    internal static IReadOnlyList<MenuEntry> Build(IntPtr target)
+    internal static IReadOnlyList<MenuEntry> Build(IntPtr target, WindowTilingMotion motion)
     {
         uint process = WindowService.ProcessId(target);
         if (process == 0 || !WindowService.IsApplicationWindow(target)) return [];
@@ -20,17 +20,17 @@ internal static class WindowMenu
         var current = Screen.FromHandle(target);
         var destinations = displays.Select((screen, index) => new MenuEntry($"Display {index + 1}",
             Enabled: screen.DeviceName != current.DeviceName,
-            StillValid: Current, Invoke: () => WindowLayoutFeature.MoveWindow(target, screen))).ToArray();
+            StillValid: Current, Invoke: () => WindowLayoutFeature.MoveWindow(target, screen, motion))).ToArray();
         List<MenuEntry> entries =
         [
             Action("Minimize", WindowService.Minimize),
             Action("Zoom", window => IsZoomed(window) ? WindowService.RestoreWindow(window) : WindowService.Maximize(window)),
             new("Move to Display", Enabled: destinations.Length > 1, Submenu: destinations),
             MenuEntry.Separator,
-            Action("Tile Left", window => WindowLayoutFeature.TileWindow(window, 0)),
-            Action("Tile Right", window => WindowLayoutFeature.TileWindow(window, 1)),
-            Action("Tile Top", window => WindowLayoutFeature.TileWindow(window, 2)),
-            Action("Tile Bottom", window => WindowLayoutFeature.TileWindow(window, 3)),
+            Action("Tile Left", window => WindowLayoutFeature.TileWindow(window, 0, motion)),
+            Action("Tile Right", window => WindowLayoutFeature.TileWindow(window, 1, motion)),
+            Action("Tile Top", window => WindowLayoutFeature.TileWindow(window, 2, motion)),
+            Action("Tile Bottom", window => WindowLayoutFeature.TileWindow(window, 3, motion)),
             Action("Center", WindowLayoutFeature.CenterWindow),
             new("Bring All to Front", Enabled: windows.Length > 0, StillValid: Current, Invoke: BringAll)
         ];

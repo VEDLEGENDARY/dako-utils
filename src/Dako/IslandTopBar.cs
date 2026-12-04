@@ -79,6 +79,7 @@ internal sealed partial class IslandTopBar : IDisposable
     private bool uiaLayoutDirty;
     private int uiaRequest;
     private readonly MenuHost menuHost = new();
+    private readonly WindowTilingMotion windowTiling = new();
     private readonly SystemMenuModel systemMenu = new();
     private readonly AppMenuModel appMenu = new();
     private readonly HelpSearch helpSearch = new();
@@ -564,6 +565,7 @@ internal sealed partial class IslandTopBar : IDisposable
     {
         StopWatching();
         menuHost.Dispose();
+        windowTiling.Dispose();
         systemMenu.Dispose();
         appMenu.Dispose();
         helpSearch.Dispose();

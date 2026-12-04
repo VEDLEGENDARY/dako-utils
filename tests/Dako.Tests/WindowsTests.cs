@@ -94,6 +94,7 @@ public sealed class WindowsTests(ITestOutputHelper output)
                     await CheckClipboardWriteWarningAsync();
                     await CheckRecordingPresenceWithDialogAsync(theme);
                     await CheckPermissionGuideLifetimeAsync();
+                    await CheckSpeedGaugeLifetimeAsync();
                     completion.SetResult();
                 }
                 catch (Exception error) { completion.SetException(error); }
@@ -184,6 +185,32 @@ public sealed class WindowsTests(ITestOutputHelper output)
         finally { if (!closed.Task.IsCompleted) guide.Close(); }
     }
 
+    private static async Task CheckSpeedGaugeLifetimeAsync()
+    {
+        var clock = new Dako.Core.FrameClock(_ => { }, _ => { });
+        using var overrideClock = MotionClock.UseDeterministicClock(clock);
+        using var client = new System.Net.Http.HttpClient(new SpeedFixture());
+        using var speed = new NetworkSpeedTest(client, sampleSeconds: 1, downloadBytes: 16, uploadBytes: 16);
+        var window = new Window { Content = new IslandSpeedTestCard(speed), Width = 320, Height = 240, ShowInTaskbar = false };
+        window.Show();
+        try
+        {
+            Assert.Equal(0, clock.ClientCount);
+            var run = speed.StartAsync();
+            Assert.Equal(SpeedPhase.Download, speed.Phase);
+            Assert.True(clock.ClientCount > 0);
+            window.Hide();
+            Assert.Equal(0, clock.ClientCount);
+            window.Show();
+            Assert.True(clock.ClientCount > 0);
+            window.Hide();
+            speed.Cancel();
+            await run.WaitAsync(TimeSpan.FromSeconds(2));
+            Assert.Equal(0, clock.ClientCount);
+        }
+        finally { window.Close(); }
+    }
+
     [Fact]
     public void ChainedTilingStartsFromTheDisplayedFlightAndKeepsMovingInTheSameDirection()
     {
@@ -199,6 +226,35 @@ public sealed class WindowsTests(ITestOutputHelper output)
         Assert.True(next.Bounds(.002).Y < midpoint.Y);
         Assert.InRange(Math.Abs(next.Bounds(next.Duration).X - quarter.X), 0, 1);
         Assert.Equal(quarter, next.Target);
+    }
+
+    [Fact]
+    public void TilingCrossesCoveredMonitorEdgesAndFallsBackAcrossGaps()
+    {
+        var left = new System.Drawing.Rectangle(-1920, 0, 1920, 1080);
+        var right = new System.Drawing.Rectangle(0, 0, 2560, 1440);
+        var from = new System.Drawing.Rectangle(-1400, 100, 800, 750);
+        var target = new System.Drawing.Rectangle(100, 150, 1000, 800);
+        Assert.True(WindowTilingMotion.CoversFlight(from, target, left, right));
+        Assert.True(WindowTilingMotion.CoversFlight(target, from, right, left));
+        Assert.False(WindowTilingMotion.CoversFlight(from, target, left, new System.Drawing.Rectangle(50, 0, 2560, 1440)));
+        Assert.False(WindowTilingMotion.CoversFlight(from, target with { Y = 550 }, left, right));
+
+        var above = new System.Drawing.Rectangle(0, -1080, 1920, 1080);
+        var high = new System.Drawing.Rectangle(500, -950, 800, 500);
+        Assert.True(WindowTilingMotion.CoversFlight(high, target, above, right));
+        Assert.False(WindowTilingMotion.CoversFlight(from, high, left, above));
+    }
+
+    [Fact]
+    public void LevelHudUsesDistinctZeroLowAndHighGlyphs()
+    {
+        Assert.Equal(Icon.Mute, LevelHudView.GlyphFor(LevelKind.Volume, 0));
+        Assert.Equal(Icon.SoundLow, LevelHudView.GlyphFor(LevelKind.Volume, 1));
+        Assert.Equal(Icon.Sound, LevelHudView.GlyphFor(LevelKind.Volume, 45));
+        Assert.Equal(Icon.Moon, LevelHudView.GlyphFor(LevelKind.Brightness, 0));
+        Assert.Equal(Icon.BrightnessLow, LevelHudView.GlyphFor(LevelKind.Brightness, 44));
+        Assert.Equal(Icon.Sun, LevelHudView.GlyphFor(LevelKind.Brightness, 100));
     }
 
     [Theory]
