@@ -68,6 +68,7 @@ public sealed class WindowsTests(ITestOutputHelper output)
                     Assert.Equal(Visibility.Visible, check.Visibility);
                     Assert.Equal(32, choice.MinHeight);
                     CheckMotionModes(gallery);
+                    CheckPeakMeterRetainsItsRail();
                     MotionVisualChecks.Verify(theme);
                     CheckDisplayProjection();
                     CheckCalendarCellReuse();
@@ -180,6 +181,31 @@ public sealed class WindowsTests(ITestOutputHelper output)
             finally { body.RaiseEvent(new RoutedEventArgs(FrameworkElement.UnloadedEvent)); }
         }
         finally { System.Globalization.CultureInfo.CurrentUICulture = previousCulture; }
+    }
+
+    private static void CheckPeakMeterRetainsItsRail()
+    {
+        var meter = new PeakMeter { Width = 80, Height = 8 };
+        meter.Measure(new Size(80, 8));
+        meter.Arrange(new Rect(0, 0, 80, 8));
+        var empty = Pixels();
+        meter.Set(.5);
+        var half = Pixels();
+        Assert.NotEqual(Pixel(empty, 20), Pixel(half, 20));
+        Assert.Equal(Pixel(empty, 60), Pixel(half, 60));
+        meter.Set(0);
+        Assert.Equal(empty, Pixels());
+
+        byte[] Pixels()
+        {
+            var bitmap = new RenderTargetBitmap(80, 8, 96, 96, PixelFormats.Pbgra32);
+            bitmap.Render(meter);
+            var bytes = new byte[80 * 8 * 4];
+            bitmap.CopyPixels(bytes, 80 * 4, 0);
+            return bytes;
+        }
+
+        static int Pixel(byte[] pixels, int x) => BitConverter.ToInt32(pixels, (4 * 80 + x) * 4);
     }
 
     private static void CheckCaptureCrop()
