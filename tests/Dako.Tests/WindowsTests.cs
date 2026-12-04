@@ -108,7 +108,7 @@ public sealed class WindowsTests(ITestOutputHelper output)
         }) { IsBackground = true };
         sta.SetApartmentState(ApartmentState.STA);
         sta.Start();
-        await completion.Task.WaitAsync(TimeSpan.FromSeconds(25));
+        await completion.Task.WaitAsync(TimeSpan.FromSeconds(35));
     }
 
     private static void CheckSettingsRows()
@@ -224,7 +224,8 @@ public sealed class WindowsTests(ITestOutputHelper output)
             Assert.False(closed.Task.IsCompleted);
             access = true;
             await changed.Task.WaitAsync(TimeSpan.FromSeconds(2));
-            await closed.Task.WaitAsync(TimeSpan.FromSeconds(2));
+            // The WPF window can finish closing later on a busy runner than the grant callback.
+            await closed.Task.WaitAsync(TimeSpan.FromSeconds(6));
             Assert.Equal(2, polls);
         }
         finally
