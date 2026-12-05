@@ -1,0 +1,7 @@
+"Variant","Scenario","Backend","WallSeconds","AppCpuSeconds","BackendCpuSeconds"
+"continuous-pulse","bare","gdigrab","15.001","2.578","0.859"
+"continuous-pulse","with-ui","gdigrab","15.001","4.203","0.828"
+"brief-pulse","bare","gdigrab","15.001","0.062","0.844"
+"brief-pulse","with-ui","gdigrab","15.002","3.422","0.984"
+"brief-pulse-no-duplicate","bare","gdigrab","15.013","1.266","0.688"
+"brief-pulse-no-duplicate","with-ui","gdigrab","15.011","2.359","0.781"

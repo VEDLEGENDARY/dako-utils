@@ -959,4 +959,13 @@
   <data name="QuitProtectionDoublePress" xml:space="preserve"><value>Pulsar el atajo dos veces</value></data>
   <data name="QuitProtectionHold" xml:space="preserve"><value>Mantener pulsado el atajo</value></data>
   <data name="QuitProtectionShift" xml:space="preserve"><value>Añadir Mayús al atajo</value></data>
+  <data name="RecordingExportAction" xml:space="preserve"><value>Exportar grabación…</value></data>
+  <data name="RecordingStopping" xml:space="preserve"><value>Deteniendo la grabación…</value></data>
+  <data name="RecordingReadyElapsed" xml:space="preserve"><value>Grabación lista · {0}</value></data>
+  <data name="RecordingInvalidTrim" xml:space="preserve"><value>Introduce un inicio de 0 segundos o más y un final posterior.</value></data>
+  <data name="RecordingInvalidBlur" xml:space="preserve"><value>Introduce un rectángulo de desenfoque dentro del vídeo con porcentajes enteros.</value></data>
+  <data name="RecordingSaving" xml:space="preserve"><value>Guardando la grabación…</value></data>
+  <data name="RecordingSaved" xml:space="preserve"><value>Grabación guardada.</value></data>
+  <data name="RecordingReadyToSave" xml:space="preserve"><value>La grabación está lista para guardarse.</value></data>
+  <data name="RecordingExportCanceled" xml:space="preserve"><value>Exportación cancelada.</value></data>
 </root>

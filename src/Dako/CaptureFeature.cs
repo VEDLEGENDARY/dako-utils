@@ -1,5 +1,4 @@
 using System;
-using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Linq;
@@ -7,8 +6,11 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using Dako.Controls;
 using Drawing = System.Drawing;
 using Forms = System.Windows.Forms;
 using OcrLanguage = Windows.Globalization.Language;
@@ -16,7 +18,7 @@ using OcrLanguage = Windows.Globalization.Language;
 namespace Dako;
 
 internal sealed class CaptureFeature(HotkeyService hotkeys, Func<IntPtr> lastApp, Func<ShelfFeature?> shelf,
-    InputHookService? input = null, Action? setupRecording = null) : IFeature
+    InputHookService? input = null, Action? setupRecording = null, Func<bool>? islandShowsRecording = null) : IFeature
 {
     internal const string Id = "screen-capture";
     private Window? menu;
@@ -700,42 +702,49 @@ internal sealed class CaptureFeature(HotkeyService hotkeys, Func<IntPtr> lastApp
         recording = take;
         recordingLive = true;
         recordingFinishing = false;
-        PublishState();
-        var recorderWindow = UtilityUi.Show(null, Dako.ShellStrings.Text("UtilityCaptureScreenRecorder"), 360, 170, window =>
+        try
         {
+            var recorderWindow = UtilityUi.Show(null, ShellStrings.Text("UtilityCaptureScreenRecorder"), 360, 170,
+                BuildRecorder, value => recorder = value);
+            var work = Forms.Screen.FromRectangle(area).WorkingArea;
+            OverlayHost.Position(recorderWindow, work, false, work.Right - 190);
+            PublishState();
+        }
+        catch
+        {
+            ReleaseRecording();
+            recorder?.Close();
+            throw;
+        }
+
+        FrameworkElement BuildRecorder(Window window)
+        {
+            OverlayHost.ExcludeFromCapture(window);
             var root = new StackPanel { Margin = new Thickness(13) };
             var status = UtilityUi.Text(Dako.ShellStrings.Text("UtilityCaptureRecording"), 17);
-            var watch = Stopwatch.StartNew();
-            IDisposable? clock = null;
-            void RenderElapsed() => status.Text = $"● Recording   {watch.Elapsed:mm\\:ss}";
-            void UpdateClock()
-            {
-                if (window.IsVisible && status.IsVisible && window.WindowState != WindowState.Minimized && watch.IsRunning)
-                {
-                    RenderElapsed();
-                    clock ??= UiScheduler.Current.Every(window.Dispatcher, TimeSpan.FromSeconds(1), RenderElapsed);
-                }
-                else
-                {
-                    clock?.Dispose();
-                    clock = null;
-                }
-            }
-            window.IsVisibleChanged += (_, _) => UpdateClock();
-            window.StateChanged += (_, _) => UpdateClock();
+            System.Windows.Automation.AutomationProperties.SetLiveSetting(status, System.Windows.Automation.AutomationLiveSetting.Polite);
             bool ready = false;
             bool exported = false;
-            var save = new Button { Content = "Stop Recording", Margin = new Thickness(3), Padding = new Thickness(8) };
-            stopRecording = () => { if (!ready && save.IsEnabled) save.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); };
-            var presence = new RecordingPresence(() => stopRecording?.Invoke());
+            var save = new Button { Content = ShellStrings.Text("RecordingExportAction"), Visibility = Visibility.Collapsed,
+                Margin = new Thickness(2) };
+            save.SetResourceReference(FrameworkElement.StyleProperty, "ShellButton");
+            save.SetResourceReference(FrameworkElement.MinHeightProperty, "Control.Standard");
+            var presence = new RecordingPresence(() => stopRecording?.Invoke(), () => islandShowsRecording?.Invoke() != true);
             presence.Attach(() => take.Elapsed, take.MicrophoneTrack is { } microphoneTrack ? () => microphoneTrack.Peak : null);
+            window.Loaded += (_, _) => presence.FocusStop();
+            window.PreviewKeyDown += (_, key) =>
+            {
+                if (key.Key != Key.Enter || Keyboard.Modifiers != ModifierKeys.None || !presence.IsKeyboardFocusWithin) return;
+                key.Handled = true;
+                stopRecording?.Invoke();
+            };
             root.Children.Add(presence);
             root.Children.Add(status);
             status.Visibility = Visibility.Collapsed;
             var trim = new RecordingTrimFields();
             trim.Panel.Visibility = Visibility.Collapsed;
             root.Children.Add(trim.Panel);
-            window.Height = 88;
+            window.Height = 105;
             var options = new StackPanel { Visibility = Visibility.Collapsed };
             var zoom = new ComboBox { ItemsSource = new[] { "100%", "125%", "150%", "200%" }, SelectedIndex = 0 };
             var clickZoom = SettingsSchema.ToggleControl(Dako.ShellStrings.Text("UtilityCaptureAutomaticallyZoomAroundClicks"), trackClicks, enabled => zoom.IsEnabled = !enabled);
@@ -787,7 +796,11 @@ internal sealed class CaptureFeature(HotkeyService hotkeys, Func<IntPtr> lastApp
             cancelExport.Visibility = Visibility.Collapsed;
             root.Children.Add(cancelExport);
             root.Children.Add(save);
-            root.Children.Add(UtilityUi.Button(Dako.ShellStrings.Text("WindowCaptionClose"), window.Close));
+            var close = UtilityUi.Button(ShellStrings.Text("WindowCaptionClose"), window.Close);
+            close.Visibility = Visibility.Collapsed;
+            root.Children.Add(close);
+            stopRecording = () => { if (!ready) _ = FinishOrExportAsync(); };
+            save.Click += (_, _) => _ = FinishOrExportAsync();
             bool discardConfirmed = false;
             bool confirmingDiscard = false;
             window.Closing += async (_, args) =>
@@ -803,22 +816,12 @@ internal sealed class CaptureFeature(HotkeyService hotkeys, Func<IntPtr> lastApp
                 }
                 finally { confirmingDiscard = false; }
             };
-            window.Closed += (_, _) =>
+            window.Closed += (_, _) => ReleaseRecording();
+            async Task FinishOrExportAsync()
             {
-                clock?.Dispose();
-                clock = null;
-                export?.Cancel();
-                        clickFeedback?.Dispose();
-                clickFeedback = null;
-                recording?.Dispose();
-                recording = null;
-                recordingLive = recordingFinishing = false;
-                stopRecording = null;
-                PublishState();
-            };
-            save.Click += async (_, _) =>
-            {
+                if (recording != take || !save.IsEnabled) return;
                 save.IsEnabled = false;
+                bool focusReview = false;
                 try
                 {
                     if (!ready)
@@ -826,28 +829,32 @@ internal sealed class CaptureFeature(HotkeyService hotkeys, Func<IntPtr> lastApp
                         clickFeedback?.Dispose();
                         clickFeedback = null;
                         recordingFinishing = true;
-                        watch.Stop();
-                        UpdateClock();
                         PublishState();
-                        status.Text = "Stopping…";
-                        await take.FinishAsync();
-                        ready = true;
-                        if (recording == take) recordingLive = false;
-                        window.Height = 490 + (systemAudio ? 26 : 0) + (microphone ? 26 : 0) + (trackClicks ? 26 : 0);
-                        trim.Panel.Visibility = Visibility.Visible;
-                        options.Visibility = Visibility.Visible;
                         presence.Visibility = Visibility.Collapsed;
                         status.Visibility = Visibility.Visible;
+                        SetStatus(ShellStrings.Text("RecordingStopping"));
+                        await take.FinishAsync();
+                        if (recording != take) return;
+                        ready = true;
+                        recordingLive = false;
                         trim.Panel.Visibility = Visibility.Visible;
-                        window.Height = 212;
-                        status.Text = $"Recording ready · {watch.Elapsed:h\\:mm\\:ss}";
+                        options.Visibility = Visibility.Visible;
+                        save.Visibility = close.Visibility = Visibility.Visible;
+                        var screen = Forms.Screen.FromHandle(new WindowInteropHelper(window).Handle).WorkingArea;
+                        window.Height = Math.Min(490 + (systemAudio ? 26 : 0) + (microphone ? 26 : 0) + (trackClicks ? 26 : 0),
+                            Math.Max(105, screen.Height / VisualTreeHelper.GetDpi(window).DpiScaleY - 32));
+                        OverlayHost.Position(window, screen, false, screen.Right - 190);
+                        var elapsed = take.Elapsed.ToString(@"h\:mm\:ss", CultureInfo.CurrentCulture);
+                        var message = string.Format(ShellStrings.Text("RecordingReadyElapsed"), elapsed);
                         if (take.AudioWarning is { } warning)
-                            status.Text += $"\n{warning}";
+                            message += $"\n{warning}";
+                        SetStatus(message);
+                        focusReview = true;
                         return;
                     }
                     if (!trim.TryRead(out var range))
                     {
-                        status.Text = "Enter a start of 0 seconds or more and an end after the start.";
+                        SetStatus(ShellStrings.Text("RecordingInvalidTrim"));
                         return;
                     }
                     RecordingBlurRegion? blurRegion = null;
@@ -857,7 +864,7 @@ internal sealed class CaptureFeature(HotkeyService hotkeys, Func<IntPtr> lastApp
                             !int.TryParse(width.Text, out var w) || !int.TryParse(height.Text, out var h) ||
                             (blurRegion = new(x, y, w, h)).Valid == false)
                         {
-                            status.Text = "Enter a blur rectangle within the video using whole percentages.";
+                            SetStatus(ShellStrings.Text("RecordingInvalidBlur"));
                             return;
                         }
                     }
@@ -873,7 +880,7 @@ internal sealed class CaptureFeature(HotkeyService hotkeys, Func<IntPtr> lastApp
                         options.IsEnabled = false;
                         trim.Panel.IsEnabled = false;
                         cancelExport.Visibility = Visibility.Visible;
-                        status.Text = "Saving…";
+                        SetStatus(ShellStrings.Text("RecordingSaving"));
                         var edit = new RecordingExportOptions(
                             zoom.SelectedIndex switch { 1 => 125, 2 => 150, 3 => 200, _ => 100 },
                             blur.IsChecked == true, gray.IsChecked == true, systemTrack.IsChecked == true,
@@ -881,38 +888,68 @@ internal sealed class CaptureFeature(HotkeyService hotkeys, Func<IntPtr> lastApp
                             blurRegion, clickZoom.IsChecked == true);
                         await take.ExportAsync(dialog.FileName, cancellation.Token, range, edit);
                         exported = !cancellation.IsCancellationRequested;
-                        status.Text = "Recording saved.";
+                        SetStatus(ShellStrings.Text("RecordingSaved"));
                     }
                     else
-                        status.Text = "Recording ready to save.";
+                        SetStatus(ShellStrings.Text("RecordingReadyToSave"));
                 }
-                catch (OperationCanceledException) { status.Text = "Export canceled."; }
+                catch (Exception error) when (!ready)
+                {
+                    SettingsStore.Log(error);
+                    if (recording == take)
+                    {
+                        take.Dispose();
+                        recordingLive = false;
+                        stopRecording = null;
+                        close.Visibility = Visibility.Visible;
+                        SetStatus(error.Message);
+                    }
+                }
+                catch (OperationCanceledException) { SetStatus(ShellStrings.Text("RecordingExportCanceled")); }
                 catch (Exception error)
                 {
                     SettingsStore.Log(error);
-                    status.Text = error.Message;
+                    if (recording == take) SetStatus(error.Message);
                 }
                 finally
                 {
-                    if (recording == take) recordingFinishing = false;
-                    PublishState();
-                    export = null;
-                    cancelExport.Visibility = Visibility.Collapsed;
-                    options.IsEnabled = true;
-                    trim.Panel.IsEnabled = true;
-                    save.Content = ready ? "Export Recording…" : "Stop Recording";
-                    save.IsEnabled = true;
+                    if (recording == take)
+                    {
+                        recordingFinishing = false;
+                        PublishState();
+                        export = null;
+                        cancelExport.Visibility = Visibility.Collapsed;
+                        options.IsEnabled = true;
+                        trim.Panel.IsEnabled = true;
+                        save.IsEnabled = true;
+                        if (focusReview && window.IsActive) save.Focus();
+                    }
                 }
-            };
-            return new ScrollViewer { Content = root, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
-        }, value => recorder = value);
-        var work = Forms.Screen.FromRectangle(area).WorkingArea;
-        OverlayHost.Position(recorderWindow, work, false, work.Right - 190);
-        SetWindowDisplayAffinity(new System.Windows.Interop.WindowInteropHelper(recorderWindow).Handle, 0x11);
-    }
+            }
 
-    [System.Runtime.InteropServices.DllImport("user32.dll")]
-    private static extern bool SetWindowDisplayAffinity(IntPtr window, uint affinity);
+            void SetStatus(string message)
+            {
+                status.Text = message;
+                AccessibilityAnnouncements.Live(status);
+            }
+            return new ScrollViewer { Content = root, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        }
+
+        void ReleaseRecording()
+        {
+            if (recording != take) return;
+            var previousExport = export;
+            export = null;
+            previousExport?.Cancel();
+            clickFeedback?.Dispose();
+            clickFeedback = null;
+            recording = null;
+            recordingLive = recordingFinishing = false;
+            stopRecording = null;
+            take.Dispose();
+            PublishState();
+        }
+    }
 
     private sealed class RecordingTrimFields
     {

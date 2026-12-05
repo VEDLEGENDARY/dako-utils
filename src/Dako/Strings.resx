@@ -1021,4 +1021,13 @@
   <data name="QuitProtectionDoublePress" xml:space="preserve"><value>Press the shortcut twice</value></data>
   <data name="QuitProtectionHold" xml:space="preserve"><value>Hold the shortcut</value></data>
   <data name="QuitProtectionShift" xml:space="preserve"><value>Add Shift to the shortcut</value></data>
+  <data name="RecordingExportAction" xml:space="preserve"><value>Export Recording…</value></data>
+  <data name="RecordingStopping" xml:space="preserve"><value>Stopping…</value></data>
+  <data name="RecordingReadyElapsed" xml:space="preserve"><value>Recording ready · {0}</value></data>
+  <data name="RecordingInvalidTrim" xml:space="preserve"><value>Enter a start of 0 seconds or more and an end after the start.</value></data>
+  <data name="RecordingInvalidBlur" xml:space="preserve"><value>Enter a blur rectangle within the video using whole percentages.</value></data>
+  <data name="RecordingSaving" xml:space="preserve"><value>Saving…</value></data>
+  <data name="RecordingSaved" xml:space="preserve"><value>Recording saved.</value></data>
+  <data name="RecordingReadyToSave" xml:space="preserve"><value>Recording ready to save.</value></data>
+  <data name="RecordingExportCanceled" xml:space="preserve"><value>Export canceled.</value></data>
 </root>

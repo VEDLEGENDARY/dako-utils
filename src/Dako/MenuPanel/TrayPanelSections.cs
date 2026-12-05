@@ -227,7 +227,6 @@ internal static class TrayPanelSections
         var empty = Label(Text("TrayMixerNoApps"));
         AudioService.AudioPeakRoster? peaks = null;
         TimeSpan nextSample = TimeSpan.Zero, lastSort = TimeSpan.Zero;
-        TimeSpan meterInterval = TimeSpan.FromSeconds(1d / 30);
         Action<TimeSpan> meterTick = Tick;
         string? outputId = null;
         output.SetMenu(() => state is { } current
@@ -350,7 +349,8 @@ internal static class TrayPanelSections
         {
             if (!body.IsVisible || peaks is null || now < nextSample) return;
             // Hold roughly 30 samples per second even when display callbacks arrive faster.
-            nextSample = now - nextSample >= meterInterval ? now + meterInterval : nextSample + meterInterval;
+            var interval = Tokens.MeterSampleInterval;
+            nextSample = now - nextSample >= interval ? now + interval : nextSample + interval;
             long before = measureSample is null ? 0 : GC.GetAllocatedBytesForCurrentThread();
             long audioBytes = 0;
             bool audible = false;

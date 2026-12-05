@@ -959,4 +959,13 @@
   <data name="QuitProtectionDoublePress" xml:space="preserve"><value>Tastenkombination zweimal drücken</value></data>
   <data name="QuitProtectionHold" xml:space="preserve"><value>Tastenkombination gedrückt halten</value></data>
   <data name="QuitProtectionShift" xml:space="preserve"><value>Umschalttaste zur Tastenkombination hinzufügen</value></data>
+  <data name="RecordingExportAction" xml:space="preserve"><value>Aufnahme exportieren…</value></data>
+  <data name="RecordingStopping" xml:space="preserve"><value>Aufnahme wird gestoppt…</value></data>
+  <data name="RecordingReadyElapsed" xml:space="preserve"><value>Aufnahme bereit · {0}</value></data>
+  <data name="RecordingInvalidTrim" xml:space="preserve"><value>Gib mindestens 0 Sekunden als Start und einen späteren Endzeitpunkt ein.</value></data>
+  <data name="RecordingInvalidBlur" xml:space="preserve"><value>Gib einen Unschärfebereich innerhalb des Videos mit ganzzahligen Prozentwerten ein.</value></data>
+  <data name="RecordingSaving" xml:space="preserve"><value>Aufnahme wird gespeichert…</value></data>
+  <data name="RecordingSaved" xml:space="preserve"><value>Aufnahme gespeichert.</value></data>
+  <data name="RecordingReadyToSave" xml:space="preserve"><value>Die Aufnahme kann gespeichert werden.</value></data>
+  <data name="RecordingExportCanceled" xml:space="preserve"><value>Export abgebrochen.</value></data>
 </root>

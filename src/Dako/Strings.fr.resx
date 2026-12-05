@@ -959,4 +959,13 @@
   <data name="QuitProtectionDoublePress" xml:space="preserve"><value>Appuyer deux fois sur le raccourci</value></data>
   <data name="QuitProtectionHold" xml:space="preserve"><value>Maintenir le raccourci enfoncé</value></data>
   <data name="QuitProtectionShift" xml:space="preserve"><value>Ajouter Maj au raccourci</value></data>
+  <data name="RecordingExportAction" xml:space="preserve"><value>Exporter l’enregistrement…</value></data>
+  <data name="RecordingStopping" xml:space="preserve"><value>Arrêt de l’enregistrement…</value></data>
+  <data name="RecordingReadyElapsed" xml:space="preserve"><value>Enregistrement prêt · {0}</value></data>
+  <data name="RecordingInvalidTrim" xml:space="preserve"><value>Saisissez un début d’au moins 0 seconde et une fin après le début.</value></data>
+  <data name="RecordingInvalidBlur" xml:space="preserve"><value>Définissez la zone de flou dans la vidéo avec des pourcentages entiers.</value></data>
+  <data name="RecordingSaving" xml:space="preserve"><value>Enregistrement du fichier…</value></data>
+  <data name="RecordingSaved" xml:space="preserve"><value>Enregistrement sauvegardé.</value></data>
+  <data name="RecordingReadyToSave" xml:space="preserve"><value>L’enregistrement est prêt à être sauvegardé.</value></data>
+  <data name="RecordingExportCanceled" xml:space="preserve"><value>Exportation annulée.</value></data>
 </root>

@@ -84,6 +84,7 @@ internal sealed class DynamicIslandFeature(HotkeyService hotkeys, Func<AppSettin
     private string downloadsFolder = IslandDownloads.Folder();
     private Window? window;
     internal Window? NoticeAnchor => window is { IsVisible: true } ? window : null;
+    internal bool ShowsRecordingPresence => recordingPresence?.IsVisible == true;
     private HwndSource? islandSource;
     private static readonly int TaskbarCreatedMessage = RegisterWindowMessage("TaskbarCreated");
     private IDisposable? shortcut;

@@ -55,7 +55,7 @@ internal static class Program
         var installed = new List<string> { "dynamic-island", "command-bar", "radial-menu", "app-switcher" };
         if (args[1] == "mixer" || args[1].StartsWith("mixer-samples", StringComparison.Ordinal)) installed.Add("volume-mixer");
         if (args[1].StartsWith("utility-capture-", StringComparison.Ordinal)) installed.Add("screen-capture");
-        if (args[1] == "recording-overlays") installed.Add("screen-capture");
+        if (args[1] is "recording-overlays" or "recording-stop" or "recording-overhead") installed.Add("screen-capture");
         if (args[1] != "utility-first-run")
             File.WriteAllText(Path.Combine(profile, "settings.json"), System.Text.Json.JsonSerializer.Serialize(new
             {
@@ -63,6 +63,9 @@ internal static class Program
                 IslandShowLiveAgents = false, SwitcherTakeover = false,
                 LowerVolumeOnHeadphoneDisconnect = args[1] == "utility-settings-volume-mixer",
                 MonitorAlerts = args[1] == "utility-settings-system-monitor",
+                Shortcuts = args[1] == "recording-stop"
+                    ? new Dictionary<string, object> { ["capture.open"] = new { Modifiers = 7, Key = 0x87 } }
+                    : new Dictionary<string, object>(),
                 Input = new
                 {
                     SmoothScroll = args[1] == "utility-settings-input-controls",
@@ -245,6 +248,11 @@ internal static class Program
         if (scenario == "recording-overlays")
         {
             await RecordOverlays(Feature("screen-capture"), Feature("dynamic-island"), ready);
+            return;
+        }
+        if (scenario is "recording-stop" or "recording-overhead")
+        {
+            await RecordStopRoutes(tray, Feature("screen-capture"), ready, scenario == "recording-overhead");
             return;
         }
         if (scenario.StartsWith("utility-", StringComparison.Ordinal))
@@ -675,6 +683,110 @@ internal static class Program
     private static void Place(Window window, System.Drawing.Rectangle bounds) =>
         Type("WindowStateHelper").GetMethod("PlacePhysical", Members)!.Invoke(null, [window, bounds]);
 
+    private static async Task RecordStopRoutes(object tray, object capture, string output, bool measureOverhead)
+    {
+        var region = new System.Drawing.Rectangle(96, 160, 192, 128);
+        var backdrop = new Window { WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize,
+            ShowInTaskbar = false, ShowActivated = false, Topmost = true, Background = Brushes.Lime };
+        Place(backdrop, region);
+        backdrop.Show();
+        Place(backdrop, region);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(measureOverhead ? 75 : 45));
+        using var file = new StreamWriter(output) { AutoFlush = true };
+        using var overhead = measureOverhead ? new StreamWriter(output + ".cpu.csv") { AutoFlush = true } : null;
+        file.WriteLine("Route,RecordingWindowExcluded,ShortcutRegistered,ElapsedMs,ReviewExposed,ReviewFocused,ElapsedStops");
+        overhead?.WriteLine("Scenario,Backend,WallSeconds,AppCpuSeconds,BackendCpuSeconds");
+        try
+        {
+            if (overhead is not null)
+            {
+                using var bare = (IDisposable)Activator.CreateInstance(Type("DesktopRecording"), Members,
+                    null, [region, false, false, null, null], null)!;
+                await MeasureCpu("bare", bare);
+                await ((Task)Call(bare, "FinishAsync")!).WaitAsync(timeout.Token);
+            }
+            await Sample("enter", false);
+            if (!measureOverhead) await Sample("global-shortcut", true);
+        }
+        finally { backdrop.Close(); }
+
+        async Task Sample(string route, bool shortcut)
+        {
+            await ((Task)Call(capture, "StartRecording", region, false, false, false, timeout.Token, false)!).WaitAsync(timeout.Token);
+            var recorder = (Window)Field(capture, "recorder");
+            CheckAffinity(recorder, 0x11);
+            var take = Field(capture, "recording");
+            var elapsedProperty = take.GetType().GetProperty("Elapsed", Members)!;
+            TimeSpan ReadElapsed() => (TimeSpan)elapsedProperty.GetValue(take)!;
+            await Task.Delay(500, timeout.Token);
+            if (overhead is not null) await MeasureCpu("with-ui", take);
+            var recorderButtons = Visuals(recorder).OfType<Button>().Where(button => button.IsVisible).ToArray();
+            var stop = recorderButtons.Single(button => System.Windows.Automation.AutomationProperties.GetName(button) == Text("IslandStopRecording"));
+            bool registered = false;
+            if (shortcut)
+            {
+                var hotkeys = Field(tray, "hotkeys");
+                var binding = ((System.Collections.IDictionary)Field(hotkeys, "bindings")).Values.Cast<object>()
+                    .Single(item => (string)item.GetType().GetProperty("Id", Members)!.GetValue(item)! == "capture.open");
+                var bindingType = binding.GetType();
+                registered = (bool)bindingType.GetProperty("Registered", Members)!.GetValue(binding)!;
+                if (!registered) throw new InvalidOperationException("The fixture's capture shortcut could not be registered.");
+                int nativeId = (int)bindingType.GetProperty("NativeId", Members)!.GetValue(binding)!;
+                var current = bindingType.GetProperty("Current", Members)!.GetValue(binding)!;
+                var key = (uint)current.GetType().GetProperty("Key")!.GetValue(current)!;
+                var modifiers = (uint)current.GetType().GetProperty("Modifiers")!.GetValue(current)!;
+                var source = (HwndSource)Field(hotkeys, "source");
+                SendMessage(source.Handle, 0x0312, new IntPtr(nativeId), new IntPtr((key << 16) | modifiers));
+            }
+            else
+            {
+                stop.Focus();
+                if (!stop.IsKeyboardFocused) throw new InvalidOperationException("The recording stop button did not receive keyboard focus.");
+                stop.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(stop), Environment.TickCount,
+                    Key.Enter) { RoutedEvent = Keyboard.PreviewKeyDownEvent });
+            }
+            using var transition = CancellationTokenSource.CreateLinkedTokenSource(timeout.Token);
+            transition.CancelAfter(TimeSpan.FromSeconds(9));
+            while (capture.GetType().GetProperty("LiveRecording", Members)!.GetValue(capture) is not null)
+                await Task.Delay(20, transition.Token);
+            var end = ReadElapsed();
+            await Task.Delay(200, timeout.Token);
+            var exportButton = Visuals(recorder).OfType<Button>().SingleOrDefault(button => button.IsVisible &&
+                Equals(button.Content, Text("RecordingExportAction")));
+            bool review = exportButton is not null;
+            bool reviewFocused = exportButton?.IsKeyboardFocused == true;
+            bool stopped = ReadElapsed() == end;
+            file.WriteLine(FormattableString.Invariant($"{route},True,{registered},{end.TotalMilliseconds:F1},{review},{reviewFocused},{stopped}"));
+            if (!review || (!shortcut && !reviewFocused) || !stopped || recorder.Height <= 105)
+                throw new InvalidOperationException("The stopped capture did not open its review controls with the expected keyboard focus.");
+            recorder.Close();
+            var sheet = recorder.OwnedWindows.Cast<Window>().Single();
+            var discard = Visuals(sheet).OfType<Button>().Single(button => Equals(button.Content, Text("DialogContinue")));
+            discard.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            while (recorder.IsVisible) await Task.Delay(20, timeout.Token);
+        }
+
+        async Task MeasureCpu(string name, object take)
+        {
+            using var app = Process.GetCurrentProcess();
+            var backend = (Process)Field(take, "video");
+            string backendName = backend.StartInfo.ArgumentList.Contains("gdigrab") ? "gdigrab" : "hardware";
+            await Task.Delay(1000, timeout.Token);
+            app.Refresh();
+            backend.Refresh();
+            var appBefore = app.TotalProcessorTime;
+            var backendBefore = backend.TotalProcessorTime;
+            long start = Stopwatch.GetTimestamp();
+            await Task.Delay(TimeSpan.FromSeconds(15), timeout.Token);
+            double seconds = Stopwatch.GetElapsedTime(start).TotalSeconds;
+            app.Refresh();
+            backend.Refresh();
+            overhead!.WriteLine(FormattableString.Invariant($"{name},{backendName},{seconds:F3},{(app.TotalProcessorTime - appBefore).TotalSeconds:F3},{(backend.TotalProcessorTime - backendBefore).TotalSeconds:F3}"));
+        }
+
+        static string Text(string key) => (string)Type("ShellStrings").GetMethod("Text", Members)!.Invoke(null, [key])!;
+    }
+
     private static async Task RecordOverlays(object capture, object island, string output)
     {
         const int width = 768, height = 272;
@@ -799,6 +911,9 @@ internal static class Program
 
     [DllImport("user32.dll")]
     private static extern bool GetWindowDisplayAffinity(IntPtr window, out uint affinity);
+
+    [DllImport("user32.dll", EntryPoint = "SendMessageW")]
+    private static extern IntPtr SendMessage(IntPtr window, uint message, IntPtr wParam, IntPtr lParam);
 
     private static async Task<int> InspectRecording(string ffmpeg, object take, int width, int height,
         Action<byte[]> inspect, CancellationToken cancellation)

@@ -96,7 +96,9 @@ internal sealed class TrayApp : IDisposable
             new FeatureRegistration(CleaningModeFeature.Id, Text("FeatureCleaningMode"), "Utilities", () => new CleaningModeFeature(input)),
             QuickRegistration(QuickSurface.Panel), QuickRegistration(QuickSurface.Radial), QuickRegistration(QuickSurface.Command),
             new FeatureRegistration(CaptureFeature.Id, Text("FirstRunCapture"), "Utilities",
-                () => new CaptureFeature(hotkeys, () => panelTarget, ActiveShelf, input, ShowRecordingSupport), Capability.ScreenCapture, Capability.Microphone),
+                () => new CaptureFeature(hotkeys, () => panelTarget, ActiveShelf, input, ShowRecordingSupport,
+                    IslandShowsRecording),
+                Capability.ScreenCapture, Capability.Microphone),
             new FeatureRegistration(MediaToolsFeature.Id, Text("FeatureMediaTools"), "Utilities", () => new MediaToolsFeature()),
             new FeatureRegistration(PackagesFeature.Id, Text("FeaturePackages"), "Utilities", () => new PackagesFeature()),
             new FeatureRegistration(CleanupFeature.Id, Text("FeatureCleaner"), "Utilities", () => new CleanupFeature(() => settings, Save)),
@@ -928,6 +930,7 @@ internal sealed class TrayApp : IDisposable
 
     private ScratchpadFeature? ActiveScratchpad() => features.Active(ScratchpadFeature.Id) as ScratchpadFeature;
     private CaptureFeature? ActiveCapture() => features.Active(CaptureFeature.Id) as CaptureFeature;
+    private bool IslandShowsRecording() => features.Active(DynamicIslandFeature.Id) is DynamicIslandFeature { ShowsRecordingPresence: true };
     private KeepAwakeFeature? ActiveKeepAwake() => features.Active(KeepAwakeFeature.Id) as KeepAwakeFeature;
     private QuickToolsFeature? ActiveCommandBar() => features.Active(QuickToolsFeature.Id(QuickSurface.Command)) as QuickToolsFeature;
     private DisplaysFeature? ActiveDisplays() => features.Active(DisplaysFeature.Id) as DisplaysFeature;

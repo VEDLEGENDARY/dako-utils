@@ -98,6 +98,7 @@ public sealed class WindowsTests(ITestOutputHelper output)
                     await CheckClipboardSaveWarningAsync();
                     await CheckClipboardWriteWarningAsync();
                     await CheckRecordingPresenceWithDialogAsync(theme);
+                    CheckRecordingMicrophoneCadence();
                     CheckPermissionGuideLifetime();
                     await CheckSpeedGaugeLifetimeAsync();
                     completion.SetResult();
@@ -449,6 +450,28 @@ public sealed class WindowsTests(ITestOutputHelper output)
             Dako.Theme.Environment.PreviewMotion(null);
             theme.Preview(3);
         }
+    }
+
+    private static void CheckRecordingMicrophoneCadence()
+    {
+        Action<TimeSpan>? advance = null;
+        var clock = new Dako.Core.FrameClock(callback => advance = callback, _ => advance = null);
+        using var overrideClock = MotionClock.UseDeterministicClock(clock);
+        int sampled = 0;
+        var presence = new RecordingPresence(() => { });
+        presence.Attach(() => TimeSpan.Zero, () => { sampled++; return 0; });
+        var host = new Window { Content = presence, Width = 220, Height = 100, ShowInTaskbar = false };
+        host.Show();
+        try
+        {
+            sampled = 0;
+            for (int frame = 0; frame < 120; frame++)
+                advance?.Invoke(TimeSpan.FromSeconds(frame / 120d));
+            Assert.InRange(sampled, 29, 31);
+            host.Hide();
+            Assert.Equal(0, clock.ClientCount);
+        }
+        finally { host.Close(); }
     }
 
     private static void CheckMotionModes(ComponentGallery gallery)
