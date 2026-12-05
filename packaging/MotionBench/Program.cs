@@ -197,6 +197,11 @@ internal static class Program
     private static async Task Run(object tray, string scenario, string ready, string profile)
     {
         var registry = Field(tray, "features");
+        if (scenario == "capture-keyboard")
+        {
+            await RecordCaptureKeyboard(ready);
+            return;
+        }
         if (scenario == "peak-meter-updates")
         {
             await RecordPeakMeterUpdates(ready);
@@ -682,6 +687,54 @@ internal static class Program
 
     private static void Place(Window window, System.Drawing.Rectangle bounds) =>
         Type("WindowStateHelper").GetMethod("PlacePhysical", Members)!.Invoke(null, [window, bounds]);
+
+    private static async Task RecordCaptureKeyboard(string output)
+    {
+        const int width = 192, height = 128, channels = 4;
+        var bounds = new System.Drawing.Rectangle(96, 160, width, height);
+        var source = Enumerable.Range(0, width * height * channels).Select(index => (byte)(index * 17 + index / 19)).ToArray();
+        var bitmap = BitmapSource.Create(width, height, 144, 144, PixelFormats.Bgra32, null, source, width * channels);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        var show = Type("ScreenSelection").GetMethod("Show", Members)!;
+        var capture = Start();
+        await Press(Key.Right, Key.Down, Key.Enter);
+        await capture.WaitAsync(timeout.Token);
+        var selection = capture.GetType().GetProperty("Result")!.GetValue(capture)
+            ?? throw new InvalidOperationException("Enter did not capture a selection.");
+        var captured = (System.Drawing.Rectangle)selection.GetType().GetProperty("Pixels")!.GetValue(selection)!;
+        var want = new System.Drawing.Rectangle(bounds.X + 73, bounds.Y + 49, 48, 32);
+        if (captured != want) throw new InvalidOperationException($"Keyboard selection captured {captured} instead of {want}.");
+        var cropped = (BitmapSource)selection.GetType().GetProperty("Image")!.GetValue(selection)!;
+        var actual = new byte[want.Width * want.Height * channels];
+        cropped.CopyPixels(actual, want.Width * channels, 0);
+        for (int y = 0; y < want.Height; y++)
+            if (!actual.AsSpan(y * want.Width * channels, want.Width * channels)
+                .SequenceEqual(source.AsSpan(((49 + y) * width + 73) * channels, want.Width * channels)))
+                throw new InvalidOperationException("The captured crop differed from the frozen source pixels.");
+
+        var canceled = Start();
+        await Press(Key.Escape);
+        await canceled.WaitAsync(timeout.Token);
+        if (canceled.GetType().GetProperty("Result")!.GetValue(canceled) is not null)
+            throw new InvalidOperationException("Escape returned a capture.");
+        File.WriteAllLines(output, ["Enter,Escape,CaptureExcluded,X,Y,Width,Height,BytesMatch",
+            $"True,True,True,{captured.X},{captured.Y},{captured.Width},{captured.Height},True"]);
+
+        Task Start() => (Task)show.Invoke(null, [bitmap, bounds, false, true, timeout.Token])!;
+
+        async Task Press(params Key[] keys)
+        {
+            var window = Application.Current.Windows.Cast<Window>().Last(view => view.IsVisible && view.ShowActivated);
+            CheckAffinity(window, 0x11);
+            var root = (Grid)window.Content;
+            await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Loaded);
+            root.Focus();
+            if (!root.IsKeyboardFocused) throw new InvalidOperationException("The selection overlay did not receive keyboard focus.");
+            foreach (var key in keys)
+                root.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(root), Environment.TickCount, key)
+                    { RoutedEvent = Keyboard.PreviewKeyDownEvent });
+        }
+    }
 
     private static async Task RecordStopRoutes(object tray, object capture, string output, bool measureOverhead)
     {

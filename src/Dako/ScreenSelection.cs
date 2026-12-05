@@ -22,6 +22,13 @@ internal static class ScreenSelection
         var bounds = display.Bounds;
         var screenshot = pointOnly ? ScreenCapture.Grab(bounds) : await GraphicsCapture.GrabDisplayAsync(display, cancellation);
         cancellation.ThrowIfCancellationRequested();
+        return await Show(screenshot, bounds, pointOnly, confirm, cancellation);
+    }
+
+    internal static async Task<ScreenSelectionResult?> Show(BitmapSource screenshot, Drawing.Rectangle bounds, bool pointOnly,
+        bool confirm, CancellationToken cancellation)
+    {
+        cancellation.ThrowIfCancellationRequested();
         var completed = new TaskCompletionSource<ScreenSelectionResult?>(TaskCreationOptions.RunContinuationsAsynchronously);
         var window = OverlayHost.Create(pointOnly ? "Pick a Color" : "Select an Area", true, 600, 350);
         OverlayHost.ExcludeFromCapture(window);
@@ -40,7 +47,7 @@ internal static class ScreenSelection
             Text = pointOnly ? "Click a pixel · Esc cancels" : "Drag to select · Esc cancels",
             Foreground = Dako.ThemeInk.Primary, Background = Dako.ThemeInk.Plate, Padding = new Thickness(8),
             Margin = new Thickness(10), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top,
-            IsHitTestVisible = false
+            IsHitTestVisible = false, TextWrapping = TextWrapping.Wrap
         };
         root.Children.Add(label);
         var loupe = pointOnly || confirm ? MakeMagnifier(guide, screenshot) : null;
@@ -48,14 +55,8 @@ internal static class ScreenSelection
         window.Content = root;
         void Done(Rect area)
         {
-            var width = Math.Max(1, root.ActualWidth);
-            var height = Math.Max(1, root.ActualHeight);
-            var hitX = Math.Clamp((int)(area.Left * bounds.Width / width), 0, bounds.Width - 1);
-            var hitY = Math.Clamp((int)(area.Top * bounds.Height / height), 0, bounds.Height - 1);
-            var right = Math.Clamp((int)Math.Ceiling(area.Right * bounds.Width / width), hitX + 1, bounds.Width);
-            var bottom = Math.Clamp((int)Math.Ceiling(area.Bottom * bounds.Height / height), hitY + 1, bounds.Height);
-            var pixels = new Int32Rect(hitX, hitY, pointOnly ? 1 : right - hitX, pointOnly ? 1 : bottom - hitY);
-            if (pointOnly || pixels.Width >= 6 && pixels.Height >= 6)
+            var pixels = ToPixels(area, root.RenderSize, bounds.Size, pointOnly);
+            if (!pixels.IsEmpty && (pointOnly || pixels.Width >= 6 && pixels.Height >= 6))
             {
                 completed.TrySetResult(Crop(screenshot, pixels, bounds.Location));
                 window.Close();
@@ -103,7 +104,10 @@ internal static class ScreenSelection
         window.PreviewKeyDown += (_, args) =>
         {
             if (args.Key == Key.Escape)
+            {
+                args.Handled = true;
                 window.Close();
+            }
         };
         window.Closed += (_, _) => completed.TrySetResult(null);
         using var close = cancellation.Register(() => window.Dispatcher.BeginInvoke(() =>
@@ -117,6 +121,27 @@ internal static class ScreenSelection
         return await completed.Task;
     }
 
+    internal static Int32Rect ToPixels(Rect area, Size viewport, Drawing.Size pixels, bool pointOnly = false)
+    {
+        if (area.IsEmpty || viewport.Width <= 0 || viewport.Height <= 0 || pixels.Width <= 0 || pixels.Height <= 0)
+            return Int32Rect.Empty;
+
+        double sx = pixels.Width / viewport.Width, sy = pixels.Height / viewport.Height;
+        int left = Math.Clamp((int)Math.Floor(Aligned(area.Left * sx)), 0, pixels.Width - 1);
+        int top = Math.Clamp((int)Math.Floor(Aligned(area.Top * sy)), 0, pixels.Height - 1);
+        if (pointOnly) return new Int32Rect(left, top, 1, 1);
+        int right = Math.Clamp((int)Math.Ceiling(Aligned(area.Right * sx)), left + 1, pixels.Width);
+        int bottom = Math.Clamp((int)Math.Ceiling(Aligned(area.Bottom * sy)), top + 1, pixels.Height);
+        return new Int32Rect(left, top, right - left, bottom - top);
+
+        // A pixel edge round-tripped through DIPs can pick up a tiny floating-point error.
+        static double Aligned(double edge)
+        {
+            double nearest = Math.Round(edge);
+            return Math.Abs(edge - nearest) < 1e-7 ? nearest : edge;
+        }
+    }
+
     internal static ScreenSelectionResult Crop(BitmapSource screenshot, Int32Rect pixels, Drawing.Point origin)
     {
         var result = new CroppedBitmap(screenshot, pixels);
@@ -124,14 +149,17 @@ internal static class ScreenSelection
         return new(result, new(origin.X + pixels.X, origin.Y + pixels.Y, pixels.Width, pixels.Height));
     }
 
-    private static Action<Point, double, double> MakeMagnifier(Canvas parent, BitmapSource screenshot)
+    internal static Action<Point, double, double> MakeMagnifier(Canvas parent, BitmapSource screenshot)
     {
         const int radius = 5;
         const int zoom = 10;
-        const int gridSize = (radius * 2 + 1) * zoom;
+        const int side = radius * 2 + 1;
+        const int stride = side * 4;
+        const int gridSize = side * zoom;
         var panel = new StackPanel { Background = Dako.ThemeInk.Plate, Visibility = Visibility.Hidden };
         var grid = new Canvas { Width = gridSize, Height = gridSize, ClipToBounds = true };
-        var pixels = new Image { Stretch = Stretch.Fill };
+        var sample = new WriteableBitmap(side, side, 96, 96, PixelFormats.Bgra32, null);
+        var pixels = new Image { Source = sample, Width = gridSize, Height = gridSize, Stretch = Stretch.Fill };
         RenderOptions.SetBitmapScalingMode(pixels, BitmapScalingMode.NearestNeighbor);
         grid.Children.Add(pixels);
         for (int i = zoom; i < gridSize; i += zoom)
@@ -148,7 +176,8 @@ internal static class ScreenSelection
         panel.Children.Add(value);
         parent.Children.Add(panel);
         var source = new FormatConvertedBitmap(screenshot, PixelFormats.Bgr32, null, 0);
-        var rgb = new byte[4];
+        var buffer = new byte[side * stride];
+        var sampleBounds = new Int32Rect(0, 0, side, side);
         int lastX = -1, lastY = -1;
 
         return (point, width, height) =>
@@ -163,13 +192,15 @@ internal static class ScreenSelection
             var top = Math.Max(0, y - radius);
             var crop = new Int32Rect(left, top, Math.Min(source.PixelWidth - 1, x + radius) - left + 1,
                 Math.Min(source.PixelHeight - 1, y + radius) - top + 1);
-            pixels.Source = new CroppedBitmap(source, crop);
-            pixels.Width = crop.Width * zoom;
-            pixels.Height = crop.Height * zoom;
-            Canvas.SetLeft(pixels, (radius + left - x) * zoom);
-            Canvas.SetTop(pixels, (radius + top - y) * zoom);
-            source.CopyPixels(new Int32Rect(x, y, 1, 1), rgb, 4, 0);
-            value.Text = $"#{rgb[2]:X2}{rgb[1]:X2}{rgb[0]:X2}";
+            int destination = (radius + top - y) * stride + (radius + left - x) * 4;
+            buffer.AsSpan().Clear();
+            source.CopyPixels(crop, buffer, stride, destination);
+            for (int row = 0; row < crop.Height; row++)
+                for (int column = 0; column < crop.Width; column++)
+                    buffer[destination + row * stride + column * 4 + 3] = 255;
+            sample.WritePixels(sampleBounds, buffer, stride, 0);
+            int middle = radius * stride + radius * 4;
+            value.Text = $"#{buffer[middle + 2]:X2}{buffer[middle + 1]:X2}{buffer[middle]:X2}";
             Canvas.SetLeft(panel, Math.Clamp(point.X + 18 > width - gridSize ? point.X - gridSize - 18 : point.X + 18,
                 0, Math.Max(0, width - gridSize)));
             Canvas.SetTop(panel, Math.Clamp(point.Y + 18 > height - gridSize - 20 ? point.Y - gridSize - 38 : point.Y + 18,

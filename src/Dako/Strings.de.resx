@@ -332,7 +332,7 @@
   <data name="CaptureRecordSystemAudio" xml:space="preserve"><value>Systemaudio aufnehmen</value></data>
   <data name="CaptureTrackClicks" xml:space="preserve"><value>Klicks für den Zoom erfassen</value></data>
   <data name="CaptureMoreTools" xml:space="preserve"><value>Weitere Aufnahmewerkzeuge…</value></data>
-  <data name="CaptureRegionConfirmHint" xml:space="preserve"><value>Ziehen zum Auswählen · Eingabe erfasst · Esc bricht ab</value></data>
+  <data name="CaptureRegionConfirmHint" xml:space="preserve"><value>Ziehen zum Auswählen · Pfeiltasten verschieben · Umschalt + Pfeiltasten ändern die Größe · Eingabe erfasst · Esc bricht ab</value></data>
   <data name="CapturePreviewTitle" xml:space="preserve"><value>Bildschirmfoto-Vorschau</value></data>
   <data name="CaptureEditScreenshot" xml:space="preserve"><value>Bildschirmfoto bearbeiten</value></data>
   <data name="CaptureDismissPreview" xml:space="preserve"><value>Bildschirmfoto-Vorschau schließen</value></data>

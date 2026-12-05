@@ -81,6 +81,8 @@ public sealed class WindowsTests(ITestOutputHelper output)
                     CheckQuitProtectionSettings();
                     CheckBluetoothSleepSettings();
                     CheckCaptureCrop();
+                    CheckCapturePixelNudges();
+                    CheckCaptureLoupeReusesBitmap();
                     CheckFirstRunChoices();
                     CheckSnippetEditor();
                     CheckIslandPages();
@@ -222,6 +224,72 @@ public sealed class WindowsTests(ITestOutputHelper output)
         var expected = Enumerable.Range(region.Y, region.Height)
             .SelectMany(row => source.Skip((row * width + region.X) * pixelSize).Take(region.Width * pixelSize));
         Assert.Equal(expected, actual);
+    }
+
+    private static void CheckCapturePixelNudges()
+    {
+        var physical = new System.Drawing.Rectangle(-3840, -80, 3840, 2160);
+        var viewport = new Size(2560, 1440);
+        var root = new Grid();
+        var guide = new Canvas();
+        var box = new System.Windows.Shapes.Rectangle();
+        root.Children.Add(guide);
+        guide.Children.Add(box);
+        var selection = new CaptureRegion(root, guide, box, physical, _ => { });
+        root.Measure(viewport);
+        root.Arrange(new Rect(viewport));
+
+        Assert.True(selection.Nudge(System.Windows.Input.Key.Right, resize: false));
+        Assert.True(selection.Nudge(System.Windows.Input.Key.Down, resize: false));
+        Assert.Equal(new Int32Rect(1441, 811, 960, 540), SelectedPixels());
+        Assert.True(selection.Nudge(System.Windows.Input.Key.Right, resize: true));
+        Assert.True(selection.Nudge(System.Windows.Input.Key.Up, resize: true));
+        Assert.Equal(new Int32Rect(1441, 811, 961, 539), SelectedPixels());
+        Assert.False(selection.Nudge(System.Windows.Input.Key.Escape, resize: false));
+        Assert.Equal(new Int32Rect(15, 15, 16, 16), ScreenSelection.ToPixels(new Rect(10.1, 10.1, 10, 10), viewport, physical.Size));
+
+        Int32Rect SelectedPixels() => ScreenSelection.ToPixels(
+            new Rect(Canvas.GetLeft(box), Canvas.GetTop(box), box.Width, box.Height), viewport, physical.Size);
+    }
+
+    private static void CheckCaptureLoupeReusesBitmap()
+    {
+        const int width = 16, height = 12;
+        var raw = new byte[width * height * 4];
+        for (int y = 0; y < height; y++)
+            for (int x = 0; x < width; x++)
+            {
+                int pixel = (y * width + x) * 4;
+                raw[pixel] = (byte)(x * 4);
+                raw[pixel + 1] = (byte)(y * 8);
+                raw[pixel + 2] = 0x32;
+                raw[pixel + 3] = 255;
+            }
+        var source = BitmapSource.Create(width, height, 96, 96, PixelFormats.Bgra32, null, raw, width * 4);
+        var guide = new Canvas();
+        var move = ScreenSelection.MakeMagnifier(guide, source);
+        var panel = Assert.Single(guide.Children.OfType<StackPanel>());
+        var image = Assert.Single(Assert.IsType<Canvas>(panel.Children[0]).Children.OfType<Image>());
+        var sample = Assert.IsType<WriteableBitmap>(image.Source);
+        move(new Point(8, 6), width, height);
+        Assert.Equal(new byte[] { 32, 48, 0x32, 255 }, Pixel(5, 5));
+        Assert.Equal(255, Pixel(0, 0)[3]);
+        move(new Point(0, 0), width, height);
+        Assert.Same(sample, image.Source);
+        Assert.Equal(new byte[] { 0, 0, 0x32, 255 }, Pixel(5, 5));
+        Assert.Equal(0, Pixel(0, 0)[3]);
+        Assert.Equal("#320000", Assert.IsType<TextBlock>(panel.Children[1]).Text);
+        move(new Point(15, 11), width, height);
+        Assert.Same(sample, image.Source);
+        Assert.Equal(new byte[] { 60, 88, 0x32, 255 }, Pixel(5, 5));
+        Assert.Equal(0, Pixel(10, 10)[3]);
+
+        byte[] Pixel(int x, int y)
+        {
+            var bytes = new byte[4];
+            sample.CopyPixels(new Int32Rect(x, y, 1, 1), bytes, 4, 0);
+            return bytes;
+        }
     }
 
     private static void CheckPermissionGuideLifetime()

@@ -103,7 +103,13 @@ internal sealed class CaptureRegion
         root.LostMouseCapture += (_, _) => origin = null;
         root.PreviewKeyDown += (_, args) =>
         {
-            if (args.Key == Key.Enter)
+            var modifiers = Keyboard.Modifiers;
+            if (root.IsKeyboardFocused && (modifiers is ModifierKeys.None or ModifierKeys.Shift) &&
+                Nudge(args.Key, modifiers == ModifierKeys.Shift))
+            {
+                args.Handled = true;
+            }
+            else if (args.Key == Key.Enter)
             {
                 Capture();
                 args.Handled = true;
@@ -118,7 +124,45 @@ internal sealed class CaptureRegion
         DrawGuide();
     }
 
-    private bool IsValid => !current.IsEmpty && current.Width >= 6 && current.Height >= 6;
+    private const int MinimumPixels = 6;
+    private Int32Rect SelectionPixels => ScreenSelection.ToPixels(current, root.RenderSize, physical.Size);
+    private bool IsValid => IsLargeEnough(SelectionPixels);
+
+    private static bool IsLargeEnough(Int32Rect pixels) => pixels.Width >= MinimumPixels && pixels.Height >= MinimumPixels;
+
+    internal bool Nudge(Key key, bool resize)
+    {
+        var (dx, dy) = key switch
+        {
+            Key.Left => (-1, 0), Key.Right => (1, 0), Key.Up => (0, -1), Key.Down => (0, 1), _ => (0, 0)
+        };
+        if ((dx == 0 && dy == 0) || origin is not null || root.ActualWidth <= 0 || root.ActualHeight <= 0 ||
+            physical.Width < MinimumPixels || physical.Height < MinimumPixels) return false;
+
+        var pixels = SelectionPixels;
+        if (!IsLargeEnough(pixels))
+        {
+            int w = Math.Max(MinimumPixels, physical.Width / 4), h = Math.Max(MinimumPixels, physical.Height / 4);
+            pixels = new Int32Rect((physical.Width - w) / 2, (physical.Height - h) / 2, w, h);
+        }
+        if (resize)
+        {
+            pixels.Width = Math.Clamp(pixels.Width + dx, MinimumPixels, physical.Width - pixels.X);
+            pixels.Height = Math.Clamp(pixels.Height + dy, MinimumPixels, physical.Height - pixels.Y);
+        }
+        else
+        {
+            pixels.X = Math.Clamp(pixels.X + dx, 0, physical.Width - pixels.Width);
+            pixels.Y = Math.Clamp(pixels.Y + dy, 0, physical.Height - pixels.Height);
+        }
+
+        double sx = root.ActualWidth / physical.Width, sy = root.ActualHeight / physical.Height;
+        current = new Rect(pixels.X * sx, pixels.Y * sy, pixels.Width * sx, pixels.Height * sy);
+        pointer = new Point((pixels.X + pixels.Width - .5) * sx, (pixels.Y + pixels.Height - .5) * sy);
+        loupe?.Invoke(pointer, root.ActualWidth, root.ActualHeight);
+        DrawGuide();
+        return true;
+    }
 
     private void UpdateCapturePalette()
     {
@@ -294,7 +338,8 @@ internal sealed class CaptureRegion
             outline.Width = current.Width;
             outline.Height = current.Height;
         }
-        bool valid = IsValid;
+        var pixels = SelectionPixels;
+        bool valid = IsLargeEnough(pixels);
         capture.IsEnabled = valid;
         size.Visibility = valid ? Visibility.Visible : Visibility.Collapsed;
         for (int i = 0; i < handles.Length; i++)
@@ -307,9 +352,7 @@ internal sealed class CaptureRegion
             Canvas.SetTop(handle, point.Y - 5);
         }
         if (!valid) return;
-        int width = (int)Math.Round(current.Width * physical.Width / Math.Max(1, root.ActualWidth));
-        int height = (int)Math.Round(current.Height * physical.Height / Math.Max(1, root.ActualHeight));
-        dimensions.Update($"{width} × {height}", countsDown: false);
+        dimensions.Update($"{pixels.Width} × {pixels.Height}", countsDown: false);
         SetAxis(bubbleX, Math.Clamp(pointer.X + 12, 0, Math.Max(0, root.ActualWidth - 112)), moving);
         SetAxis(bubbleY, Math.Clamp(pointer.Y - 25, 0, Math.Max(0, root.ActualHeight - 25)), moving);
     }

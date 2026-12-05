@@ -332,7 +332,7 @@
   <data name="CaptureRecordSystemAudio" xml:space="preserve"><value>Record System Audio</value></data>
   <data name="CaptureTrackClicks" xml:space="preserve"><value>Track Clicks for Zoom</value></data>
   <data name="CaptureMoreTools" xml:space="preserve"><value>More Capture Tools…</value></data>
-  <data name="CaptureRegionConfirmHint" xml:space="preserve"><value>Drag to select · Enter captures · Esc cancels</value></data>
+  <data name="CaptureRegionConfirmHint" xml:space="preserve"><value>Drag to select · Arrows move · Shift + arrows resize · Enter captures · Esc cancels</value></data>
   <data name="CapturePreviewTitle" xml:space="preserve"><value>Screenshot Preview</value></data>
   <data name="CaptureEditScreenshot" xml:space="preserve"><value>Edit screenshot</value></data>
   <data name="CaptureDismissPreview" xml:space="preserve"><value>Dismiss screenshot preview</value></data>
