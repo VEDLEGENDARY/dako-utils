@@ -2,7 +2,6 @@
 # Theme definitions and ScreenshotEditor pixel processing are excluded.
 2 CaptureFeature.cs
 1 IslandCalendar.cs
-1 IslandCalendarCard.cs
 1 IslandMedia.cs
 1 ShelfFeature.cs
-2 SystemMonitorFeature.cs
+1 SystemMonitorFeature.cs

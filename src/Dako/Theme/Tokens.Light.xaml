@@ -51,6 +51,8 @@
         <GradientStop Color="#33FFFFFF" Offset="1"/>
     </LinearGradientBrush>
     <SolidColorBrush x:Key="Data.Cpu" Color="#225875"/>
+    <SolidColorBrush x:Key="TrayGauge.Plate" Color="#F2F2F4" po:Freeze="True"/>
+    <SolidColorBrush x:Key="TrayGauge.Fill" Color="#005B91" po:Freeze="True"/>
     <SolidColorBrush x:Key="Data.Gpu" Color="#653E89"/>
     <SolidColorBrush x:Key="Data.Memory" Color="#235D3C"/>
     <SolidColorBrush x:Key="Data.Network" Color="#665010"/>

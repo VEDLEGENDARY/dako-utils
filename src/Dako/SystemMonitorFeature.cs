@@ -30,16 +30,19 @@ internal sealed class SystemMonitorFeature(Func<AppSettings> readSettings, Actio
     private readonly Dictionary<Action<SystemReading>, MetricDemand> islandViews = [];
     private Drawing.Icon? monitorIcon;
     private (TrayMetric Metric, int Level, int Percent) currentBadge;
+    private (Color Plate, Color Fill)? currentBadgeColors;
 
     public void Start()
     {
         running = true;
+        Theme.ThemeService.PaletteChanged += RefreshTray;
         Schedule();
     }
 
     public void Dispose()
     {
         running = false;
+        Theme.ThemeService.PaletteChanged -= RefreshTray;
         nextSample?.Dispose();
         nextSample = null;
         speed.Dispose();
@@ -63,10 +66,7 @@ internal sealed class SystemMonitorFeature(Func<AppSettings> readSettings, Actio
 
     public void SettingsChanged()
     {
-        if (SelectedMetric(readSettings()) == TrayMetric.Off)
-            RestoreTray();
-        else if (history.TryPeek(out _))
-            UpdateTray(history.Last());
+        RefreshTray();
         if (!readSettings().MonitorAlerts)
             alerts.Clear();
         foreach (var view in visibleViews.ToArray())
@@ -77,6 +77,12 @@ internal sealed class SystemMonitorFeature(Func<AppSettings> readSettings, Actio
         if (history.Count > 0)
             foreach (var render in islandViews.Keys.ToArray()) render(history.Last());
         Schedule();
+    }
+
+    private void RefreshTray()
+    {
+        if (SelectedMetric(readSettings()) == TrayMetric.Off) RestoreTray();
+        else if (history.Count > 0) UpdateTray(history.Last());
     }
 
     private MetricDemand Demand()
@@ -205,33 +211,38 @@ internal sealed class SystemMonitorFeature(Func<AppSettings> readSettings, Actio
             ? (int)Math.Clamp(Math.Round(reading / 5) * 5, 0, 100)
             : -1;
         var percent = level >= 0 ? (int)Math.Clamp(Math.Round(value!.Value), 0, 100) : -1;
-        if (currentBadge == (metric, level, percent))
+        (Color Plate, Color Fill)? colors = level >= 0 ? TrayGaugeColors() : null;
+        if (currentBadge == (metric, level, percent) && currentBadgeColors == colors)
             return;
 
-        if (level < 0)
+        if (colors is not { } gaugeColors)
         {
             ReplaceTray(null, $"{Program.AppName} • {name} unavailable");
             currentBadge = (metric, level, percent);
+            currentBadgeColors = null;
             return;
         }
         var tooltip = $"{Program.AppName} • {name} {percent}%";
-        if (currentBadge.Metric == metric && currentBadge.Level == level)
+        if (currentBadge.Metric == metric && currentBadge.Level == level && currentBadgeColors == gaugeColors)
         {
             setTray(monitorIcon, tooltip);
             currentBadge = (metric, level, percent);
             return;
         }
-        ReplaceTray(CreateTrayGauge(level), tooltip);
+        ReplaceTray(CreateTrayGauge(level, gaugeColors), tooltip);
         currentBadge = (metric, level, percent);
+        currentBadgeColors = gaugeColors;
     }
 
-    internal static Drawing.Icon CreateTrayGauge(int level)
+    internal static (Color Plate, Color Fill) TrayGaugeColors() => (ThemeInk.Color("TrayGauge.Plate"), ThemeInk.Color("TrayGauge.Fill"));
+
+    internal static Drawing.Icon CreateTrayGauge(int level, (Color Plate, Color Fill) colors)
     {
         using var bitmap = new Drawing.Bitmap(32, 32);
         using var canvas = Drawing.Graphics.FromImage(bitmap);
         canvas.Clear(Drawing.Color.Transparent);
-        using var background = new Drawing.SolidBrush(Drawing.Color.FromArgb(220, 28, 29, 35));
-        using var gauge = new Drawing.SolidBrush(Drawing.Color.FromArgb(130, 227, 255));
+        using var background = new Drawing.SolidBrush(ToDrawing(colors.Plate));
+        using var gauge = new Drawing.SolidBrush(ToDrawing(colors.Fill));
         canvas.FillEllipse(background, 0, 0, 32, 32);
         var height = (int)Math.Round(level / 5d);
         canvas.FillRectangle(gauge, 11, 25 - height, 10, Math.Max(2, height));
@@ -242,6 +253,8 @@ internal sealed class SystemMonitorFeature(Func<AppSettings> readSettings, Actio
             return (Drawing.Icon)raw.Clone();
         }
         finally { DestroyIcon(handle); }
+
+        static Drawing.Color ToDrawing(Color color) => Drawing.Color.FromArgb(color.A, color.R, color.G, color.B);
     }
 
     private void RestoreTray()
@@ -250,6 +263,7 @@ internal sealed class SystemMonitorFeature(Func<AppSettings> readSettings, Actio
             return;
         ReplaceTray(null, Program.AppName);
         currentBadge = default;
+        currentBadgeColors = null;
     }
 
     private void ReplaceTray(Drawing.Icon? icon, string tooltip)

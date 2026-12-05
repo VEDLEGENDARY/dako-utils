@@ -8,6 +8,7 @@ internal sealed class ThemeService : IDisposable
 {
     private static bool useBlueAccent;
     private static event Action? AccentPreferenceChanged;
+    internal static event Action? PaletteChanged;
     private readonly Application app;
     private readonly ResourceDictionary dark = Load("Theme/Tokens.Dark.xaml");
     private readonly ResourceDictionary light = Load("Theme/Tokens.Light.xaml");
@@ -116,10 +117,13 @@ internal sealed class ThemeService : IDisposable
         Override(Frozen(contrast.Control), "Island.Wash.Subtle", "Island.Wash.Active");
         Override(Frozen(contrast.Highlight), "Island.DropSurface", "Island.DropAccent", "Island.Wash.Guide");
         Override(Frozen(contrast.Text), "Data.Cpu", "Data.Gpu", "Data.Memory", "Data.Network", "Data.Disk");
+        Override(Frozen(contrast.Window), "TrayGauge.Plate");
+        Override(Frozen(contrast.Text), "TrayGauge.Fill");
         resources["ShellSurface"] = resources["Glass.PlateSolid"];
         resources["ShellForeground"] = resources["Label.Primary"];
         resources["ShellMuted"] = resources["Label.Secondary"];
         resources["ShellOverlay"] = resources["SystemMenuSurface"];
+        PaletteChanged?.Invoke();
 
         void Override(Brush brush, params string[] keys)
         {

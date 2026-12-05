@@ -229,28 +229,31 @@ internal sealed class IslandSystemView : Panel
 
     private sealed class LevelMeter : FrameworkElement
     {
-        private static readonly Brush Track = Brush(Dako.ThemeInk.Color("Island.Wash.Active"));
-        private static readonly Color Normal = Dako.ThemeInk.Color("Island.Label");
-        private static readonly Color Alert = Dako.ThemeInk.Color("Status.Warning");
+        private static readonly DependencyProperty TrackProperty = DependencyProperty.Register(
+            "Track", typeof(Brush), typeof(LevelMeter), new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
         private readonly ColorSpring ink;
         private readonly SpringDriver motion;
         private readonly SpringDriver peak;
         private double target;
+        private bool alert;
 
         internal LevelMeter()
         {
             Height = 5;
             IsHitTestVisible = false;
-            ink = new ColorSpring(this, Normal);
+            SetResourceReference(TrackProperty, "Island.Wash.Active");
+            ink = new ColorSpring(this, ThemeInk.Color("Island.Label"));
             motion = new SpringDriver(0, Tokens.Tap, _ => InvalidateVisual(), .002);
             peak = new SpringDriver(0, Tokens.Settle, _ => InvalidateVisual(), .002);
-            Unloaded += (_, _) => Stop();
+            Loaded += (_, _) => { Theme.ThemeService.PaletteChanged += RefreshInk; RefreshInk(); };
+            Unloaded += (_, _) => { Theme.ThemeService.PaletteChanged -= RefreshInk; Stop(); };
             IsVisibleChanged += (_, _) => { if (!IsVisible) Stop(); };
         }
 
         internal void Set(double value, bool alert)
         {
-            ink.Retarget(alert ? Alert : Normal);
+            this.alert = alert;
+            RefreshInk();
             value = Math.Clamp(value, 0, 1);
             if (target == value) return;
             bool rise = value > target;
@@ -271,15 +274,11 @@ internal sealed class IslandSystemView : Panel
             peak.SnapTo(target);
         }
 
-        private static SolidColorBrush Brush(Color color)
-        {
-            var brush = new SolidColorBrush(color);
-            brush.Freeze();
-            return brush;
-        }
+        private void RefreshInk() => ink.Retarget(ThemeInk.Color(alert ? "Status.Warning" : "Island.Label"));
+
         protected override void OnRender(DrawingContext context)
         {
-            context.DrawRoundedRectangle(Track, null, new Rect(0, 0, ActualWidth, 5), 2.5, 2.5);
+            context.DrawRoundedRectangle((Brush?)GetValue(TrackProperty), null, new Rect(0, 0, ActualWidth, 5), 2.5, 2.5);
             double level = Math.Clamp(motion.Value, 0, 1);
             double width = Math.Min(ActualWidth, Math.Max(level > 0 ? 5 : 0, ActualWidth * level));
             if (width > 0) context.DrawRoundedRectangle(ink.Brush, null,

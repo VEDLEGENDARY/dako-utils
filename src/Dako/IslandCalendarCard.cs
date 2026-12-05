@@ -21,17 +21,27 @@ internal sealed partial class IslandCalendarCard : Button
         bool ongoing = !item.AllDay && item.Start <= now && item.End > now;
         bool ended = (item.End ?? item.Start) <= now;
         var color = item.CalendarColor;
-        if (SystemParameters.HighContrast)
+        var eventInk = Frozen(color);
+        var eventPlate = Frozen(color with { A = (byte)Math.Round(color.A * (ongoing ? .2 : .1)) });
+        UpdatePalette();
+        Loaded += (_, _) => { Theme.ThemeService.PaletteChanged += UpdatePalette; UpdatePalette(); };
+        Unloaded += (_, _) => Theme.ThemeService.PaletteChanged -= UpdatePalette;
+
+        void UpdatePalette()
         {
-            SetResourceReference(BackgroundProperty, "Island.Body");
-            SetResourceReference(BorderBrushProperty, "Focus.Stroke");
+            if (Theme.Environment.ContrastActive)
+            {
+                SetResourceReference(BackgroundProperty, "Island.Body");
+                SetResourceReference(BorderBrushProperty, "Focus.Stroke");
+                CalendarColor.SetResourceReference(Border.BackgroundProperty, "Focus.Stroke");
+            }
+            else
+            {
+                Background = eventPlate;
+                SetResourceReference(BorderBrushProperty, ongoing ? "Island.StateHover" : "Island.TileStroke");
+                CalendarColor.Background = eventInk;
+            }
         }
-        else
-        {
-            Background = Frozen(Color.FromArgb((byte)Math.Round(color.A * (ongoing ? .2 : .1)), color.R, color.G, color.B));
-            SetResourceReference(BorderBrushProperty, ongoing ? "Island.StateHover" : "Island.TileStroke");
-        }
-        CalendarColor.Background = Frozen(color);
 
         var state = ongoing ? Text("IslandCalendarOngoing") : next ? Text("IslandCalendarNext") : string.Empty;
         StateText.Text = state;

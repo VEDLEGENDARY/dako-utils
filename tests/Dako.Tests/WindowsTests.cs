@@ -68,6 +68,8 @@ public sealed class WindowsTests(ITestOutputHelper output)
                     Assert.Equal(Visibility.Visible, check.Visibility);
                     Assert.Equal(32, choice.MinHeight);
                     CheckMotionModes(gallery);
+                    CheckTrayGaugePalette(theme);
+                    await CheckIslandActivityColorsAsync(theme);
                     CheckPeakMeterRetainsItsRail();
                     MotionVisualChecks.Verify(theme);
                     CheckDisplayProjection();
@@ -209,6 +211,73 @@ public sealed class WindowsTests(ITestOutputHelper output)
         }
 
         static int Pixel(byte[] pixels, int x) => BitConverter.ToInt32(pixels, (4 * 80 + x) * 4);
+    }
+
+    private static void CheckTrayGaugePalette(Dako.Theme.ThemeService theme)
+    {
+        try
+        {
+            var palettes = new List<(Color Plate, Color Fill)>();
+            foreach (int appearance in new[] { 1, 2, 3 })
+            {
+                theme.Preview(appearance);
+                var colors = SystemMonitorFeature.TrayGaugeColors();
+                palettes.Add(colors);
+                using var icon = SystemMonitorFeature.CreateTrayGauge(80, colors);
+                using var bitmap = icon.ToBitmap();
+                Assert.Equal(Packed(colors.Plate), bitmap.GetPixel(5, 16).ToArgb());
+                Assert.Equal(Packed(colors.Fill), bitmap.GetPixel(16, 16).ToArgb());
+                double plate = Luminance(colors.Plate), fill = Luminance(colors.Fill);
+                Assert.True((Math.Max(plate, fill) + .05) / (Math.Min(plate, fill) + .05) >= 4.5);
+            }
+            Assert.NotEqual(palettes[0].Plate, palettes[1].Plate);
+            Assert.NotEqual(palettes[0].Fill, palettes[1].Fill);
+            Assert.Equal((Colors.Black, Colors.White), palettes[2]);
+        }
+        finally { theme.Preview(3); }
+
+        static int Packed(Color color) => color.A << 24 | color.R << 16 | color.G << 8 | color.B;
+        static double Luminance(Color color) => .2126 * color.ScR + .7152 * color.ScG + .0722 * color.ScB;
+    }
+
+    private static async Task CheckIslandActivityColorsAsync(Dako.Theme.ThemeService theme)
+    {
+        var now = new DateTime(2026, 12, 2, 14, 0, 0);
+        var item = new IslandAppointment(now.AddHours(-1), now.AddHours(1), false, "Event", now.Date)
+            { CalendarColor = Colors.Magenta };
+        theme.Preview(2);
+        var calendar = new IslandCalendarCard(item, now, false, () => { });
+        var sample = Assert.IsType<Card>(FeaturePreview.TrayGauge(TrayMetric.Cpu, "CPU", 40));
+        var image = Assert.Single(Assert.IsType<StackPanel>(sample.Child).Children.OfType<Image>());
+        var content = new StackPanel { Children = { calendar, sample } };
+        var host = new Window { Content = content, Width = 280, Height = 220, ShowInTaskbar = false };
+        host.Show();
+        try
+        {
+            await Dispatcher.Yield(DispatcherPriority.Loaded);
+            var accent = Assert.IsType<Border>(calendar.FindName("CalendarColor"));
+            Assert.Equal(Colors.Magenta, Assert.IsType<SolidColorBrush>(accent.Background).Color);
+            var ordinaryClock = Assert.IsType<SolidColorBrush>(IslandCompactCalendar.ClockInk(true)).Color;
+            var light = image.Source;
+            theme.Preview(1);
+            Assert.NotSame(light, image.Source);
+
+            theme.Preview(3);
+            Assert.Equal(Colors.Black, Assert.IsType<SolidColorBrush>(calendar.Background).Color);
+            Assert.Equal(Colors.White, Assert.IsType<SolidColorBrush>(accent.Background).Color);
+            var contrastClock = Assert.IsType<SolidColorBrush>(IslandCompactCalendar.ClockInk(true)).Color;
+            Assert.Equal(Colors.White, contrastClock);
+            Assert.NotEqual(ordinaryClock, contrastClock);
+            var contrast = image.Source;
+            host.Hide();
+            theme.Preview(2);
+            Assert.Same(contrast, image.Source);
+            host.Show();
+            await Dispatcher.Yield(DispatcherPriority.Loaded);
+            Assert.NotSame(contrast, image.Source);
+            Assert.Equal(Colors.Magenta, Assert.IsType<SolidColorBrush>(accent.Background).Color);
+        }
+        finally { host.Close(); theme.Preview(3); }
     }
 
     private static void CheckCaptureCrop()

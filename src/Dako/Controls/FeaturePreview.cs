@@ -42,10 +42,29 @@ internal static class FeaturePreview
         var row = new StackPanel { Orientation = Orientation.Horizontal };
         if (metric != TrayMetric.Off)
         {
-            using var icon = SystemMonitorFeature.CreateTrayGauge(sample);
-            var image = Imaging.CreateBitmapSourceFromHIcon(icon.Handle, Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions());
-            image.Freeze();
-            row.Children.Add(new Image { Source = image, Width = 24, Height = 24, Margin = new Thickness(0, 0, 8, 0) });
+            var image = new Image { Width = 24, Height = 24, Margin = new Thickness(0, 0, 8, 0) };
+            (Color Plate, Color Fill)? rendered = null;
+            row.Children.Add(image);
+            RefreshIcon();
+            row.Loaded += (_, _) => { Theme.ThemeService.PaletteChanged += RefreshWhenVisible; RefreshWhenVisible(); };
+            row.Unloaded += (_, _) => Theme.ThemeService.PaletteChanged -= RefreshWhenVisible;
+            row.IsVisibleChanged += (_, _) => RefreshWhenVisible();
+
+            void RefreshWhenVisible()
+            {
+                if (row.IsLoaded && row.IsVisible) RefreshIcon();
+            }
+
+            void RefreshIcon()
+            {
+                var colors = SystemMonitorFeature.TrayGaugeColors();
+                if (rendered == colors) return;
+                using var icon = SystemMonitorFeature.CreateTrayGauge(sample, colors);
+                var preview = Imaging.CreateBitmapSourceFromHIcon(icon.Handle, Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions());
+                preview.Freeze();
+                image.Source = preview;
+                rendered = colors;
+            }
         }
         row.Children.Add(UtilityUi.Text(label));
         return new Card { Child = row };

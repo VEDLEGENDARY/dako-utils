@@ -6,6 +6,7 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Media;
+using Dako.Icons;
 using static Dako.ShellStrings;
 
 namespace Dako;
@@ -13,8 +14,7 @@ namespace Dako;
 internal sealed class IslandCompactAwake : Button
 {
     private const double CameraPadding = 6;
-    private static readonly Brush Yellow = Dako.ThemeInk.Brush("Status.Warning");
-    private readonly TextBlock reading = new() { FontSize = 16, FontWeight = FontWeights.Medium, Foreground = Yellow };
+    private readonly TextBlock reading = new() { FontSize = 16, FontWeight = FontWeights.Medium };
     private readonly double cupWidth;
     private readonly double readingInset;
     private (string Value, bool Conditional, string Culture, double Dpi)? displayed;
@@ -30,21 +30,14 @@ internal sealed class IslandCompactAwake : Button
         body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(cameraWidth) });
         body.ColumnDefinitions.Add(new ColumnDefinition());
 
-        var cup = IslandControlTile.Icon("awake", Yellow);
-        if (cup.Source is DrawingImage source)
-        {
-            var drawing = (DrawingGroup)source.Drawing.Clone();
-            ((GeometryDrawing)drawing.Children[0]).Brush = Yellow;
-            drawing.Freeze();
-            cup.Source = new DrawingImage(drawing);
-        }
-        cup.Width = cup.Height = 20;
+        var cup = IconRegistry.Create(Icon.Coffee, 20, "Status.Warning");
         cup.HorizontalAlignment = HorizontalAlignment.Left;
         cup.Margin = new Thickness(inset(20, 10), 0, 0, 0);
         cupWidth = cup.Width + cup.Margin.Left;
         body.Children.Add(cup);
 
         Typography.SetNumeralAlignment(reading, FontNumeralAlignment.Tabular);
+        reading.SetResourceReference(TextBlock.ForegroundProperty, "Status.Warning");
         readingInset = inset(16 * .72, 0);
         var fit = new Viewbox
         {
@@ -76,7 +69,7 @@ internal sealed class IslandCompactAwake : Button
         var face = new Typeface(FontFamily, FontStyle, FontWeights.Medium, FontStretch);
         string shape = string.Concat(value.Select(character => char.IsDigit(character) ? '0' : character));
         double width = new FormattedText(shape, CultureInfo.CurrentUICulture, FlowDirection, face,
-            reading.FontSize, Yellow, dpi).WidthIncludingTrailingWhitespace;
+            reading.FontSize, reading.Foreground, dpi).WidthIncludingTrailingWhitespace;
         preferredWing = Math.Clamp(Math.Ceiling(Math.Max(width + readingInset, cupWidth) + CameraPadding), 44, 64);
         return preferredWing;
     }

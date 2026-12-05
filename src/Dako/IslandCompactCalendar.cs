@@ -12,7 +12,6 @@ namespace Dako;
 
 internal sealed class IslandCompactCalendar : Grid
 {
-    private static readonly Brush Mint = Dako.ThemeInk.Brush("Status.Success");
     private readonly ColumnDefinition center = new();
     private readonly ColumnDefinition trailing = new();
     private readonly double centerWidth;
@@ -85,7 +84,7 @@ internal sealed class IslandCompactCalendar : Grid
         StrokeThickness = .5, Margin = new Thickness(0, 0, gap, 0)
     };
 
-    internal static Brush ClockInk(bool ongoing) => ongoing ? Mint : Dako.ThemeInk.Island;
+    internal static Brush ClockInk(bool ongoing) => ongoing ? Dako.ThemeInk.Brush("Status.Success") : Dako.ThemeInk.Island;
 
     internal static string ClockValue(IslandCalendarCountdown countdown, DateTime now)
     {
