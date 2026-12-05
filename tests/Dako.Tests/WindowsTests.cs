@@ -81,6 +81,7 @@ public sealed class WindowsTests(ITestOutputHelper output)
                     CheckSettingsRows();
                     CheckInputSettings();
                     CheckQuitProtectionSettings();
+                    CheckQuitHoldRingMotion(theme);
                     CheckBluetoothSleepSettings();
                     CheckCaptureCrop();
                     CheckCapturePixelNudges();
@@ -952,6 +953,56 @@ public sealed class WindowsTests(ITestOutputHelper output)
         target.SelectedIndex = 0;
         Assert.False(settings.QuitProtectionAppModes.ContainsKey(executable));
         Assert.Contains(executable, settings.ProtectedApps);
+    }
+
+    private static void CheckQuitHoldRingMotion(Dako.Theme.ThemeService theme)
+    {
+        Assert.True(QuitProtectionFeature.BreaksHoldModifier(0x73, 0xA4, true));
+        Assert.False(QuitProtectionFeature.BreaksHoldModifier(0x73, 0xA4, false));
+        Assert.True(QuitProtectionFeature.BreaksHoldModifier(0x73, 0xA2, false));
+        Assert.True(QuitProtectionFeature.BreaksHoldModifier(0x57, 0xA3, true));
+        Assert.True(QuitProtectionFeature.BreaksHoldModifier(0x57, 0xA1, false));
+        Assert.False(QuitProtectionFeature.BreaksHoldModifier(0x57, 0x41, false));
+        theme.Preview(1);
+        Action<TimeSpan>? advance = null;
+        var clock = new Dako.Core.FrameClock(callback => advance = callback, _ => advance = null);
+        using var clockScope = MotionClock.UseDeterministicClock(clock);
+        try
+        {
+            Dako.Theme.Environment.PreviewMotion(MotionLevel.Full);
+            var ring = new QuitHoldRing(null);
+            ring.SetProgress(.6);
+            int closed = 0;
+            ring.End(completed: false, () => closed++);
+            if (Dako.Theme.Environment.ContrastActive)
+            {
+                Assert.Equal(1, closed);
+            }
+            else
+            {
+                Assert.Equal(.6, ring.Progress);
+                Assert.Equal(0, closed);
+                Assert.Equal(1, clock.ClientCount);
+                advance?.Invoke(TimeSpan.Zero);
+                Assert.InRange(ring.Progress, 0, .6);
+                advance?.Invoke(TimeSpan.FromSeconds(1));
+                Assert.Equal(0, ring.Progress);
+                Assert.Equal(1, closed);
+            }
+            Assert.Equal(0, clock.ClientCount);
+
+            foreach (var mode in new[] { MotionLevel.Calm, MotionLevel.Off })
+            {
+                Dako.Theme.Environment.PreviewMotion(mode);
+                var reduced = new QuitHoldRing(null);
+                reduced.SetProgress(.6);
+                closed = 0;
+                reduced.End(completed: false, () => closed++);
+                Assert.Equal(1, closed);
+                Assert.Equal(0, clock.ClientCount);
+            }
+        }
+        finally { Dako.Theme.Environment.PreviewMotion(null); theme.Preview(3); }
     }
 
     private static void CheckDesktopSettings(Dako.Theme.ThemeService theme)

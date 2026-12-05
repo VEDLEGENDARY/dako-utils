@@ -1030,4 +1030,11 @@
   <data name="RecordingSaved" xml:space="preserve"><value>Recording saved.</value></data>
   <data name="RecordingReadyToSave" xml:space="preserve"><value>Recording ready to save.</value></data>
   <data name="RecordingExportCanceled" xml:space="preserve"><value>Export canceled.</value></data>
+  <data name="QuitHoldProgress" xml:space="preserve"><value>Close confirmation progress</value></data>
+  <data name="QuitHoldQuit" xml:space="preserve"><value>Keep holding Alt+F4 to quit</value></data>
+  <data name="QuitHoldClose" xml:space="preserve"><value>Keep holding Ctrl+W to close</value></data>
+  <data name="QuitShiftQuit" xml:space="preserve"><value>Press Shift+Alt+F4 to quit.</value></data>
+  <data name="QuitShiftClose" xml:space="preserve"><value>Press Shift+Ctrl+W to close.</value></data>
+  <data name="QuitRepeatQuit" xml:space="preserve"><value>Press Alt+F4 again to quit.</value></data>
+  <data name="QuitRepeatClose" xml:space="preserve"><value>Press Ctrl+W again to close.</value></data>
 </root>

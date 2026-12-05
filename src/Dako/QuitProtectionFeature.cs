@@ -1,12 +1,16 @@
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
 using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Threading;
+using Dako.Controls;
+using Dako.Material;
+using Dako.Motion;
 using static Dako.ShellStrings;
 
 namespace Dako;
@@ -26,8 +30,9 @@ internal sealed class QuitProtectionFeature(InputHookService input, Func<AppSett
     private long lastPress;
     private readonly ConcurrentDictionary<int, bool> pressed = new();
     private Window? confirmation;
-    private DispatcherTimer? confirmationTimer;
-    private const int HoldMilliseconds = 650;
+    private Action<TimeSpan>? holdFrame;
+    private IDisposable? confirmationExpiry;
+    private QuitHoldRing? holdRing;
     private sealed record HoldRequest(IntPtr Window, uint Process, int Key);
     private HoldRequest? pendingHold;
     private CloseConfirmationMode lastMode;
@@ -68,6 +73,8 @@ internal sealed class QuitProtectionFeature(InputHookService input, Func<AppSett
 
     private void RefreshTarget(IntPtr target)
     {
+        if (Volatile.Read(ref pendingHold) is { } hold && hold.Window != target)
+            CancelPendingHold(hold);
         var settings = readSettings();
         var next = new Dictionary<uint, CloseConfirmationMode>();
         if (target != IntPtr.Zero && WindowService.IsApplicationWindow(target))
@@ -84,22 +91,26 @@ internal sealed class QuitProtectionFeature(InputHookService input, Func<AppSett
 
     private bool Filter(InputHookService.InputEvent key)
     {
-        if ((key.Flags & 0x10) != 0 || key.Code is not (0x73 or 0x57))
+        if ((key.Flags & 0x10) != 0)
             return false;
+
+        bool releasing = (key.Flags & 0x80) != 0;
+        if (Volatile.Read(ref pendingHold) is { } hold && BreaksHoldModifier(hold.Key, key.Code, releasing))
+            CancelPendingHold(hold);
+        if (key.Code is not (0x73 or 0x57)) return false;
 
         if (pressed.TryGetValue(key.Code, out var wasSwallowed))
         {
-            if ((key.Flags & 0x80) != 0)
+            if (releasing)
             {
                 pressed.TryRemove(key.Code, out _);
-                if (Volatile.Read(ref pendingHold) is { } pending && pending.Key == key.Code &&
-                    ReferenceEquals(Interlocked.CompareExchange(ref pendingHold, null, pending), pending))
-                    dispatcher.BeginInvoke(() => CancelHold(pending));
+                if (Volatile.Read(ref pendingHold) is { } pending && pending.Key == key.Code)
+                    CancelPendingHold(pending);
             }
             return wasSwallowed;
         }
 
-        if ((key.Flags & 0x80) != 0 || !CloseModifiers(key.Code, (key.Flags & 0x20) != 0))
+        if (releasing || !CloseModifiers(key.Code, (key.Flags & 0x20) != 0))
             return false;
 
         var window = WindowService.Foreground;
@@ -137,7 +148,7 @@ internal sealed class QuitProtectionFeature(InputHookService input, Func<AppSett
 
         var now = Environment.TickCount64;
         var swallow = lastMode != currentMode || lastKey != key.Code || lastWindow != window ||
-            lastPress == 0 || now - lastPress > 600;
+            lastPress == 0 || now - lastPress > Tokens.CloseConfirmation.TotalMilliseconds;
         pressed[key.Code] = swallow;
         lastKey = key.Code;
         lastWindow = window;
@@ -154,6 +165,20 @@ internal sealed class QuitProtectionFeature(InputHookService input, Func<AppSett
         !InputInjection.Held(0x5B) && !InputInjection.Held(0x5C) &&
         (key == 0x73 ? alt && !InputInjection.Held(0x11) : !alt && InputInjection.Held(0x11));
 
+    internal static bool BreaksHoldModifier(int shortcut, int key, bool releasing) => key switch
+    {
+        0x11 or 0xA2 or 0xA3 => shortcut == 0x57 ? releasing : !releasing,
+        0x12 or 0xA4 or 0xA5 => shortcut == 0x73 ? releasing : !releasing,
+        0x10 or 0xA0 or 0xA1 or 0x5B or 0x5C => !releasing,
+        _ => false
+    };
+
+    private void CancelPendingHold(HoldRequest hold)
+    {
+        if (ReferenceEquals(Interlocked.CompareExchange(ref pendingHold, null, hold), hold))
+            dispatcher.BeginInvoke(() => CancelHold(hold));
+    }
+
     private static CloseConfirmationMode ReadMode(AppSettings settings) =>
         settings.QuitProtectionDefaultMode is { } mode && Enum.IsDefined(mode) ? mode :
         settings.QuitProtectionHold ? CloseConfirmationMode.Hold : CloseConfirmationMode.DoublePress;
@@ -166,48 +191,67 @@ internal sealed class QuitProtectionFeature(InputHookService input, Func<AppSett
             return;
         HideConfirmation();
         shownHold = pending;
-        var label = pending.Key == 0x73 ? "Keep holding Alt+F4 to quit" : "Keep holding Ctrl+W to close";
-        var body = new StackPanel { Margin = new Thickness(12, 8, 12, 8) };
-        body.Children.Add(UtilityUi.Text(label));
-        var progress = new ProgressBar { Height = 4, Minimum = 0, Maximum = HoldMilliseconds };
-        body.Children.Add(progress);
-        if (!WindowService.IsFullscreen(pending.Window))
+        if (WindowService.IsFullscreen(pending.Window))
         {
-            confirmation = OverlayHost.Create("Quit and Close Protection", false, 270, 57);
-            confirmation.Content = body;
-            OverlayHost.SetClickThrough(confirmation, true);
-            confirmation.Show();
+            // Hold confirmation still applies in fullscreen without an overlay or rendering subscription.
+            confirmationExpiry = UiScheduler.Current.After(dispatcher, Tokens.CloseHold, () => CompleteHold(pending));
+            return;
         }
-        var start = Environment.TickCount64;
-        confirmationTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(25) };
-        confirmationTimer.Tick += (_, _) =>
+        var body = new DockPanel { Margin = new Thickness(12, 8, 12, 8) };
+        holdRing = new QuitHoldRing(WindowAppInfo.Icon(WindowAppInfo.Executable(pending.Process)))
+            { Margin = new Thickness(0, 0, 12, 0) };
+        DockPanel.SetDock(holdRing, Dock.Left);
+        body.Children.Add(holdRing);
+        var label = UtilityUi.Text(Text(pending.Key == 0x73 ? "QuitHoldQuit" : "QuitHoldClose"));
+        label.VerticalAlignment = VerticalAlignment.Center;
+        body.Children.Add(label);
+        OpenConfirmation(body, 318, 72);
+
+        var start = Stopwatch.GetTimestamp();
+        holdFrame = _ =>
         {
-            if (!ReferenceEquals(Volatile.Read(ref pendingHold), pending) || InputInjection.Held(0x10)
-                || !CloseModifiers(pending.Key, InputInjection.Held(0x12))
-                || WindowService.Foreground != pending.Window || WindowService.ProcessId(pending.Window) != pending.Process
-                || !Volatile.Read(ref protectedProcesses).TryGetValue(pending.Process, out var method)
-                || method != CloseConfirmationMode.Hold)
+            if (!IsHolding(pending))
             {
                 CancelHold(pending);
                 return;
             }
-            var elapsed = Environment.TickCount64 - start;
-            progress.Value = elapsed;
-            if (elapsed < HoldMilliseconds)
-                return;
-
-            if (ReferenceEquals(Interlocked.CompareExchange(ref pendingHold, null, pending), pending))
-                InputInjection.KeyPress((ushort)pending.Key);
-            HideConfirmation();
+            var elapsed = Stopwatch.GetElapsedTime(start);
+            holdRing?.SetProgress(elapsed / Tokens.CloseHold);
+            if (elapsed >= Tokens.CloseHold) CompleteHold(pending);
         };
-        confirmationTimer.Start();
+        MotionClock.Current.Start(holdFrame);
+    }
+
+    private bool IsHolding(HoldRequest pending) => ReferenceEquals(Volatile.Read(ref pendingHold), pending) &&
+        !InputInjection.Held(0x10) && CloseModifiers(pending.Key, InputInjection.Held(0x12)) &&
+        WindowService.Foreground == pending.Window && WindowService.ProcessId(pending.Window) == pending.Process &&
+        Volatile.Read(ref protectedProcesses).TryGetValue(pending.Process, out var method) && method == CloseConfirmationMode.Hold;
+
+    private void CompleteHold(HoldRequest pending)
+    {
+        if (!IsHolding(pending) || !ReferenceEquals(Interlocked.CompareExchange(ref pendingHold, null, pending), pending))
+        {
+            CancelHold(pending);
+            return;
+        }
+        InputInjection.KeyPress((ushort)pending.Key);
+        EndHold(pending, completed: true);
     }
 
     private void CancelHold(HoldRequest pending)
     {
         Interlocked.CompareExchange(ref pendingHold, null, pending);
-        if (ReferenceEquals(shownHold, pending))
-            HideConfirmation();
+        EndHold(pending, completed: false);
+    }
+
+    private void EndHold(HoldRequest pending, bool completed)
+    {
+        if (!ReferenceEquals(shownHold, pending)) return;
+        shownHold = null;
+        StopConfirmationTiming();
+        if (confirmation is { } shown && holdRing is { } ring)
+            ring.End(completed, () => { if (confirmation == shown) HideConfirmation(); });
+        else HideConfirmation();
     }
 
     private void ShowConfirmation(IntPtr target, int key, CloseConfirmationMode currentMode)
@@ -217,28 +261,42 @@ internal sealed class QuitProtectionFeature(InputHookService input, Func<AppSett
             || method != currentMode)
             return;
         HideConfirmation();
-        confirmation = OverlayHost.Create("Quit and Close Protection", false, 270, 60);
-        confirmation.Content = new TextBlock
-        {
-            Text = currentMode == CloseConfirmationMode.RequireShift
-                ? key == 0x73 ? "Press Shift+Alt+F4 to quit." : "Press Shift+Ctrl+W to close."
-                : key == 0x73 ? "Press Alt+F4 again to quit." : "Press Ctrl+W again to close.",
-            HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center
-        };
-        OverlayHost.SetClickThrough(confirmation, true);
-        confirmation.Show();
-        confirmationTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(600) };
-        confirmationTimer.Tick += (_, _) => HideConfirmation();
-        confirmationTimer.Start();
+        var label = UtilityUi.Text(Text(currentMode == CloseConfirmationMode.RequireShift
+            ? key == 0x73 ? "QuitShiftQuit" : "QuitShiftClose"
+            : key == 0x73 ? "QuitRepeatQuit" : "QuitRepeatClose"));
+        label.HorizontalAlignment = HorizontalAlignment.Center;
+        label.VerticalAlignment = VerticalAlignment.Center;
+        OpenConfirmation(label, 300, 60);
+        confirmationExpiry = UiScheduler.Current.After(dispatcher, Tokens.CloseConfirmation, HideConfirmation);
+    }
+
+    private void OpenConfirmation(FrameworkElement content, double width, double height)
+    {
+        var window = OverlayHost.Create(Text("FeatureQuitProtection"), false, width, height);
+        confirmation = window;
+        GlassHost.Apply(window, GlassKind.Acrylic, CornerTier.Region);
+        OverlayHost.ExcludeFromCapture(window);
+        OverlayHost.SetClickThrough(window, true);
+        window.Content = new GlassSurface { Child = content };
+        window.Show();
     }
 
     private void HideConfirmation()
     {
         shownHold = null;
-        confirmationTimer?.Stop();
-        confirmationTimer = null;
-        confirmation?.Close();
+        StopConfirmationTiming();
+        var window = confirmation;
         confirmation = null;
+        holdRing = null;
+        window?.Close();
+    }
+
+    private void StopConfirmationTiming()
+    {
+        if (holdFrame is not null) MotionClock.Current.Stop(holdFrame);
+        holdFrame = null;
+        confirmationExpiry?.Dispose();
+        confirmationExpiry = null;
     }
 
     public FrameworkElement SettingsView
