@@ -17,7 +17,6 @@
 3 KeepAwakeFeature.cs
 1 LoopbackSpectrum.cs
 1 QuickToolsFeature.cs
-2 QuitProtectionFeature.cs
 1 ScratchpadFeature.cs
 1 SettingsService.cs
 2 SwitcherCard.cs

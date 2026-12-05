@@ -968,4 +968,11 @@
   <data name="RecordingSaved" xml:space="preserve"><value>Grabación guardada.</value></data>
   <data name="RecordingReadyToSave" xml:space="preserve"><value>La grabación está lista para guardarse.</value></data>
   <data name="RecordingExportCanceled" xml:space="preserve"><value>Exportación cancelada.</value></data>
+  <data name="QuitHoldProgress" xml:space="preserve"><value>Progreso de la confirmación de cierre</value></data>
+  <data name="QuitHoldQuit" xml:space="preserve"><value>Mantén pulsado Alt+F4 para salir</value></data>
+  <data name="QuitHoldClose" xml:space="preserve"><value>Mantén pulsado Ctrl+W para cerrar</value></data>
+  <data name="QuitShiftQuit" xml:space="preserve"><value>Pulsa Mayús+Alt+F4 para salir.</value></data>
+  <data name="QuitShiftClose" xml:space="preserve"><value>Pulsa Mayús+Ctrl+W para cerrar.</value></data>
+  <data name="QuitRepeatQuit" xml:space="preserve"><value>Vuelve a pulsar Alt+F4 para salir.</value></data>
+  <data name="QuitRepeatClose" xml:space="preserve"><value>Vuelve a pulsar Ctrl+W para cerrar.</value></data>
 </root>

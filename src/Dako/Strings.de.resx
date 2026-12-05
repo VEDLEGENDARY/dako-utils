@@ -968,4 +968,11 @@
   <data name="RecordingSaved" xml:space="preserve"><value>Aufnahme gespeichert.</value></data>
   <data name="RecordingReadyToSave" xml:space="preserve"><value>Die Aufnahme kann gespeichert werden.</value></data>
   <data name="RecordingExportCanceled" xml:space="preserve"><value>Export abgebrochen.</value></data>
+  <data name="QuitHoldProgress" xml:space="preserve"><value>Fortschritt der Schließbestätigung</value></data>
+  <data name="QuitHoldQuit" xml:space="preserve"><value>Halte Alt+F4 weiter gedrückt, um die App zu beenden</value></data>
+  <data name="QuitHoldClose" xml:space="preserve"><value>Halte Strg+W weiter gedrückt, um zu schließen</value></data>
+  <data name="QuitShiftQuit" xml:space="preserve"><value>Drücke Umschalt+Alt+F4, um die App zu beenden.</value></data>
+  <data name="QuitShiftClose" xml:space="preserve"><value>Drücke Umschalt+Strg+W, um zu schließen.</value></data>
+  <data name="QuitRepeatQuit" xml:space="preserve"><value>Drücke erneut Alt+F4, um die App zu beenden.</value></data>
+  <data name="QuitRepeatClose" xml:space="preserve"><value>Drücke erneut Strg+W, um zu schließen.</value></data>
 </root>

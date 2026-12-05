@@ -28,6 +28,8 @@ public static class Tokens
     internal static readonly TimeSpan MascotBlink = TimeSpan.FromSeconds(5);
     internal static readonly TimeSpan MascotRest = TimeSpan.FromSeconds(32);
     internal static readonly TimeSpan Hold = TimeSpan.FromMilliseconds(420);
+    internal static readonly TimeSpan CloseHold = TimeSpan.FromMilliseconds(650);
+    internal static readonly TimeSpan CloseConfirmation = TimeSpan.FromMilliseconds(600);
     internal static TimeSpan MenuIntent => MediumFade.TimeSpan;
 
     internal static DoubleAnimation Fade(double from, double to, Duration? duration = null) =>
