@@ -30,7 +30,7 @@ internal static class ScreenSelection
     {
         cancellation.ThrowIfCancellationRequested();
         var completed = new TaskCompletionSource<ScreenSelectionResult?>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var window = OverlayHost.Create(pointOnly ? "Pick a Color" : "Select an Area", true, 600, 350);
+        var window = OverlayHost.Create(ShellStrings.Text(pointOnly ? "CapturePickColorTitle" : "CaptureSelectAreaTitle"), true, 600, 350);
         OverlayHost.ExcludeFromCapture(window);
         window.WindowStartupLocation = WindowStartupLocation.Manual;
         window.Cursor = Cursors.Cross;
@@ -44,7 +44,7 @@ internal static class ScreenSelection
         guide.Children.Add(box);
         var label = new TextBlock
         {
-            Text = pointOnly ? "Click a pixel · Esc cancels" : "Drag to select · Esc cancels",
+            Text = ShellStrings.Text(pointOnly ? "CapturePickColorHint" : "CaptureSelectAreaHint"),
             Foreground = Dako.ThemeInk.Primary, Background = Dako.ThemeInk.Plate, Padding = new Thickness(8),
             Margin = new Thickness(10), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top,
             IsHitTestVisible = false, TextWrapping = TextWrapping.Wrap

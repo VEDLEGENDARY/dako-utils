@@ -47,7 +47,7 @@ internal sealed class HelpSearch : IDisposable
         current = window;
         window.WindowStartupLocation = WindowStartupLocation.Manual;
         GlassHost.Apply(window, GlassKind.Acrylic, CornerTier.Region, 12);
-        var search = new SearchField("Search menu commands");
+        var search = new SearchField(ShellStrings.Text("HelpSearchMenuCommands"));
         DockPanel.SetDock(search, Dock.Top);
         search.Margin = new Thickness(0, 0, 0, 6);
         var list = new ListBox { DisplayMemberPath = nameof(Match.Path), Style = OverlayHost.ShellStyle("ShellList") };

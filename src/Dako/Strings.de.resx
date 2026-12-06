@@ -975,4 +975,24 @@
   <data name="QuitShiftClose" xml:space="preserve"><value>Drücke Umschalt+Strg+W, um zu schließen.</value></data>
   <data name="QuitRepeatQuit" xml:space="preserve"><value>Drücke erneut Alt+F4, um die App zu beenden.</value></data>
   <data name="QuitRepeatClose" xml:space="preserve"><value>Drücke erneut Strg+W, um zu schließen.</value></data>
+  <data name="HelpSearchMenuCommands" xml:space="preserve"><value>Menübefehle suchen</value></data>
+  <data name="CapturePickColorTitle" xml:space="preserve"><value>Farbe auswählen</value></data>
+  <data name="CaptureSelectAreaTitle" xml:space="preserve"><value>Bereich auswählen</value></data>
+  <data name="CapturePickColorHint" xml:space="preserve"><value>Pixel anklicken · Esc bricht ab</value></data>
+  <data name="CaptureSelectAreaHint" xml:space="preserve"><value>Ziehen zum Auswählen · Esc bricht ab</value></data>
+  <data name="WallpaperDisplay" xml:space="preserve"><value>Bildschirm für den Hintergrund</value></data>
+  <data name="WallpaperChooseFolder" xml:space="preserve"><value>Ordner auswählen…</value></data>
+  <data name="WallpaperBackgroundSettings" xml:space="preserve"><value>Hintergrundeinstellungen</value></data>
+  <data name="WallpaperNoDisplay" xml:space="preserve"><value>Es ist kein Bildschirm für den Hintergrundwechsel verfügbar.</value></data>
+  <data name="WallpaperControlsUnavailable" xml:space="preserve"><value>Die Windows-Hintergrundsteuerung ist nicht verfügbar. Versuche es in den Hintergrundeinstellungen.</value></data>
+  <data name="WallpaperFolderTitle" xml:space="preserve"><value>Lokalen Hintergrundordner auswählen</value></data>
+  <data name="WallpaperRequiresLocalFolder" xml:space="preserve"><value>Wähle einen Ordner auf einem lokalen Laufwerk.</value></data>
+  <data name="WallpaperLoadingThumbnails" xml:space="preserve"><value>Hintergrundvorschauen werden geladen…</value></data>
+  <data name="WallpaperApplyImage" xml:space="preserve"><value>{0} als Hintergrund verwenden</value></data>
+  <data name="WallpaperNoImages" xml:space="preserve"><value>Es wurden keine unterstützten Hintergrundbilder gefunden.</value></data>
+  <data name="WallpaperThumbnailsUnavailable" xml:space="preserve"><value>Die Hintergrundvorschauen konnten nicht geladen werden.</value></data>
+  <data name="WallpaperApplied" xml:space="preserve"><value>Hintergrund für {0} übernommen.</value></data>
+  <data name="WallpaperApplyFailed" xml:space="preserve"><value>Windows konnte den Hintergrund dieses Bildschirms nicht ändern. Versuche es in den Hintergrundeinstellungen.</value></data>
+  <data name="WallpaperCurrent" xml:space="preserve"><value>Aktueller Hintergrund</value></data>
+  <data name="WallpaperDisplayNumber" xml:space="preserve"><value>Bildschirm {0}</value></data>
 </root>

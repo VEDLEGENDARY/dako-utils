@@ -8,6 +8,8 @@ internal sealed class ThemeService : IDisposable
 {
     private static bool useBlueAccent;
     private static event Action? AccentPreferenceChanged;
+    private static readonly Brush WhiteInk = Frozen(Colors.White);
+    private static readonly Brush BlackInk = Frozen(Colors.Black);
     internal static event Action? PaletteChanged;
     private readonly Application app;
     private readonly ResourceDictionary dark = Load("Theme/Tokens.Dark.xaml");
@@ -89,18 +91,18 @@ internal sealed class ThemeService : IDisposable
         var surface = ((SolidColorBrush)palette["Glass.PlateSolid"]).Color;
         var strong = ((SolidColorBrush)palette["Label.Primary"]).Color;
         var focus = Contrast(accent, surface) >= 3 ? accent : Color.FromRgb(strong.R, strong.G, strong.B);
-        var onAccent = Contrast(accent, Colors.White) >= Contrast(accent, Colors.Black) ? Brushes.White : Brushes.Black;
+        var onAccent = Contrast(accent, Colors.White) >= Contrast(accent, Colors.Black) ? WhiteInk : BlackInk;
         resources["Accent"] = resources["ShellAccent"] = resources["Selection.Menu"] = Frozen(accent);
         var contrast = appearance.HighContrast.GetValueOrDefault();
         resources["Accent.Text"] = highContrast ? Frozen(contrast.HighlightText) : onAccent;
-        resources["Icon.OnColor"] = highContrast ? Frozen(contrast.Text) : Brushes.White;
+        resources["Icon.OnColor"] = highContrast ? Frozen(contrast.Text) : WhiteInk;
         resources["ShellSelection"] = highContrast ? Frozen(contrast.Highlight) : Frozen(Color.FromArgb(56, accent.R, accent.G, accent.B));
         resources["Selection.Text"] = highContrast ? Frozen(contrast.HighlightText) : palette["Label.Primary"];
         resources["Selection.Stroke"] = highContrast ? Frozen(contrast.Highlight) : Frozen(Color.FromArgb(153, focus.R, focus.G, focus.B));
         resources["Focus.Stroke"] = highContrast ? Frozen(contrast.Text) : Frozen(focus);
         resources["Focus.Thickness"] = resources["Glass.BorderThickness"] = new Thickness(highContrast ? 2 : 1);
         resources["Caption.Close"] = highContrast ? Frozen(contrast.Highlight) : Frozen(Color.FromRgb(196, 43, 28));
-        resources["Caption.CloseText"] = highContrast ? Frozen(contrast.HighlightText) : Brushes.White;
+        resources["Caption.CloseText"] = highContrast ? Frozen(contrast.HighlightText) : WhiteInk;
 
         Override(Frozen(contrast.Window), "Glass.PlateSolid", "ShellWindow", "ShellRaised", "ShellInput", "SystemMenuSurface");
         Override(Frozen(contrast.Text), "Label.Primary", "Label.Secondary", "Label.Tertiary");

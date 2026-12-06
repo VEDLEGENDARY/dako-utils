@@ -975,4 +975,24 @@
   <data name="QuitShiftClose" xml:space="preserve"><value>Appuyez sur Maj+Ctrl+W pour fermer.</value></data>
   <data name="QuitRepeatQuit" xml:space="preserve"><value>Appuyez à nouveau sur Alt+F4 pour quitter.</value></data>
   <data name="QuitRepeatClose" xml:space="preserve"><value>Appuyez à nouveau sur Ctrl+W pour fermer.</value></data>
+  <data name="HelpSearchMenuCommands" xml:space="preserve"><value>Rechercher dans les commandes du menu</value></data>
+  <data name="CapturePickColorTitle" xml:space="preserve"><value>Choisir une couleur</value></data>
+  <data name="CaptureSelectAreaTitle" xml:space="preserve"><value>Sélectionner une zone</value></data>
+  <data name="CapturePickColorHint" xml:space="preserve"><value>Cliquez sur un pixel · Échap annule</value></data>
+  <data name="CaptureSelectAreaHint" xml:space="preserve"><value>Faites glisser pour sélectionner · Échap annule</value></data>
+  <data name="WallpaperDisplay" xml:space="preserve"><value>Écran du fond d’écran</value></data>
+  <data name="WallpaperChooseFolder" xml:space="preserve"><value>Choisir un dossier…</value></data>
+  <data name="WallpaperBackgroundSettings" xml:space="preserve"><value>Paramètres de l’arrière-plan</value></data>
+  <data name="WallpaperNoDisplay" xml:space="preserve"><value>Aucun écran n’est disponible pour changer le fond d’écran.</value></data>
+  <data name="WallpaperControlsUnavailable" xml:space="preserve"><value>Les commandes de fond d’écran Windows sont indisponibles. Essayez dans les paramètres de l’arrière-plan.</value></data>
+  <data name="WallpaperFolderTitle" xml:space="preserve"><value>Choisir un dossier local de fonds d’écran</value></data>
+  <data name="WallpaperRequiresLocalFolder" xml:space="preserve"><value>Choisissez un dossier sur un lecteur local.</value></data>
+  <data name="WallpaperLoadingThumbnails" xml:space="preserve"><value>Chargement des miniatures de fonds d’écran…</value></data>
+  <data name="WallpaperApplyImage" xml:space="preserve"><value>Définir {0} comme fond d’écran</value></data>
+  <data name="WallpaperNoImages" xml:space="preserve"><value>Aucune image de fond d’écran compatible n’a été trouvée.</value></data>
+  <data name="WallpaperThumbnailsUnavailable" xml:space="preserve"><value>Impossible de charger les miniatures de ces fonds d’écran.</value></data>
+  <data name="WallpaperApplied" xml:space="preserve"><value>Fond d’écran appliqué à {0}.</value></data>
+  <data name="WallpaperApplyFailed" xml:space="preserve"><value>Windows n’a pas pu changer le fond de cet écran. Essayez dans les paramètres de l’arrière-plan.</value></data>
+  <data name="WallpaperCurrent" xml:space="preserve"><value>Fond d’écran actuel</value></data>
+  <data name="WallpaperDisplayNumber" xml:space="preserve"><value>Écran {0}</value></data>
 </root>

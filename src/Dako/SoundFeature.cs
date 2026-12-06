@@ -432,7 +432,7 @@ internal sealed class SoundFeature(HotkeyService hotkeys, Func<AppSettings> read
         row.Children.Add(label);
         var level = new DockPanel();
         var numeric = Text($"{Math.Round(volume * 100)}%");
-        numeric.Foreground = Brushes.Silver;
+        numeric.SetResourceReference(TextBlock.ForegroundProperty, "Label.Secondary");
         numeric.VerticalAlignment = VerticalAlignment.Center;
         numeric.TextAlignment = TextAlignment.Right;
         numeric.MinWidth = 40;

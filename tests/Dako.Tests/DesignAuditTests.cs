@@ -1,5 +1,8 @@
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Xunit.Abstractions;
 
 namespace Dako.Tests;
@@ -22,7 +25,11 @@ public sealed class DesignAuditTests(ITestOutputHelper output)
     public void MotionLiteralsOnlyGrowThroughSharedTokensAndEffects()
         => Audit(MotionLiterals, "LegacyMotionLiterals.txt", true);
 
-    private void Audit(Regex rule, string allowlist, bool motion, bool exact = false, string? excluded = null)
+    private void Audit(Regex rule, string allowlist, bool motion, bool exact = false, string? excluded = null) =>
+        Audit((_, content) => rule.Count(content), allowlist, motion, exact, excluded);
+
+    private void Audit(Func<string, string, int> rule, string allowlist, bool motion = false, bool exact = false,
+        string? excluded = null, bool includeTheme = false)
     {
         var root = Repository();
         var approved = File.ReadLines(Path.Combine(root, "tests", "Dako.Tests", allowlist))
@@ -36,10 +43,10 @@ public sealed class DesignAuditTests(ITestOutputHelper output)
             var relative = Path.GetRelativePath(source, file).Replace('\\', '/');
             if ((!relative.EndsWith(".cs", StringComparison.Ordinal) && !relative.EndsWith(".xaml", StringComparison.Ordinal)) ||
                 relative == excluded || relative.StartsWith("obj/", StringComparison.Ordinal) || relative.StartsWith("bin/", StringComparison.Ordinal) ||
-                (!motion && relative.StartsWith("Theme/", StringComparison.Ordinal)) ||
+                (!motion && !includeTheme && relative.StartsWith("Theme/", StringComparison.Ordinal)) ||
                 (motion && (relative is "Motion/Tokens.cs" or "Motion/MotionEffects.cs")))
                 continue;
-            var count = rule.Count(File.ReadAllText(file));
+            var count = rule(relative, File.ReadAllText(file));
             var legacy = approved.GetValueOrDefault(relative);
             approved.Remove(relative);
             if ((motion || exact) && count < legacy)
@@ -50,7 +57,7 @@ public sealed class DesignAuditTests(ITestOutputHelper output)
                 violations.Add($"{relative}: {count} literals exceed the recorded {legacy}");
         }
         if (motion || exact)
-            violations.AddRange(approved.Keys.Select(path => $"{path}: remove the stale motion allowance"));
+            violations.AddRange(approved.Keys.Select(path => $"{path}: remove the stale allowance"));
         Assert.Empty(violations);
     }
 
@@ -74,6 +81,75 @@ public sealed class DesignAuditTests(ITestOutputHelper output)
     [Fact]
     public void UtilityLabelsUseResources()
         => Audit(UtilityLiterals, "LegacyUtilityLiterals.txt", false);
+
+    private static readonly HashSet<string> UiProperties = new(StringComparer.Ordinal)
+        { "Content", "Text", "ToolTip", "Header", "Title", "Placeholder" };
+
+    [Fact]
+    public void VisiblePropertyStringsUseResources() => Audit(UiStringCount, "LegacyVisibleStrings.txt", exact: true, includeTheme: true);
+
+    [Fact]
+    public void NamedBrushesUseResources() => Audit(NamedBrushCount, "LegacyNamedBrushes.txt", exact: true, includeTheme: true);
+
+    [Fact]
+    public void InlineUtilityBuildersOnlyShrink() => Audit(InlineBuilderCount, "LegacyInlineBuilders.txt", exact: true,
+        excluded: "Settings/SettingsSchema.cs", includeTheme: true);
+
+    private static int UiStringCount(string path, string source)
+    {
+        bool IsVisible(string? value) => value is not null && UiProperties.Contains(value.Split('.')[^1]);
+        static bool IsLiteralAttribute(string value) => !string.IsNullOrWhiteSpace(value) &&
+            (!value.StartsWith('{') || value.StartsWith("{}", StringComparison.Ordinal));
+        if (path.EndsWith(".xaml", StringComparison.Ordinal))
+            return XDocument.Parse(source).Descendants().Sum(element =>
+                element.Attributes().Count(attribute => IsVisible(attribute.Name.LocalName) && IsLiteralAttribute(attribute.Value)) +
+                (element.Name.LocalName == "Setter" && IsVisible(element.Attribute("Property")?.Value) &&
+                    element.Attribute("Value") is { } value && IsLiteralAttribute(value.Value) ? 1 : 0) +
+                (element.Name.LocalName.Contains('.') && IsVisible(element.Name.LocalName) &&
+                    element.Nodes().OfType<XText>().Any(text => !string.IsNullOrWhiteSpace(text.Value)) ? 1 : 0));
+
+        return ParseSource(source).DescendantNodes().OfType<AssignmentExpressionSyntax>()
+            .Count(assignment => IsVisible(Name(assignment.Left)) && HasLiteralText(assignment.Right));
+    }
+
+    private static bool HasLiteralText(ExpressionSyntax expression) => expression switch
+    {
+        LiteralExpressionSyntax literal when literal.IsKind(SyntaxKind.StringLiteralExpression) =>
+            !string.IsNullOrWhiteSpace(literal.Token.ValueText),
+        InterpolatedStringExpressionSyntax interpolation => interpolation.Contents.OfType<InterpolatedStringTextSyntax>()
+            .Any(text => !string.IsNullOrWhiteSpace(text.TextToken.ValueText)),
+        ParenthesizedExpressionSyntax parenthesized => HasLiteralText(parenthesized.Expression),
+        ConditionalExpressionSyntax conditional => HasLiteralText(conditional.WhenTrue) || HasLiteralText(conditional.WhenFalse),
+        BinaryExpressionSyntax binary when binary.IsKind(SyntaxKind.AddExpression) || binary.IsKind(SyntaxKind.CoalesceExpression) =>
+            HasLiteralText(binary.Left) || HasLiteralText(binary.Right),
+        SwitchExpressionSyntax selection => selection.Arms.Any(arm => HasLiteralText(arm.Expression)),
+        InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax format } call
+            when format.Name.Identifier.ValueText == "Format" && Name(format.Expression) is "string" or "String" =>
+            call.ArgumentList.Arguments.Any(argument => HasLiteralText(argument.Expression)),
+        _ => false
+    };
+
+    private static int NamedBrushCount(string path, string source) => path.EndsWith(".xaml", StringComparison.Ordinal)
+        ? XDocument.Parse(source).Descendants().SelectMany(element => element.Attributes()).Sum(attribute =>
+            Regex.Count(attribute.Value, @"\bBrushes\s*\.\s*(?!Transparent\b)\w+"))
+        : ParseSource(source).DescendantNodes().OfType<MemberAccessExpressionSyntax>()
+            .Count(member => Name(member.Expression) == "Brushes" && member.Name.Identifier.ValueText != "Transparent");
+
+    private static int InlineBuilderCount(string path, string source) => path.EndsWith(".cs", StringComparison.Ordinal) &&
+        ParseSource(source).DescendantNodes().OfType<InvocationExpressionSyntax>().Any(call =>
+            call.Expression is MemberAccessExpressionSyntax member && Name(member.Expression) == "UtilityUi" &&
+            member.Name.Identifier.ValueText is "Toggle" or "Button" or "Check") ? 1 : 0;
+
+    private static SyntaxNode ParseSource(string source) => CSharpSyntaxTree.ParseText(source).GetRoot();
+
+    private static string? Name(ExpressionSyntax expression) => expression switch
+    {
+        IdentifierNameSyntax name => name.Identifier.ValueText,
+        MemberAccessExpressionSyntax member => member.Name.Identifier.ValueText,
+        AliasQualifiedNameSyntax alias => alias.Name.Identifier.ValueText,
+        PredefinedTypeSyntax predefined => predefined.Keyword.ValueText,
+        _ => null
+    };
 
     [Fact]
     public void TriggerBrushAssignmentsUseStateSurface()

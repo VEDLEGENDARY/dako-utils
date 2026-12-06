@@ -1,0 +1,2 @@
+# Recorded Set 5 baseline. Remove entries as the code is migrated.
+3 ScreenshotEditor.cs

@@ -73,8 +73,9 @@ internal sealed class ScratchpadFeature(HotkeyService hotkeys, Func<AppSettings>
             Background = ThemeInk.Plate,
             Foreground = Dako.ThemeInk.Primary, Margin = new Thickness(6, 0, 0, 0) };
         System.Windows.Automation.AutomationProperties.SetName(preview, "Markdown preview");
-        var splitter = new GridSplitter { Width = 5, Background = System.Windows.Media.Brushes.DimGray,
-            HorizontalAlignment = HorizontalAlignment.Stretch, ResizeDirection = GridResizeDirection.Columns };
+        var splitter = new GridSplitter { Width = 5, HorizontalAlignment = HorizontalAlignment.Stretch,
+            ResizeDirection = GridResizeDirection.Columns };
+        splitter.SetResourceReference(Control.BackgroundProperty, "ShellBorder");
         System.Windows.Automation.AutomationProperties.SetName(splitter, "Resize note and preview");
         Grid.SetColumn(splitter, 1);
         var stats = UtilityUi.Text(string.Empty);

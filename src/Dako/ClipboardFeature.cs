@@ -429,7 +429,8 @@ internal sealed class ClipboardFeature(HotkeyService hotkeys, Func<AppSettings> 
         System.Windows.Automation.AutomationProperties.SetName(list, ShellStrings.Text("ClipboardResults"));
         columns.Children.Add(list);
         var splitter = new GridSplitter { Width = 4, HorizontalAlignment = HorizontalAlignment.Center,
-            Background = System.Windows.Media.Brushes.DimGray, ResizeBehavior = GridResizeBehavior.PreviousAndNext };
+            ResizeBehavior = GridResizeBehavior.PreviousAndNext };
+        splitter.SetResourceReference(Control.BackgroundProperty, "ShellBorder");
         System.Windows.Automation.AutomationProperties.SetName(splitter, Text("ClipboardResize"));
         Grid.SetColumn(splitter, 1);
         columns.Children.Add(splitter);

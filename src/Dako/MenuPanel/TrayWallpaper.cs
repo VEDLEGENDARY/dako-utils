@@ -14,6 +14,7 @@ using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
 using Microsoft.Win32;
 using Forms = System.Windows.Forms;
+using static Dako.ShellStrings;
 
 namespace Dako.MenuPanel;
 
@@ -26,7 +27,7 @@ internal static class TrayWallpaper
     {
         var root = new StackPanel();
         var displays = new ComboBox { DisplayMemberPath = nameof(Display.Title), Margin = new Thickness(0, 0, 0, 6) };
-        AutomationProperties.SetName(displays, "Wallpaper display");
+        AutomationProperties.SetName(displays, Text("WallpaperDisplay"));
         root.Children.Add(displays);
         var displayStatus = Status();
         root.Children.Add(displayStatus);
@@ -47,8 +48,8 @@ internal static class TrayWallpaper
         CancellationTokenSource? search = null;
         bool scanned = false;
         var actions = new WrapPanel();
-        actions.Children.Add(TrayPanelSections.Button("Choose folder…", ChooseFolder));
-        actions.Children.Add(TrayPanelSections.Button("Background settings", () => UtilityUi.ShellOpen("ms-settings:personalization-background")));
+        actions.Children.Add(TrayPanelSections.Button(Text("WallpaperChooseFolder"), ChooseFolder));
+        actions.Children.Add(TrayPanelSections.Button(Text("WallpaperBackgroundSettings"), () => UtilityUi.ShellOpen("ms-settings:personalization-background")));
         root.Children.Add(actions);
 
         displays.SelectionChanged += (_, _) =>
@@ -80,13 +81,13 @@ internal static class TrayWallpaper
                 displays.ItemsSource = available;
                 displays.SelectedItem = available.FirstOrDefault(item => item.Id == preferred)
                     ?? available.FirstOrDefault(item => item.Bounds == active.Bounds) ?? available.FirstOrDefault();
-                displayStatus.Text = displays.SelectedItem is null ? "No display is available for a wallpaper change." : "";
+                displayStatus.Text = displays.SelectedItem is null ? Text("WallpaperNoDisplay") : string.Empty;
             }
             catch (Exception error)
             {
                 SettingsStore.Log(error);
                 displays.ItemsSource = null;
-                displayStatus.Text = "Windows wallpaper controls are unavailable. Open Background settings to try there.";
+                displayStatus.Text = Text("WallpaperControlsUnavailable");
             }
             displays.IsEnabled = strip.IsEnabled = displays.SelectedItem is Display;
             if (!scanned) _ = Scan();
@@ -94,12 +95,12 @@ internal static class TrayWallpaper
 
         void ChooseFolder()
         {
-            var picker = new OpenFolderDialog { Title = "Choose a local wallpaper folder" };
+            var picker = new OpenFolderDialog { Title = Text("WallpaperFolderTitle") };
             var owner = Window.GetWindow(root);
             if ((owner is null ? picker.ShowDialog() : picker.ShowDialog(owner)) != true) return;
             if (!IsLocalFolder(picker.FolderName))
             {
-                status.Text = "Choose a folder on a local drive.";
+                status.Text = Text("WallpaperRequiresLocalFolder");
                 return;
             }
             CancelScan();
@@ -116,7 +117,7 @@ internal static class TrayWallpaper
             var request = new CancellationTokenSource();
             search = request;
             string? userFolder = folder;
-            status.Text = "Reading wallpaper thumbnails…";
+            status.Text = Text("WallpaperLoadingThumbnails");
             try
             {
                 var results = await Task.Run(() => FindImages(userFolder, request.Token), request.Token);
@@ -132,7 +133,7 @@ internal static class TrayWallpaper
                         ToolTip = Path.GetFileNameWithoutExtension(result.Path),
                         RenderTransformOrigin = new Point(.5, .5)
                     };
-                    AutomationProperties.SetName(tile, "Apply " + tile.ToolTip + " as wallpaper");
+                    AutomationProperties.SetName(tile, string.Format(Text("WallpaperApplyImage"), tile.ToolTip));
                     var scale = new ScaleTransform(1, 1);
                     tile.RenderTransform = scale;
                     tile.MouseEnter += (_, _) => Scale(1.04);
@@ -152,13 +153,13 @@ internal static class TrayWallpaper
                 }
                 scanned = true;
                 UpdateSelection();
-                status.Text = results.Count == 0 ? "No supported wallpaper images were found." : "";
+                status.Text = results.Count == 0 ? Text("WallpaperNoImages") : string.Empty;
             }
             catch (OperationCanceledException) when (request.IsCancellationRequested) { }
             catch (Exception error)
             {
                 SettingsStore.Log(error);
-                status.Text = "These wallpaper thumbnails could not be loaded.";
+                status.Text = Text("WallpaperThumbnailsUnavailable");
             }
             finally
             {
@@ -182,7 +183,7 @@ internal static class TrayWallpaper
                 service.Apply(target.Id, image.Path);
                 appliedPath = image.Path;
                 UpdateSelection();
-                status.Text = "Wallpaper applied to " + target.Title + ".";
+                status.Text = string.Format(Text("WallpaperApplied"), target.Title);
                 if ((Theme.Environment.Motion == Dako.Motion.MotionLevel.Full) && tile.Content is Image preview)
                     preview.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(.55, 1, TimeSpan.FromMilliseconds(200))
                     { FillBehavior = FillBehavior.Stop });
@@ -190,7 +191,7 @@ internal static class TrayWallpaper
             catch (Exception error)
             {
                 SettingsStore.Log(error);
-                status.Text = "Windows could not change this display’s wallpaper. Open Background settings to try there.";
+                status.Text = Text("WallpaperApplyFailed");
             }
         }
 
@@ -201,7 +202,7 @@ internal static class TrayWallpaper
                 bool active = string.Equals(file.Path, appliedPath, StringComparison.OrdinalIgnoreCase);
                 tile.SetResourceReference(Control.BorderBrushProperty, active ? "Selection.Stroke" : "Separator");
                 tile.SetResourceReference(Control.BorderThicknessProperty, "Focus.Thickness");
-                AutomationProperties.SetItemStatus(tile, active ? "Current wallpaper" : "");
+                AutomationProperties.SetItemStatus(tile, active ? Text("WallpaperCurrent") : string.Empty);
             }
         }
     }
@@ -273,7 +274,7 @@ internal static class TrayWallpaper
                 var bounds = System.Drawing.Rectangle.FromLTRB(rect.Left, rect.Top, rect.Right, rect.Bottom);
                 if (bounds.Width <= 0 || bounds.Height <= 0) continue;
                 int screenIndex = Array.FindIndex(screens, screen => screen.Bounds == bounds);
-                string label = $"Display {(screenIndex >= 0 ? (uint)screenIndex + 1 : index + 1)}";
+                string label = string.Format(Text("WallpaperDisplayNumber"), screenIndex >= 0 ? (uint)screenIndex + 1 : index + 1);
                 var path = native.GetWallpaper(id, out string wallpaper) == 0 ? wallpaper : null;
                 result.Add(new(id, label, bounds, path));
             }

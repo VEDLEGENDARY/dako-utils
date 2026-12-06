@@ -287,7 +287,8 @@ internal sealed class InputFeature : IFeature
             exclusions.Children.Clear();
             foreach (var executable in read().Input.ExcludedApps.Order(StringComparer.OrdinalIgnoreCase))
             {
-                var remove = UtilityUi.Button(string.Format(Dako.ShellStrings.Text("UtilityInputRemoveApplication"), Path.GetFileNameWithoutExtension(executable)), () =>
+                exclusions.Children.Add(SettingsSchema.Rows(SettingsSchema.Action(
+                    string.Format(Text("UtilityInputRemoveApplication"), Path.GetFileNameWithoutExtension(executable)), () =>
                 {
                     Change(state => state with
                     {
@@ -295,9 +296,7 @@ internal sealed class InputFeature : IFeature
                             !string.Equals(path, executable, StringComparison.OrdinalIgnoreCase)), StringComparer.OrdinalIgnoreCase)
                     });
                     RefreshExclusions();
-                });
-                remove.ToolTip = executable;
-                exclusions.Children.Add(remove);
+                }, shortcut: executable)));
             }
         }
 

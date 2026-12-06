@@ -301,7 +301,7 @@ internal sealed class SystemMonitorFeature(Func<AppSettings> readSettings, Actio
             root.Children.Add(diskGraph.Element);
             root.Children.Add(network.Element);
             root.Children.Add(networkDetails);
-            var copyIp = UtilityUi.Button(Dako.ShellStrings.Text("UtilitySystemMonitorCopyLocalIP"), () =>
+            var copyIp = (Button)SettingsSchema.Command(ShellStrings.Text("UtilitySystemMonitorCopyLocalIP"), () =>
             {
                 if (history.Count > 0 && history.Last().LocalIp is { } address)
                     Clipboard.SetText(address);

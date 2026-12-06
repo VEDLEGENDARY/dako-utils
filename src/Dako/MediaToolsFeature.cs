@@ -138,7 +138,7 @@ internal sealed class MediaToolsFeature : IFeature
             progress.Maximum = inputs.Length;
             progress.Value = 0;
             progress.Visibility = Visibility.Visible;
-            run.Content = "Cancel";
+            run.Content = ShellStrings.Text("SystemMenuCancel");
             int exported = 0;
             int failed = 0;
             string? lastError = null;
