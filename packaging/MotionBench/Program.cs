@@ -125,7 +125,7 @@ internal static class Program
             var capture = Call(registry, "Active", "screen-capture") ?? throw new InvalidOperationException("Capture did not start.");
             if (id == "capture-qr") Call(capture, "OpenQrCreator");
             if (id == "capture-color") Call(capture, "ShowColor", BitmapSource.Create(1, 1, 96, 96, PixelFormats.Bgra32, null,
-                new byte[] { 41, 75, 150, 255 }, 4));
+                new byte[] { 41, 75, 150, 255 }, 4), null!);
             if (id == "capture-text") Call(capture, "ShowText", "Dako text output fixture", "Fixture OCR text");
             await ExportWindow();
             return;
@@ -695,7 +695,7 @@ internal static class Program
         var source = Enumerable.Range(0, width * height * channels).Select(index => (byte)(index * 17 + index / 19)).ToArray();
         var bitmap = BitmapSource.Create(width, height, 144, 144, PixelFormats.Bgra32, null, source, width * channels);
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-        var show = Type("ScreenSelection").GetMethod("Show", Members)!;
+        var show = Type("CaptureSelection").GetMethod("Show", Members)!;
         var capture = Start();
         await Press(Key.Right, Key.Down, Key.Enter);
         await capture.WaitAsync(timeout.Token);
@@ -717,10 +717,23 @@ internal static class Program
         await canceled.WaitAsync(timeout.Token);
         if (canceled.GetType().GetProperty("Result")!.GetValue(canceled) is not null)
             throw new InvalidOperationException("Escape returned a capture.");
-        File.WriteAllLines(output, ["Enter,Escape,CaptureExcluded,X,Y,Width,Height,BytesMatch",
-            $"True,True,True,{captured.X},{captured.Y},{captured.Width},{captured.Height},True"]);
+        var point = Start(pointOnly: true);
+        await Press(Key.Right, Key.Down, Key.Enter);
+        await point.WaitAsync(timeout.Token);
+        var picked = point.GetType().GetProperty("Result")!.GetValue(point)
+            ?? throw new InvalidOperationException("Enter did not pick a pixel.");
+        var pickedBounds = (System.Drawing.Rectangle)picked.GetType().GetProperty("Pixels")!.GetValue(picked)!;
+        if (pickedBounds != new System.Drawing.Rectangle(bounds.X + width / 2, bounds.Y + height / 2, 1, 1))
+            throw new InvalidOperationException($"Unexpected point selection: {pickedBounds}");
+        var pickedPixel = (BitmapSource)picked.GetType().GetProperty("Image")!.GetValue(picked)!;
+        var pickedBytes = new byte[channels];
+        pickedPixel.CopyPixels(pickedBytes, channels, 0);
+        if (!pickedBytes.AsSpan().SequenceEqual(source.AsSpan((height / 2 * width + width / 2) * channels, channels)))
+            throw new InvalidOperationException("The point selection differs from the frozen pixel.");
+        File.WriteAllLines(output, ["Enter,Escape,CaptureExcluded,X,Y,Width,Height,BytesMatch,PointBytesMatch",
+            $"True,True,True,{captured.X},{captured.Y},{captured.Width},{captured.Height},True,True"]);
 
-        Task Start() => (Task)show.Invoke(null, [bitmap, bounds, false, true, timeout.Token])!;
+        Task Start(bool pointOnly = false) => (Task)show.Invoke(null, [bitmap, bounds, pointOnly, true, timeout.Token])!;
 
         async Task Press(params Key[] keys)
         {

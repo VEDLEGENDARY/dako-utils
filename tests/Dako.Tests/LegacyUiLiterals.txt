@@ -15,7 +15,9 @@
 2 Controls/Card.cs
 7 Controls/ControlTheme.xaml
 1 Controls/SearchField.cs
-36 DynamicIslandFeature.cs
+30 DynamicIslandFeature.cs
+4 DynamicIslandFeature.Sections.cs
+2 DynamicIslandFeature.Surface.cs
 5 IslandActivityPicker.cs
 5 IslandBrightnessControls.cs
 4 IslandCalendar.cs
@@ -67,7 +69,7 @@
 2 QuickPanelView.cs
 2 QuickRadialView.cs
 1 ScratchpadFeature.cs
-1 ScreenSelection.cs
+1 CaptureSelection.cs
 5 ScreenshotEditor.cs
 1 ShelfFeature.cs
 7 SoundFeature.cs

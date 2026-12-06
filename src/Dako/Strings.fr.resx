@@ -995,4 +995,19 @@
   <data name="WallpaperApplyFailed" xml:space="preserve"><value>Windows n’a pas pu changer le fond de cet écran. Essayez dans les paramètres de l’arrière-plan.</value></data>
   <data name="WallpaperCurrent" xml:space="preserve"><value>Fond d’écran actuel</value></data>
   <data name="WallpaperDisplayNumber" xml:space="preserve"><value>Écran {0}</value></data>
+  <data name="FirstRunRerun" xml:space="preserve"><value>Relancer la configuration</value></data>
+  <data name="WhatsNewTitle" xml:space="preserve"><value>Nouveautés</value></data>
+  <data name="WhatsNewMotion" xml:space="preserve"><value>L’île et les outils de bureau partagent les nouveaux réglages d’animation : complet, réduit et désactivé.</value></data>
+  <data name="WhatsNewCapture" xml:space="preserve"><value>La capture d’écran prend en charge la sélection au pixel près au clavier et propose une vue de vérification des enregistrements.</value></data>
+  <data name="WhatsNewTools" xml:space="preserve"><value>Le nettoyeur, le gestionnaire de ports et la recherche de menus proposent des résultats plus détaillés, accessibles au clavier.</value></data>
+  <data name="TaskProgressEstimate" xml:space="preserve"><value>Temps restant estimé : {0}</value></data>
+  <data name="TaskProgressScan" xml:space="preserve"><value>Analyse en cours…</value></data>
+  <data name="TaskProgressExport" xml:space="preserve"><value>Exportation de {0} sur {1}…</value></data>
+  <data name="TaskProgressPackages" xml:space="preserve"><value>Exécution de WinGet…</value></data>
+  <data name="TaskProgressComplete" xml:space="preserve"><value>Terminé</value></data>
+  <data name="TaskProgressStorage" xml:space="preserve"><value>Vérification du stockage Windows…</value></data>
+  <data name="TaskProgressCanceled" xml:space="preserve"><value>Annulé</value></data>
+  <data name="FirstRunLanguage" xml:space="preserve"><value>Langue</value></data>
+  <data name="PortListening" xml:space="preserve"><value>En écoute</value></data>
+  <data name="PortBound" xml:space="preserve"><value>Lié</value></data>
 </root>

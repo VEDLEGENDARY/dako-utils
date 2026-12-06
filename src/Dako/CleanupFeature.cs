@@ -6,6 +6,9 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using Dako.Controls;
+using Dako.Icons;
+using Dako.Motion;
 using Microsoft.VisualBasic.FileIO;
 
 namespace Dako;
@@ -25,12 +28,23 @@ internal sealed record CleanupLocation(string Name, string Path, int Days)
 internal sealed class CleanupFeature(Func<AppSettings>? read = null, Action<AppSettings>? save = null) : IFeature
 {
     internal const string Id = "cleanup";
+    private sealed record CleanerRow(CleanupFile File, double Fraction);
     private static readonly (string Folder, string Process, string Name)[] Browsers =
     [
         (@"Google\Chrome\User Data", "chrome", "Chrome"),
         (@"Microsoft\Edge\User Data", "msedge", "Edge")
     ];
     private Window? overlay;
+
+    private static Icon FileIcon(string path) => Path.GetExtension(path).ToLowerInvariant() switch
+    {
+        ".jpg" or ".jpeg" or ".png" or ".webp" or ".gif" or ".heic" => Icon.Capture,
+        ".mp4" or ".mkv" or ".mov" or ".webm" or ".avi" => Icon.Video,
+        ".mp3" or ".m4a" or ".flac" or ".wav" or ".ogg" => Icon.Music,
+        ".iso" or ".vhd" or ".vhdx" => Icon.Drive,
+        ".txt" or ".md" or ".rtf" => Icon.Note,
+        _ => Icon.File
+    };
 
     public void Dispose() => overlay?.Close();
 
@@ -69,22 +83,32 @@ internal sealed class CleanupFeature(Func<AppSettings>? read = null, Action<AppS
         var sort = new ComboBox { ItemsSource = new[] { "Largest first", "Oldest first", "Filename" }, SelectedIndex = 0 };
         System.Windows.Automation.AutomationProperties.SetName(sort, "Sort cleanup candidates");
         buttons.Children.Add(sort);
+        var progress = new TaskProgress(cancelKey: "UtilityCleanupCancelScan");
+        header.Children.Add(progress);
         DockPanel.SetDock(header, Dock.Top);
         root.Children.Add(header);
-        var list = new ListBox { SelectionMode = SelectionMode.Extended, DisplayMemberPath = nameof(CleanupFile.Label) };
+        var list = new RichList<CleanerRow, string>(row => row.File.Path, row => new RichRow(row.File.Label, FileIcon(row.File.Path),
+            Detail: string.Join(" › ", (Path.GetDirectoryName(row.File.Path) ?? string.Empty)
+                .Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries)), Fraction: row.Fraction), StringComparer.OrdinalIgnoreCase)
+            { SelectionMode = SelectionMode.Extended };
         list.ItemContainerStyle = new Style(typeof(ListBoxItem));
         list.ItemContainerStyle.Setters.Add(new Setter(FrameworkElement.ToolTipProperty,
-            new System.Windows.Data.Binding(nameof(CleanupFile.Path))));
-        var selection = UtilityUi.Text(Dako.ShellStrings.Text("UtilityCleanupNoFilesSelected"));
+            new System.Windows.Data.Binding("File.Path")));
+        list.ItemContainerStyle.Setters.Add(new Setter(System.Windows.Automation.AutomationProperties.NameProperty,
+            new System.Windows.Data.Binding("File.Label")));
+        var selection = new RollingText(lineHeight: 18);
+        selection.Update(ShellStrings.Text("UtilityCleanupNoFilesSelected"), countsDown: false);
         DockPanel.SetDock(selection, Dock.Bottom);
         root.Children.Add(selection);
-        list.SelectionChanged += (_, _) => selection.Text = SelectionSummary(list.SelectedItems.Cast<CleanupFile>());
-        root.Children.Add(list);
+        list.SelectionChanged += (_, _) => selection.Update(SelectionSummary(SelectedFiles()), countsDown: true);
+        var rowExits = new Canvas { IsHitTestVisible = false, ClipToBounds = true };
+        var filePanel = new Grid { Children = { list, rowExits } };
+        list.Unloaded += (_, _) => rowExits.Children.Clear();
+        root.Children.Add(filePanel);
+
+        IEnumerable<CleanupFile> SelectedFiles() => list.SelectedItems.Cast<CleanerRow>().Select(row => row.File);
         bool scanning = false;
         CancellationTokenSource? scanCancellation = null;
-        var cancelScan = UtilityUi.Button(Dako.ShellStrings.Text("UtilityCleanupCancelScan"), () => scanCancellation?.Cancel());
-        cancelScan.IsEnabled = false;
-        buttons.Children.Add(cancelScan);
         owner.Closed += (_, _) => scanCancellation?.Cancel();
         string? lastFolder = null;
         bool browserCacheScan = false;
@@ -146,7 +170,8 @@ internal sealed class CleanupFeature(Func<AppSettings>? read = null, Action<AppS
         void DisplayCandidates()
         {
             var visible = FilterCandidates(candidates, filter.Text.Trim(), sort.SelectedIndex);
-            list.ItemsSource = visible;
+            long largest = Math.Max(1, candidates.Count == 0 ? 0 : candidates.Max(file => file.Bytes));
+            list.Reconcile(visible.Select(file => new CleanerRow(file, file.Bytes / (double)largest)).ToArray());
             if (lastFolder is not null)
                 status.Text = $"Showing {visible.Count} of {candidates.Count} candidates in {lastFolder}.";
             else if (browserCacheScan)
@@ -161,7 +186,7 @@ internal sealed class CleanupFeature(Func<AppSettings>? read = null, Action<AppS
             scanning = true;
             using var cancellation = new CancellationTokenSource();
             scanCancellation = cancellation;
-            cancelScan.IsEnabled = true;
+            progress.Begin(ShellStrings.Text("TaskProgressScan"), cancellation.Cancel);
             age.IsEnabled = subfolders.IsEnabled = false;
             lastFolder = folder;
             browserCacheScan = folder is null;
@@ -169,7 +194,7 @@ internal sealed class CleanupFeature(Func<AppSettings>? read = null, Action<AppS
             bool recursive = subfolders.IsChecked == true;
             status.Text = folder is null ? "Scanning Chrome and Edge caches…" : "Scanning " + folder;
             candidates = [];
-            list.ItemsSource = null;
+            list.Reconcile([]);
             try
             {
                 candidates = await Task.Run(() => folder is null
@@ -177,18 +202,19 @@ internal sealed class CleanupFeature(Func<AppSettings>? read = null, Action<AppS
                     : Candidates(folder, days, recursive, cancellation.Token), cancellation.Token);
                 cancellation.Token.ThrowIfCancellationRequested();
                 DisplayCandidates();
+                progress.Complete(ShellStrings.Text("TaskProgressComplete"));
             }
             catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
             {
+                progress.Reset();
                 candidates = [];
                 status.Text = "Scan canceled.";
             }
-            catch (Exception error) { status.Text = error.Message; }
+            catch (Exception error) { progress.Reset(); status.Text = error.Message; }
             finally
             {
                 scanCancellation = null;
                 scanning = false;
-                cancelScan.IsEnabled = false;
                 age.IsEnabled = subfolders.IsEnabled = true;
             }
         }
@@ -213,11 +239,11 @@ internal sealed class CleanupFeature(Func<AppSettings>? read = null, Action<AppS
         buttons.Children.Add(UtilityUi.Button(Dako.ShellStrings.Text("UtilityCleanupCopySelectedPaths"), () =>
         {
             if (list.SelectedItems.Count > 0)
-                Clipboard.SetText(string.Join(Environment.NewLine, list.SelectedItems.Cast<CleanupFile>().Select(item => item.Path)));
+                Clipboard.SetText(string.Join(Environment.NewLine, SelectedFiles().Select(item => item.Path)));
         }));
         buttons.Children.Add(UtilityUi.Button(Dako.ShellStrings.Text("UtilityCleanupRecycleSelected"), async () =>
         {
-            var selected = list.SelectedItems.Cast<CleanupFile>().ToArray();
+            var selected = SelectedFiles().ToArray();
             if (selected.Length == 0)
                 return;
             if (browserCacheScan)
@@ -252,6 +278,9 @@ internal sealed class CleanupFeature(Func<AppSettings>? read = null, Action<AppS
                     SettingsStore.Log(error);
                 }
             }
+            foreach (var row in list.Items.Cast<CleanerRow>().Where(row => recycled.Contains(row.File.Path)))
+                if (list.ItemContainerGenerator.ContainerFromItem(row) is FrameworkElement visual)
+                    MotionEffects.FadeRowExit(filePanel, rowExits, visual, row.File.Label);
             candidates = candidates.Where(item => !recycled.Contains(item.Path)).ToArray();
             DisplayCandidates();
             status.Text = $"Moved {recycled.Count} of {selected.Length} files to the Recycle Bin.";

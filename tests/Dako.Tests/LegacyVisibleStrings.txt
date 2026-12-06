@@ -8,10 +8,10 @@
 16 Controls/ComponentGallery.xaml
 1 Controls/ComponentGallery.xaml.cs
 1 Controls/SurfaceControls.xaml
-5 DiskImageFeature.cs
+4 DiskImageFeature.cs
 1 DisplayMap.cs
 16 DisplaysFeature.cs
-2 DynamicIslandFeature.cs
+2 DynamicIslandFeature.Sections.cs
 1 IslandActivityPicker.cs
 1 IslandCalendarPage.xaml.cs
 1 IslandCompactAgent.cs
@@ -23,7 +23,7 @@
 2 IslandSpeedTestCard.cs
 3 IslandTimerPage.xaml.cs
 1 IslandVolumeControls.cs
-11 MediaToolsFeature.cs
+9 MediaToolsFeature.cs
 2 Menus/MenuItemView.cs
 1 NotificationCenter/MonitorWidgetPreview.cs
 3 PackagesFeature.cs
@@ -33,7 +33,7 @@
 2 QuitAppsFeature.cs
 2 RadialProfiles.cs
 4 ScratchpadFeature.cs
-1 ScreenSelection.cs
+1 CaptureSelection.cs
 5 ScreenshotEditor.cs
 1 Settings/SettingsFrame.cs
 4 ShelfFeature.cs

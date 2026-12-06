@@ -18,6 +18,7 @@ internal sealed class CaptureRegion
     private readonly Rectangle box;
     private readonly Rectangle outline = new() { StrokeThickness = 4, IsHitTestVisible = false };
     private readonly System.Drawing.Rectangle physical;
+    private readonly CaptureSelectionMode mode;
     private readonly Action<Rect> done;
     private readonly RectangleGeometry full = new();
     private readonly RectangleGeometry cutout = new();
@@ -39,12 +40,14 @@ internal sealed class CaptureRegion
     private int operation;
     private bool pan;
 
-    internal CaptureRegion(Grid root, Canvas guide, Rectangle box, System.Drawing.Rectangle physical, Action<Rect> done, Action<Point, double, double>? loupe = null)
+    internal CaptureRegion(Grid root, Canvas guide, Rectangle box, System.Drawing.Rectangle physical, Action<Rect> done,
+        Action<Point, double, double>? loupe = null, CaptureSelectionMode mode = CaptureSelectionMode.Confirm)
     {
         this.root = root;
         this.guide = guide;
         this.box = box;
         this.physical = physical;
+        this.mode = mode;
         this.done = done;
         this.loupe = loupe;
         cutoutMotion = Enumerable.Range(0, 4).Select(_ => new SpringDriver(0, Tokens.Tap, _ => DrawCutout(), .15)).ToArray();
@@ -82,7 +85,7 @@ internal sealed class CaptureRegion
         guide.Children.Add(size);
         capture = new Button
         {
-            Content = ShellStrings.Text("CaptureAction"),
+            Content = ShellStrings.Text(mode == CaptureSelectionMode.Point ? "CapturePickColorTitle" : "CaptureAction"),
             Style = OverlayHost.ShellStyle("ShellButton"),
             HorizontalAlignment = HorizontalAlignment.Right,
             VerticalAlignment = VerticalAlignment.Top,
@@ -125,8 +128,9 @@ internal sealed class CaptureRegion
     }
 
     private const int MinimumPixels = 6;
-    private Int32Rect SelectionPixels => ScreenSelection.ToPixels(current, root.RenderSize, physical.Size);
-    private bool IsValid => IsLargeEnough(SelectionPixels);
+    private bool PointOnly => mode == CaptureSelectionMode.Point;
+    private Int32Rect SelectionPixels => CaptureSelection.ToPixels(current, root.RenderSize, physical.Size, PointOnly);
+    private bool IsValid => PointOnly ? !SelectionPixels.IsEmpty : IsLargeEnough(SelectionPixels);
 
     private static bool IsLargeEnough(Int32Rect pixels) => pixels.Width >= MinimumPixels && pixels.Height >= MinimumPixels;
 
@@ -137,15 +141,16 @@ internal sealed class CaptureRegion
             Key.Left => (-1, 0), Key.Right => (1, 0), Key.Up => (0, -1), Key.Down => (0, 1), _ => (0, 0)
         };
         if ((dx == 0 && dy == 0) || origin is not null || root.ActualWidth <= 0 || root.ActualHeight <= 0 ||
-            physical.Width < MinimumPixels || physical.Height < MinimumPixels) return false;
+            physical.Width < (PointOnly ? 1 : MinimumPixels) || physical.Height < (PointOnly ? 1 : MinimumPixels)) return false;
 
         var pixels = SelectionPixels;
-        if (!IsLargeEnough(pixels))
+        if (PointOnly ? pixels.IsEmpty : !IsLargeEnough(pixels))
         {
-            int w = Math.Max(MinimumPixels, physical.Width / 4), h = Math.Max(MinimumPixels, physical.Height / 4);
+            int w = PointOnly ? 1 : Math.Max(MinimumPixels, physical.Width / 4);
+            int h = PointOnly ? 1 : Math.Max(MinimumPixels, physical.Height / 4);
             pixels = new Int32Rect((physical.Width - w) / 2, (physical.Height - h) / 2, w, h);
         }
-        if (resize)
+        if (resize && !PointOnly)
         {
             pixels.Width = Math.Clamp(pixels.Width + dx, MinimumPixels, physical.Width - pixels.X);
             pixels.Height = Math.Clamp(pixels.Height + dy, MinimumPixels, physical.Height - pixels.Y);
@@ -178,6 +183,13 @@ internal sealed class CaptureRegion
     private void Start(object sender, MouseButtonEventArgs e)
     {
         var point = e.GetPosition(root);
+        if (PointOnly)
+        {
+            current = new Rect(Clamp(point), new Size());
+            Capture();
+            e.Handled = true;
+            return;
+        }
         if (e.ClickCount == 2 && IsValid && current.Contains(point))
         {
             Capture();
@@ -198,6 +210,12 @@ internal sealed class CaptureRegion
     {
         var point = pointer = e.GetPosition(root);
         loupe?.Invoke(point, root.ActualWidth, root.ActualHeight);
+        if (PointOnly)
+        {
+            current = new Rect(Clamp(point), new Size());
+            DrawGuide();
+            return;
+        }
         if (origin is not { } from)
         {
             root.Cursor = CursorFor(OperationAt(point));
@@ -212,7 +230,7 @@ internal sealed class CaptureRegion
             Draw => Between(from, point, square),
             _ => Resize(point, square)
         };
-        if (!square && operation == Draw && (Keyboard.Modifiers & ModifierKeys.Alt) == 0)
+        if (mode == CaptureSelectionMode.Confirm && !square && operation == Draw && (Keyboard.Modifiers & ModifierKeys.Alt) == 0)
             current = SnapEdges(current);
         DrawGuide();
     }
@@ -225,6 +243,7 @@ internal sealed class CaptureRegion
         root.ReleaseMouseCapture();
         root.Cursor = CursorFor(OperationAt(e.GetPosition(root)));
         e.Handled = true;
+        if (mode == CaptureSelectionMode.Release) Capture();
     }
 
     private Rect SnapEdges(Rect bounds)
@@ -320,13 +339,18 @@ internal sealed class CaptureRegion
     {
         full.Rect = new Rect(0, 0, root.ActualWidth, root.ActualHeight);
         var area = current.IsEmpty ? new Rect() : current;
+        if (PointOnly && !current.IsEmpty)
+        {
+            area.Inflate(8, 8);
+            area.Intersect(full.Rect);
+        }
         var values = (area.X, area.Y, area.Width, area.Height);
         bool moving = root.IsLoaded && root.IsVisible && origin is not null && Theme.Environment.Motion == MotionLevel.Full;
         SetAxis(cutoutMotion[0], values.X, moving);
         SetAxis(cutoutMotion[1], values.Y, moving);
         SetAxis(cutoutMotion[2], values.Width, moving);
         SetAxis(cutoutMotion[3], values.Height, moving);
-        outline.Visibility = box.Visibility = current.IsEmpty ? Visibility.Collapsed : Visibility.Visible;
+        outline.Visibility = box.Visibility = current.IsEmpty || PointOnly ? Visibility.Collapsed : Visibility.Visible;
         if (!current.IsEmpty)
         {
             Canvas.SetLeft(box, current.Left);
@@ -339,19 +363,19 @@ internal sealed class CaptureRegion
             outline.Height = current.Height;
         }
         var pixels = SelectionPixels;
-        bool valid = IsLargeEnough(pixels);
+        bool valid = PointOnly ? !pixels.IsEmpty : IsLargeEnough(pixels);
         capture.IsEnabled = valid;
-        size.Visibility = valid ? Visibility.Visible : Visibility.Collapsed;
+        size.Visibility = valid && !PointOnly ? Visibility.Visible : Visibility.Collapsed;
         for (int i = 0; i < handles.Length; i++)
         {
             var handle = handles[i];
-            handle.Visibility = valid ? Visibility.Visible : Visibility.Collapsed;
-            if (!valid) continue;
+            handle.Visibility = valid && !PointOnly ? Visibility.Visible : Visibility.Collapsed;
+            if (!valid || PointOnly) continue;
             var point = Handle(i);
             Canvas.SetLeft(handle, point.X - 5);
             Canvas.SetTop(handle, point.Y - 5);
         }
-        if (!valid) return;
+        if (!valid || PointOnly) return;
         dimensions.Update($"{pixels.Width} × {pixels.Height}", countsDown: false);
         SetAxis(bubbleX, Math.Clamp(pointer.X + 12, 0, Math.Max(0, root.ActualWidth - 112)), moving);
         SetAxis(bubbleY, Math.Clamp(pointer.Y - 25, 0, Math.Max(0, root.ActualHeight - 25)), moving);

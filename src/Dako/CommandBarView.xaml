@@ -57,6 +57,8 @@
                                     <StackPanel VerticalAlignment="Center">
                                         <TextBlock x:Name="Title" Text="{Binding Title}" FontSize="{DynamicResource Font.Body}" TextTrimming="CharacterEllipsis"/>
                                         <controls:CalculationText x:Name="Calculation" Visibility="Collapsed"/>
+                                        <controls:MenuCommandResult x:Name="MenuCommand" Visibility="Collapsed"
+                                                                    Query="{Binding SearchInput.Text, RelativeSource={RelativeSource AncestorType=local:CommandBarView}}"/>
                                         <TextBlock x:Name="Detail" Text="{Binding Detail}" FontSize="{DynamicResource Font.Caption}" TextTrimming="CharacterEllipsis"
                                                    motion:StateSurface.Ink="{DynamicResource Label.Secondary}"/>
                                     </StackPanel>
@@ -85,6 +87,11 @@
                                     <Setter TargetName="Title" Property="Visibility" Value="Collapsed"/>
                                     <Setter TargetName="Calculation" Property="Visibility" Value="Visible"/>
                                     <Setter TargetName="Detail" Property="Visibility" Value="Collapsed"/>
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding Category}" Value="{x:Static local:QuickCategory.Menus}">
+                                    <Setter TargetName="Title" Property="Visibility" Value="Collapsed"/>
+                                    <Setter TargetName="Detail" Property="Visibility" Value="Collapsed"/>
+                                    <Setter TargetName="MenuCommand" Property="Visibility" Value="Visible"/>
                                 </DataTrigger>
                             </ControlTemplate.Triggers>
                         </ControlTemplate>

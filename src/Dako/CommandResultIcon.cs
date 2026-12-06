@@ -10,6 +10,7 @@ using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Dako.Icons;
+using Dako.Motion;
 
 namespace Dako;
 
@@ -57,6 +58,7 @@ internal sealed class CommandResultIcon : Grid
             var tile = new Border { CornerRadius = new CornerRadius(6), Child = new Image { Source = image, Stretch = Stretch.Uniform } };
             tile.SetResourceReference(Border.BackgroundProperty, "Glass.PlateSolid");
             Children.Add(tile);
+            if (IsVisible && Theme.Environment.Motion == MotionLevel.Full) MotionEffects.Enter(tile);
         }
     }
 }

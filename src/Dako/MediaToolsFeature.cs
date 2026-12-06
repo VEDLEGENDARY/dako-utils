@@ -89,19 +89,14 @@ internal sealed class MediaToolsFeature : IFeature
         };
         var status = UtilityUi.Text(string.Empty);
         var run = new Button { Content = "Export…" };
-        var progress = new ProgressBar { Height = 5, Margin = new Thickness(3, 6, 3, 0), Visibility = Visibility.Collapsed };
+        var progress = new Controls.TaskProgress();
         panel.Children.Add(run);
         panel.Children.Add(progress);
         panel.Children.Add(status);
         owner.Closed += (_, _) => active?.Cancel();
         run.Click += async (_, _) =>
         {
-            if (active is not null)
-            {
-                active.Cancel();
-                return;
-            }
-            if (inputs.Length == 0)
+            if (active is not null || inputs.Length == 0)
                 return;
 
             string ext = extensions[Math.Max(0, mode.SelectedIndex)];
@@ -135,10 +130,9 @@ internal sealed class MediaToolsFeature : IFeature
             using var cancel = new CancellationTokenSource();
             active = cancel;
             choose.IsEnabled = clearFiles.IsEnabled = mode.IsEnabled = watermarkControls.IsEnabled = quality.IsEnabled = false;
-            progress.Maximum = inputs.Length;
-            progress.Value = 0;
-            progress.Visibility = Visibility.Visible;
-            run.Content = ShellStrings.Text("SystemMenuCancel");
+            run.IsEnabled = false;
+            status.Text = string.Empty;
+            progress.Begin(string.Format(ShellStrings.Text("TaskProgressExport"), 1, inputs.Length), cancel.Cancel, hasFraction: true);
             int exported = 0;
             int failed = 0;
             string? lastError = null;
@@ -148,7 +142,7 @@ internal sealed class MediaToolsFeature : IFeature
                 {
                     cancel.Token.ThrowIfCancellationRequested();
                     var input = inputs[index];
-                    status.Text = $"Exporting {index + 1} of {inputs.Length}…";
+                    progress.SetPhase(string.Format(ShellStrings.Text("TaskProgressExport"), index + 1, inputs.Length));
                     try
                     {
                         await Export(input, singleOutput, batchFolder, ext, selectedWatermark, cancel.Token, crf);
@@ -160,18 +154,23 @@ internal sealed class MediaToolsFeature : IFeature
                         failed++;
                         lastError = $"{Path.GetFileName(input)}: {error.Message}";
                     }
-                    progress.Value = index + 1;
+                    progress.Report((index + 1d) / inputs.Length);
                 }
                 status.Text = failed == 0 ? $"Exported {exported} of {inputs.Length}." :
                     $"Exported {exported} of {inputs.Length}. {failed} failed.\n{lastError}";
+                if (failed == 0) progress.Complete(ShellStrings.Text("TaskProgressComplete"));
+                else progress.Reset();
             }
-            catch (OperationCanceledException) { status.Text = $"Export canceled. Exported {exported} of {inputs.Length}."; }
+            catch (OperationCanceledException)
+            {
+                progress.Reset();
+                status.Text = $"Export canceled. Exported {exported} of {inputs.Length}.";
+            }
             finally
             {
                 active = null;
                 choose.IsEnabled = clearFiles.IsEnabled = mode.IsEnabled = watermarkControls.IsEnabled = quality.IsEnabled = true;
-                progress.Visibility = Visibility.Collapsed;
-                run.Content = "Export…";
+                run.IsEnabled = true;
             }
         };
         return new ScrollViewer { Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };

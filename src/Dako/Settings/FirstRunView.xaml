@@ -13,6 +13,8 @@
             <TextBlock x:Name="Heading" Style="{DynamicResource Type.Display}" Focusable="True"
                        KeyboardNavigation.IsTabStop="False" AutomationProperties.HeadingLevel="Level1"/>
             <TextBlock x:Name="Intro" Style="{DynamicResource Type.Body}"/>
+            <ComboBox x:Name="LanguageMenu" HorizontalAlignment="Left" TabIndex="0"
+                      Margin="{DynamicResource Spacing.After8}" DisplayMemberPath="Name"/>
         </StackPanel>
         <ScrollViewer x:Name="SetupScroll" VerticalScrollBarVisibility="Auto" Style="{DynamicResource Surface.ScrollViewer}"
                       Margin="{DynamicResource Spacing.After16}">

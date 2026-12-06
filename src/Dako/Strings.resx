@@ -1057,4 +1057,19 @@
   <data name="WallpaperApplyFailed" xml:space="preserve"><value>Windows could not change this display’s wallpaper. Open Background settings to try there.</value></data>
   <data name="WallpaperCurrent" xml:space="preserve"><value>Current wallpaper</value></data>
   <data name="WallpaperDisplayNumber" xml:space="preserve"><value>Display {0}</value></data>
+  <data name="FirstRunRerun" xml:space="preserve"><value>Re-run setup</value></data>
+  <data name="WhatsNewTitle" xml:space="preserve"><value>What’s New</value></data>
+  <data name="WhatsNewMotion" xml:space="preserve"><value>The Island and desktop tools share the new motion controls, with Full, Calm and Off modes.</value></data>
+  <data name="WhatsNewCapture" xml:space="preserve"><value>Screen capture supports pixel-accurate keyboard selection and a dedicated recording review.</value></data>
+  <data name="WhatsNewTools" xml:space="preserve"><value>Cleaner, Port Manager and menu search use richer, keyboard-friendly results.</value></data>
+  <data name="TaskProgressEstimate" xml:space="preserve"><value>Estimated time remaining: {0}</value></data>
+  <data name="TaskProgressScan" xml:space="preserve"><value>Scanning…</value></data>
+  <data name="TaskProgressExport" xml:space="preserve"><value>Exporting {0} of {1}…</value></data>
+  <data name="TaskProgressPackages" xml:space="preserve"><value>Running WinGet…</value></data>
+  <data name="TaskProgressComplete" xml:space="preserve"><value>Complete</value></data>
+  <data name="TaskProgressStorage" xml:space="preserve"><value>Checking Windows Storage…</value></data>
+  <data name="TaskProgressCanceled" xml:space="preserve"><value>Canceled</value></data>
+  <data name="FirstRunLanguage" xml:space="preserve"><value>Language</value></data>
+  <data name="PortListening" xml:space="preserve"><value>Listening</value></data>
+  <data name="PortBound" xml:space="preserve"><value>Bound</value></data>
 </root>

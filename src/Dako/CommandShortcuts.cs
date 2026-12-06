@@ -57,26 +57,26 @@ internal static class CommandShortcuts
                 target.Text = item.Target;
             }
         };
-        buttons.Children.Add(UtilityUi.Button(Dako.ShellStrings.Text("SnippetNew"), () =>
+        buttons.Children.Add((Button)SettingsSchema.Command(Dako.ShellStrings.Text("SnippetNew"), () =>
         {
             list.SelectedItem = null;
             name.Clear();
             target.Clear();
             name.Focus();
         }));
-        buttons.Children.Add(UtilityUi.Button(Dako.ShellStrings.Text("UtilityCommandShortcutsChooseFile"), () =>
+        buttons.Children.Add((Button)SettingsSchema.Command(Dako.ShellStrings.Text("UtilityCommandShortcutsChooseFile"), () =>
         {
             var dialog = new Microsoft.Win32.OpenFileDialog { Filter = "All files (*.*)|*.*" };
             if (dialog.ShowDialog() == true)
                 target.Text = dialog.FileName;
         }));
-        buttons.Children.Add(UtilityUi.Button(Dako.ShellStrings.Text("IslandDownloadChooseFolder"), () =>
+        buttons.Children.Add((Button)SettingsSchema.Command(Dako.ShellStrings.Text("IslandDownloadChooseFolder"), () =>
         {
             var dialog = new Microsoft.Win32.OpenFolderDialog();
             if (dialog.ShowDialog() == true)
                 target.Text = dialog.FolderName;
         }));
-        buttons.Children.Add(UtilityUi.Button(Dako.ShellStrings.Text("SnippetSave"), () =>
+        buttons.Children.Add((Button)SettingsSchema.Command(Dako.ShellStrings.Text("SnippetSave"), () =>
         {
             var label = name.Text.Trim();
             var destination = target.Text.Trim();
@@ -105,7 +105,7 @@ internal static class CommandShortcuts
             status.Text = read().CommandShortcuts.Any(item => item.Name == label && item.Target == destination)
                 ? "Shortcut saved." : "The shortcut could not be saved.";
         }));
-        buttons.Children.Add(UtilityUi.Button(Dako.ShellStrings.Text("UtilityCommandShortcutsRemove"), () =>
+        buttons.Children.Add((Button)SettingsSchema.Command(Dako.ShellStrings.Text("UtilityCommandShortcutsRemove"), () =>
         {
             if (list.SelectedItem is not CommandShortcut item)
                 return;

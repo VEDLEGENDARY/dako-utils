@@ -12,11 +12,12 @@ using Forms = System.Windows.Forms;
 
 namespace Dako;
 
-internal sealed record ScreenSelectionResult(BitmapSource Image, Drawing.Rectangle Pixels);
+internal sealed record CaptureSelectionResult(BitmapSource Image, Drawing.Rectangle Pixels);
+internal enum CaptureSelectionMode { Confirm, Release, Point }
 
-internal static class ScreenSelection
+internal static class CaptureSelection
 {
-    internal static async Task<ScreenSelectionResult?> Select(Forms.Screen display, bool pointOnly, CancellationToken cancellation,
+    internal static async Task<CaptureSelectionResult?> Select(Forms.Screen display, bool pointOnly, CancellationToken cancellation,
         bool confirm = false)
     {
         var bounds = display.Bounds;
@@ -25,11 +26,11 @@ internal static class ScreenSelection
         return await Show(screenshot, bounds, pointOnly, confirm, cancellation);
     }
 
-    internal static async Task<ScreenSelectionResult?> Show(BitmapSource screenshot, Drawing.Rectangle bounds, bool pointOnly,
+    internal static async Task<CaptureSelectionResult?> Show(BitmapSource screenshot, Drawing.Rectangle bounds, bool pointOnly,
         bool confirm, CancellationToken cancellation)
     {
         cancellation.ThrowIfCancellationRequested();
-        var completed = new TaskCompletionSource<ScreenSelectionResult?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var completed = new TaskCompletionSource<CaptureSelectionResult?>(TaskCreationOptions.RunContinuationsAsynchronously);
         var window = OverlayHost.Create(ShellStrings.Text(pointOnly ? "CapturePickColorTitle" : "CaptureSelectAreaTitle"), true, 600, 350);
         OverlayHost.ExcludeFromCapture(window);
         window.WindowStartupLocation = WindowStartupLocation.Manual;
@@ -44,13 +45,13 @@ internal static class ScreenSelection
         guide.Children.Add(box);
         var label = new TextBlock
         {
-            Text = ShellStrings.Text(pointOnly ? "CapturePickColorHint" : "CaptureSelectAreaHint"),
+            Text = ShellStrings.Text(pointOnly ? "CapturePickColorHint" : confirm ? "CaptureRegionConfirmHint" : "CaptureSelectAreaHint"),
             Foreground = Dako.ThemeInk.Primary, Background = Dako.ThemeInk.Plate, Padding = new Thickness(8),
             Margin = new Thickness(10), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top,
             IsHitTestVisible = false, TextWrapping = TextWrapping.Wrap
         };
         root.Children.Add(label);
-        var loupe = pointOnly || confirm ? MakeMagnifier(guide, screenshot) : null;
+        var loupe = MakeMagnifier(guide, screenshot);
         WindowStateHelper.PlacePhysical(window, bounds);
         window.Content = root;
         void Done(Rect area)
@@ -62,45 +63,8 @@ internal static class ScreenSelection
                 window.Close();
             }
         }
-        if (confirm && !pointOnly)
-        {
-            label.Text = ShellStrings.Text("CaptureRegionConfirmHint");
-            new CaptureRegion(root, guide, box, bounds, Done, loupe);
-        }
-        else
-        {
-            Point? start = null;
-            root.MouseLeftButtonDown += (_, args) =>
-            {
-                var point = args.GetPosition(root);
-                if (pointOnly)
-                    Done(new Rect(point, new Size()));
-                else
-                {
-                    start = point;
-                    root.CaptureMouse();
-                }
-            };
-            root.MouseMove += (_, args) =>
-            {
-                var point = args.GetPosition(root);
-                loupe?.Invoke(point, root.ActualWidth, root.ActualHeight);
-                if (start is { } origin)
-                {
-                    Canvas.SetLeft(box, Math.Min(point.X, origin.X));
-                    Canvas.SetTop(box, Math.Min(point.Y, origin.Y));
-                    box.Width = Math.Abs(point.X - origin.X);
-                    box.Height = Math.Abs(point.Y - origin.Y);
-                }
-            };
-            root.MouseLeftButtonUp += (_, args) =>
-            {
-                if (start is not { } origin) return;
-                start = null;
-                root.ReleaseMouseCapture();
-                Done(new Rect(origin, args.GetPosition(root)));
-            };
-        }
+        new CaptureRegion(root, guide, box, bounds, Done, loupe,
+            pointOnly ? CaptureSelectionMode.Point : confirm ? CaptureSelectionMode.Confirm : CaptureSelectionMode.Release);
         window.PreviewKeyDown += (_, args) =>
         {
             if (args.Key == Key.Escape)
@@ -142,7 +106,7 @@ internal static class ScreenSelection
         }
     }
 
-    internal static ScreenSelectionResult Crop(BitmapSource screenshot, Int32Rect pixels, Drawing.Point origin)
+    internal static CaptureSelectionResult Crop(BitmapSource screenshot, Int32Rect pixels, Drawing.Point origin)
     {
         var result = new CroppedBitmap(screenshot, pixels);
         result.Freeze();

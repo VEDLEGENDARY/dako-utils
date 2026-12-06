@@ -17,7 +17,7 @@ internal sealed partial class PackagesFeature : IFeature
     private Window? overlay;
     private CancellationTokenSource? active;
     private TextBox? currentConsole;
-    private Button? cancelQuery;
+    private Controls.TaskProgress? taskProgress;
     private string lastOutput = "";
     private bool queryRunning;
 
@@ -99,17 +99,14 @@ internal sealed partial class PackagesFeature : IFeature
             if (!string.IsNullOrWhiteSpace(console.Text))
                 Clipboard.SetText(console.Text);
         }));
-        cancelQuery = UtilityUi.Button(Dako.ShellStrings.Text("UtilityPackagesCancelQuery"), () =>
-        {
-            if (queryRunning)
-                active?.Cancel();
-        });
-        cancelQuery.IsEnabled = queryRunning;
-        buttons.Children.Add(cancelQuery);
+        taskProgress = new Controls.TaskProgress(cancelKey: "UtilityPackagesCancelQuery");
+        header.Children.Add(taskProgress);
+        if (active is { } pending)
+            taskProgress.Begin(ShellStrings.Text("TaskProgressPackages"), queryRunning ? pending.Cancel : null);
         owner.Closed += (_, _) =>
         {
             currentConsole = null;
-            cancelQuery = null;
+            taskProgress = null;
             if (queryRunning)
                 active?.Cancel();
         };
@@ -140,9 +137,9 @@ internal sealed partial class PackagesFeature : IFeature
         using var operation = new CancellationTokenSource();
         active = operation;
         queryRunning = arguments[0] is "list" or "search" or "show" || arguments is ["source", "list"];
-        if (cancelQuery is not null)
-            cancelQuery.IsEnabled = queryRunning;
-        SetOutput("Running WinGet…");
+        taskProgress?.Begin(ShellStrings.Text("TaskProgressPackages"), queryRunning ? operation.Cancel : null);
+        SetOutput(string.Empty);
+        bool succeeded = false;
         try
         {
             var info = new ProcessStartInfo(winget)
@@ -170,7 +167,8 @@ internal sealed partial class PackagesFeature : IFeature
             result = Ansi().Replace(result, "").Trim();
             if (result.Length > 70_000)
                 result = result[..70_000];
-            SetOutput(process.ExitCode == 0 ? (result.Length == 0 ? "Done." : result)
+            succeeded = process.ExitCode == 0;
+            SetOutput(succeeded ? (result.Length == 0 ? "Done." : result)
                 : $"{result}{Environment.NewLine}WinGet returned 0x{process.ExitCode:X8}. If setup or consent is required, run WinGet in Windows Terminal.");
         }
         catch (Exception error) { SetOutput(error.Message); }
@@ -178,8 +176,8 @@ internal sealed partial class PackagesFeature : IFeature
         {
             active = null;
             queryRunning = false;
-            if (cancelQuery is not null)
-                cancelQuery.IsEnabled = false;
+            if (succeeded) taskProgress?.Complete(ShellStrings.Text("TaskProgressComplete"));
+            else taskProgress?.Reset();
         }
     }
 

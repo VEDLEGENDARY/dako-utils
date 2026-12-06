@@ -16,8 +16,23 @@ The new audits parse C# syntax and XAML. They track visible property strings, na
 
 | Audit | Before | Current |
 | --- | ---: | ---: |
-| Visible string assignments | 178 | 167 |
+| Visible string assignments | 178 | 164 |
 | Named brush uses | 10 | 3 |
-| Files with inline utility builders | 34 | 32 |
+| Files with inline utility builders | 34 | 27 |
 
 The wallpaper messages, menu search prompt, capture selection hints and Media Tools cancel label now use localized resources. Clipboard and Scratchpad splitters and the mixer volume readout use palette resources. Input exclusions and System Monitor's Copy Local IP action use the shared settings schema.
+
+## Settings and utility follow-up
+
+Shortcut settings, command shortcuts, radial profiles, onboarding actions and the update action use shared settings controls. The inline builder count is now 27 files. The Set 5 target is fewer than 10. The Permissions page already reports the features that use a capability and grants with no current consumer.
+
+Dynamic Island is split by responsibility. Its largest source file is 589 lines, and the Island source audits retain or reduce their previous allowances.
+
+- Capture uses one overlay for area and point selection. The live keyboard fixture checked capture exclusion, Escape, arrow movement and byte-exact area and point results.
+- Cleaner and Port Manager use keyed, virtualized lists. The 1,000-row fixture realized at most 20 containers. A regression check covers extended selection when row instances and order change.
+- Cleaner scans, WinGet, Media Tools, Disk Images and the Island speed test share progress presentation. WinGet queries and storage inspections can be canceled. Package changes and disk mount or eject finish under Windows control.
+- Menu Help and the command bar share menu path and shortcut chips. Setup resumes its saved step, features, motion mode and setup language. The permission guide closes during setup, and the release digest is recorded after it is displayed.
+
+## Accessibility comparison
+
+The UI Automation comparison used the landed Sets 1–4 build as its baseline. Cleaner, Disk Images, Media Tools, Package Manager, Command Shortcuts, Radial Profiles and Dynamic Island Settings matched. Port Manager now exposes each visible endpoint's label in UI Automation and fits fewer rows because each row shows a process name and state. The first-run window adds one focusable language menu.

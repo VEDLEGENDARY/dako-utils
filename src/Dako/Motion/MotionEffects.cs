@@ -1,5 +1,7 @@
 using System;
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
 using System.Windows.Media.Animation;
 
 namespace Dako.Motion;
@@ -47,5 +49,30 @@ internal static class MotionEffects
             target.BeginAnimation(UIElement.OpacityProperty, frames);
         }
         else target.BeginAnimation(UIElement.OpacityProperty, fade);
+    }
+
+    internal static void Pulse(UIElement target)
+    {
+        if (Theme.Environment.Motion != MotionLevel.Full || Theme.Environment.ContrastActive) return;
+        var fade = Tokens.Fade(target.Opacity, .65 * target.Opacity, Tokens.SmallFade);
+        fade.AutoReverse = true;
+        Apply(target, UIElement.OpacityProperty, fade);
+    }
+
+    internal static void FadeRowExit(FrameworkElement surface, Canvas exits, FrameworkElement row, string label)
+    {
+        if (!surface.IsLoaded || !surface.IsVisible || !surface.IsAncestorOf(row) ||
+            Theme.Environment.Motion == MotionLevel.Off || Theme.Environment.ContrastActive) return;
+        var bounds = row.TransformToAncestor(surface).TransformBounds(new Rect(row.RenderSize));
+        if (!bounds.IntersectsWith(new Rect(surface.RenderSize))) return;
+        var ghost = new TextBlock { Text = label, TextTrimming = TextTrimming.CharacterEllipsis,
+            Width = Math.Max(0, bounds.Width - 22), Margin = new Thickness(4), IsHitTestVisible = false };
+        ghost.SetResourceReference(TextBlock.ForegroundProperty, "Label.Secondary");
+        Canvas.SetLeft(ghost, bounds.X + 15);
+        Canvas.SetTop(ghost, bounds.Y);
+        exits.Children.Add(ghost);
+        var fade = Tokens.Fade(1, 0);
+        fade.Completed += (_, _) => exits.Children.Remove(ghost);
+        Apply(ghost, UIElement.OpacityProperty, fade);
     }
 }

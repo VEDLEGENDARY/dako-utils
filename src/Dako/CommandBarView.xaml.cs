@@ -16,6 +16,8 @@ namespace Dako;
 
 internal partial class CommandBarView : UserControl
 {
+    public TextBox SearchInput => Search;
+
     private static readonly DependencyProperty ChipOffsetProperty = DependencyProperty.Register(
         "ChipOffset", typeof(double), typeof(CommandBarView), new PropertyMetadata(0d,
             (view, value) => ((CommandBarView)view).ChipScroll.ScrollToHorizontalOffset((double)value.NewValue)));
@@ -262,19 +264,8 @@ internal partial class CommandBarView : UserControl
     internal void AnimateRowExit(QuickAction item)
     {
         pendingEntrance.Remove(item);
-        if (!IsLoaded || !Results.IsVisible || Theme.Environment.Motion == MotionLevel.Off ||
-            Theme.Environment.ContrastActive || Results.ItemContainerGenerator.ContainerFromItem(item) is not Control row) return;
-        var bounds = row.TransformToAncestor(ResultArea).TransformBounds(new Rect(row.RenderSize));
-        if (!bounds.IntersectsWith(new Rect(ResultArea.RenderSize))) return;
-        var ghost = new TextBlock { Text = item.Title, TextTrimming = TextTrimming.CharacterEllipsis,
-            Width = Math.Max(0, bounds.Width - 22), Margin = new Thickness(4) };
-        ghost.SetResourceReference(TextBlock.ForegroundProperty, "Label.Secondary");
-        Canvas.SetLeft(ghost, bounds.X + 15);
-        Canvas.SetTop(ghost, bounds.Y);
-        ResultExits.Children.Add(ghost);
-        var fade = Tokens.Fade(1, 0);
-        fade.Completed += (_, _) => ResultExits.Children.Remove(ghost);
-        MotionEffects.Apply(ghost, OpacityProperty, fade);
+        if (Results.IsVisible && Results.ItemContainerGenerator.ContainerFromItem(item) is Control row)
+            MotionEffects.FadeRowExit(ResultArea, ResultExits, row, item.Title);
     }
 
     private void ResultsLayout(object? sender, EventArgs e)

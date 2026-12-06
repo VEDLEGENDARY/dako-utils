@@ -16,6 +16,7 @@ namespace Dako;
 internal static class PermissionGuide
 {
     private static Window? current;
+    private static Window? setup;
     internal static event Action? AccessChanged;
 
     internal static bool? Granted(Capability capability)
@@ -40,10 +41,17 @@ internal static class PermissionGuide
         }
     }
 
+    internal static void SuppressDuringSetup(Window owner)
+    {
+        setup = owner;
+        current?.Close();
+        owner.Closed += (_, _) => { if (setup == owner) setup = null; };
+    }
+
     internal static void Open(Capability capability, string uri)
     {
         UtilityUi.ShellOpen(uri);
-        if (capability is Capability.Camera or Capability.Microphone or Capability.Notifications)
+        if (setup is null && capability is (Capability.Camera or Capability.Microphone or Capability.Notifications))
             Show(capability, () => Granted(capability));
         else current?.Close();
     }

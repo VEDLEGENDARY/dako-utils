@@ -224,7 +224,7 @@ internal sealed class CaptureFeature(HotkeyService hotkeys, Func<IntPtr> lastApp
                 return;
             }
 
-            var selection = await ScreenSelection.Select(display, action == CaptureAction.Color, cancellation.Token,
+            var selection = await CaptureSelection.Select(display, action == CaptureAction.Color, cancellation.Token,
                 confirm: confirmRegion);
             if (selection is null || !active)
                 return;
@@ -248,7 +248,7 @@ internal sealed class CaptureFeature(HotkeyService hotkeys, Func<IntPtr> lastApp
                         ShowText("Copy Text from Screen", recognized);
                     break;
                 case CaptureAction.Qr: ShowText("Read QR from Screen", ScreenCapture.ReadQr(selection.Image) ?? ""); break;
-                case CaptureAction.Color: ShowColor(selection.Image); break;
+                case CaptureAction.Color: ShowColor(selection.Image, selection.Pixels); break;
                 case CaptureAction.RecordArea:
                     await Task.Delay(170, cancellation.Token);
                     if (active)
@@ -323,7 +323,7 @@ internal sealed class CaptureFeature(HotkeyService hotkeys, Func<IntPtr> lastApp
         window.Show();
     }
 
-    private void BeginScrolling(ScreenSelectionResult selection, Forms.Screen display, IntPtr target)
+    private void BeginScrolling(CaptureSelectionResult selection, Forms.Screen display, IntPtr target)
     {
         if (scrolling is not null)
             scrolling.Close();
@@ -635,7 +635,7 @@ internal sealed class CaptureFeature(HotkeyService hotkeys, Func<IntPtr> lastApp
         return bitmap;
     }
 
-    private void ShowColor(BitmapSource pixel)
+    private void ShowColor(BitmapSource pixel, Drawing.Rectangle? origin)
     {
         var data = new byte[4];
         new FormatConvertedBitmap(pixel, PixelFormats.Bgra32, null, 0).CopyPixels(data, 4, 0);
@@ -646,16 +646,55 @@ internal sealed class CaptureFeature(HotkeyService hotkeys, Func<IntPtr> lastApp
         var hsl = FormattableString.Invariant(
             $"hsl({sample.GetHue():0.##}, {sample.GetSaturation() * 100:0.##}%, {sample.GetBrightness() * 100:0.##}%)");
         output?.Close();
-        UtilityUi.Show(null, Dako.ShellStrings.Text("UtilityCaptureColorPicker"), 310, 265, _ =>
+        var window = OverlayHost.Create(ShellStrings.Text("UtilityCaptureColorPicker"), true, 330, 175);
+        output = window;
+        window.WindowStartupLocation = WindowStartupLocation.Manual;
+        window.SizeToContent = SizeToContent.Height;
+        Material.GlassHost.Apply(window, Material.GlassKind.Acrylic, Material.CornerTier.Region);
+        OverlayHost.ExcludeFromCapture(window);
+        var layout = new StackPanel { Margin = new Thickness(10) };
+        var swatch = new Border { Height = 28, Background = new SolidColorBrush(Color.FromRgb(r, g, b)) };
+        swatch.SetResourceReference(Border.CornerRadiusProperty, "Radius.Control");
+        layout.Children.Add(swatch);
+        string[] formats = [hex, rgb, hsl];
+        var chips = new SegmentedControl { ItemsSource = new[] { "HEX", "RGB", "HSL" }, SelectedIndex = 0,
+            Margin = new Thickness(0, 7, 0, 0) };
+        System.Windows.Automation.AutomationProperties.SetName(chips, ShellStrings.Text("UtilityCaptureColorPicker"));
+        layout.Children.Add(chips);
+        var reading = UtilityUi.Text(formats[0]);
+        layout.Children.Add(reading);
+        var actions = new WrapPanel();
+        var copy = UtilityUi.Button(CopyLabel(), () => Clipboard.SetText(formats[Math.Max(0, chips.SelectedIndex)]));
+        actions.Children.Add(copy);
+        actions.Children.Add(UtilityUi.Button(ShellStrings.Text("UtilityCaptureCopyCSSColorDeclaration"), () => Clipboard.SetText($"color: {hex};")));
+        actions.Children.Add(UtilityUi.Button(ShellStrings.Text("UtilityCaptureCopyXAMLBrush"), () => Clipboard.SetText($"<SolidColorBrush Color=\"{hex}\" />")));
+        layout.Children.Add(actions);
+        chips.SelectionChanged += (_, args) =>
         {
-            var layout = new StackPanel { Margin = new Thickness(12) };
-            layout.Children.Add(new Border { Height = 45, Background = new SolidColorBrush(Color.FromRgb(r, g, b)) });
-            foreach (var format in new[] { hex, rgb, hsl })
-                layout.Children.Add(UtilityUi.Button(string.Format(Dako.ShellStrings.Text("UtilityCaptureCopy"), format), () => Clipboard.SetText(format)));
-            layout.Children.Add(UtilityUi.Button(Dako.ShellStrings.Text("UtilityCaptureCopyCSSColorDeclaration"), () => Clipboard.SetText($"color: {hex};")));
-            layout.Children.Add(UtilityUi.Button(Dako.ShellStrings.Text("UtilityCaptureCopyXAMLBrush"), () => Clipboard.SetText($"<SolidColorBrush Color=\"{hex}\" />")));
-            return layout;
-        }, value => output = value);
+            if (args.OriginalSource != chips || chips.SelectedIndex < 0) return;
+            reading.Text = formats[chips.SelectedIndex];
+            copy.Content = CopyLabel();
+            try { Clipboard.SetText(reading.Text); }
+            catch (System.Runtime.InteropServices.ExternalException error) { SettingsStore.Log(error); }
+        };
+        window.Content = new Material.GlassSurface { Child = layout };
+        window.PreviewKeyDown += (_, args) => { if (args.Key == Key.Escape) { args.Handled = true; window.Close(); } };
+        window.Closed += (_, _) => { if (output == window) output = null; };
+        window.ContentRendered += (_, _) =>
+        {
+            if (origin is { } source && CaptureFlight.Play(pixel, source, window, swatch)) return;
+            Dako.Motion.MotionEffects.Enter(swatch);
+        };
+        var work = Forms.Screen.FromPoint(origin?.Location ?? Forms.Cursor.Position).WorkingArea;
+        window.Loaded += (_, _) =>
+        {
+            OverlayHost.Position(window, work, false, work.Right - 186,
+                gap: Math.Max(12, (int)Math.Ceiling((window.ActualHeight - window.Height) * VisualTreeHelper.GetDpi(window).DpiScaleY) + 12));
+            chips.Focus();
+        };
+        window.Show();
+
+        string CopyLabel() => string.Format(ShellStrings.Text("UtilityCaptureCopy"), formats[Math.Max(0, chips.SelectedIndex)]);
     }
 
     private void OpenRegionWatch(Drawing.Rectangle pixels)

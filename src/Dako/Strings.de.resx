@@ -995,4 +995,19 @@
   <data name="WallpaperApplyFailed" xml:space="preserve"><value>Windows konnte den Hintergrund dieses Bildschirms nicht ändern. Versuche es in den Hintergrundeinstellungen.</value></data>
   <data name="WallpaperCurrent" xml:space="preserve"><value>Aktueller Hintergrund</value></data>
   <data name="WallpaperDisplayNumber" xml:space="preserve"><value>Bildschirm {0}</value></data>
+  <data name="FirstRunRerun" xml:space="preserve"><value>Einrichtung erneut starten</value></data>
+  <data name="WhatsNewTitle" xml:space="preserve"><value>Neuigkeiten</value></data>
+  <data name="WhatsNewMotion" xml:space="preserve"><value>Die Insel und die Desktop-Werkzeuge verwenden die neuen Animationseinstellungen mit den Modi Voll, Ruhig und Aus.</value></data>
+  <data name="WhatsNewCapture" xml:space="preserve"><value>Die Bildschirmaufnahme unterstützt pixelgenaue Tastaturauswahl und eine eigene Ansicht zur Überprüfung von Aufnahmen.</value></data>
+  <data name="WhatsNewTools" xml:space="preserve"><value>Cleaner, die Portverwaltung und die Menüsuche bieten ausführlichere Ergebnisse mit Tastaturbedienung.</value></data>
+  <data name="TaskProgressEstimate" xml:space="preserve"><value>Geschätzte Restzeit: {0}</value></data>
+  <data name="TaskProgressScan" xml:space="preserve"><value>Scan läuft…</value></data>
+  <data name="TaskProgressExport" xml:space="preserve"><value>Exportiere {0} von {1}…</value></data>
+  <data name="TaskProgressPackages" xml:space="preserve"><value>WinGet wird ausgeführt…</value></data>
+  <data name="TaskProgressComplete" xml:space="preserve"><value>Abgeschlossen</value></data>
+  <data name="TaskProgressStorage" xml:space="preserve"><value>Windows-Speicher wird geprüft…</value></data>
+  <data name="TaskProgressCanceled" xml:space="preserve"><value>Abgebrochen</value></data>
+  <data name="FirstRunLanguage" xml:space="preserve"><value>Sprache</value></data>
+  <data name="PortListening" xml:space="preserve"><value>Lauscht</value></data>
+  <data name="PortBound" xml:space="preserve"><value>Gebunden</value></data>
 </root>

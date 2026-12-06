@@ -3,7 +3,6 @@
 1 CleaningModeFeature.cs
 1 CleanupFeature.cs
 1 ClipboardFeature.cs
-1 CommandShortcuts.cs
 1 ControlCenter/BrightnessView.cs
 1 ControlCenter/ControlCenterView.cs
 1 Controls/UtilityWindow.xaml.cs
@@ -21,13 +20,9 @@
 1 PermissionGuide.cs
 1 PortManagerFeature.cs
 1 QuitAppsFeature.cs
-1 RadialProfiles.cs
 1 RecordingSupport.cs
 1 ScratchpadFeature.cs
 1 ScreenRegionWatch.cs
 1 ScreenshotEditor.cs
-1 Settings/FirstRunView.xaml.cs
 1 ShelfFeature.cs
-1 ShortcutSettings.cs
-1 TrayApp.cs
 1 WindowLayoutFeature.cs

@@ -14,11 +14,12 @@ internal sealed record MountedImage(bool Attached, string[] Drives);
 
 internal static class DiskImages
 {
-    internal static async Task<MountedImage> RunAsync(string file, DiskImageAction action)
+    internal static async Task<MountedImage> RunAsync(string file, DiskImageAction action, CancellationToken cancellation = default)
     {
         if (!Path.IsPathFullyQualified(file) || Path.GetExtension(file).ToLowerInvariant() is not (".iso" or ".vhd" or ".vhdx"))
             throw new ArgumentException("Choose an ISO, VHD or VHDX file.");
 
+        cancellation.ThrowIfCancellationRequested();
         var operation = action switch
         {
             DiskImageAction.Inspect => "",
@@ -53,12 +54,16 @@ internal static class DiskImages
         using var process = Process.Start(info) ?? throw new InvalidOperationException("Windows Storage did not start.");
         var stdout = process.StandardOutput.ReadToEndAsync();
         var stderr = process.StandardError.ReadToEndAsync();
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(45));
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
+        timeout.CancelAfter(TimeSpan.FromSeconds(45));
         try { await process.WaitForExitAsync(timeout.Token); }
         catch (OperationCanceledException)
         {
             try { process.Kill(entireProcessTree: true); }
             catch (InvalidOperationException) when (process.HasExited) { }
+            await process.WaitForExitAsync();
+            await Task.WhenAll(stdout, stderr);
+            cancellation.ThrowIfCancellationRequested();
             throw new TimeoutException("Windows Storage took too long. Refresh the image status before retrying.");
         }
 

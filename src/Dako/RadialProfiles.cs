@@ -97,7 +97,7 @@ internal static class RadialProfiles
         }
 
         picker.SelectionChanged += (_, _) => Load(picker.SelectedItem as RadialProfile);
-        edit.Children.Add(UtilityUi.Button(Dako.ShellStrings.Text("UtilityRadialProfilesAdd"), () =>
+        edit.Children.Add((Button)SettingsSchema.Command(Dako.ShellStrings.Text("UtilityRadialProfilesAdd"), () =>
         {
             if (choices.SelectedItem is RadialSlot slot && draft.Count < 64 && !draft.Contains(slot))
             {
@@ -105,7 +105,7 @@ internal static class RadialProfiles
                 ShowSlots(draft.Count - 1);
             }
         }));
-        edit.Children.Add(UtilityUi.Button(Dako.ShellStrings.Text("UtilityCommandShortcutsRemove"), () =>
+        edit.Children.Add((Button)SettingsSchema.Command(Dako.ShellStrings.Text("UtilityCommandShortcutsRemove"), () =>
         {
             if (slots.SelectedIndex >= 0)
             {
@@ -122,10 +122,10 @@ internal static class RadialProfiles
             (draft[index], draft[next]) = (draft[next], draft[index]);
             ShowSlots(next);
         }
-        edit.Children.Add(UtilityUi.Button(Dako.ShellStrings.Text("TrayMoveEarlier"), () => Move(-1)));
-        edit.Children.Add(UtilityUi.Button(Dako.ShellStrings.Text("TrayMoveLater"), () => Move(1)));
-        profiles.Children.Add(UtilityUi.Button(Dako.ShellStrings.Text("SnippetNew"), () => { picker.SelectedIndex = -1; Load(null); name.Focus(); }));
-        profiles.Children.Add(UtilityUi.Button(Dako.ShellStrings.Text("UtilityRadialProfilesSaveAndActivate"), () =>
+        edit.Children.Add((Button)SettingsSchema.Command(Dako.ShellStrings.Text("TrayMoveEarlier"), () => Move(-1)));
+        edit.Children.Add((Button)SettingsSchema.Command(Dako.ShellStrings.Text("TrayMoveLater"), () => Move(1)));
+        profiles.Children.Add((Button)SettingsSchema.Command(Dako.ShellStrings.Text("SnippetNew"), () => { picker.SelectedIndex = -1; Load(null); name.Focus(); }));
+        profiles.Children.Add((Button)SettingsSchema.Command(Dako.ShellStrings.Text("UtilityRadialProfilesSaveAndActivate"), () =>
         {
             var current = read();
             var id = editing ?? Guid.NewGuid();
@@ -143,12 +143,12 @@ internal static class RadialProfiles
             save(updated);
             Refresh(read().ActiveRadialProfile);
         }));
-        profiles.Children.Add(UtilityUi.Button(Dako.ShellStrings.Text("UtilityRadialProfilesUseDefault"), () =>
+        profiles.Children.Add((Button)SettingsSchema.Command(Dako.ShellStrings.Text("UtilityRadialProfilesUseDefault"), () =>
         {
             save(read() with { ActiveRadialProfile = null });
             Refresh(editing);
         }));
-        profiles.Children.Add(UtilityUi.Button(Dako.ShellStrings.Text("SnippetDelete"), () =>
+        profiles.Children.Add((Button)SettingsSchema.Command(Dako.ShellStrings.Text("SnippetDelete"), () =>
         {
             if (editing is not { } id)
                 return;

@@ -5,6 +5,8 @@ using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using Dako.Controls;
+using Dako.Icons;
 
 namespace Dako;
 
@@ -42,13 +44,22 @@ internal sealed class PortManagerFeature : IFeature
         bar.Children.Add(status);
         DockPanel.SetDock(bar, Dock.Top);
         root.Children.Add(bar);
-        var list = new ListBox { DisplayMemberPath = nameof(ListeningPort.Label) };
+        var newlyOpened = new HashSet<(string Protocol, string Address, int Port, int Pid, DateTime? StartedUtc)>();
+        var list = new RichList<ListeningPort, (string Protocol, string Address, int Port, int Pid, DateTime? StartedUtc)>(Key,
+            port => new RichRow(port.Endpoint, Icon.Network, Thumbnail: WindowAppInfo.Icon(WindowAppInfo.Executable((uint)port.Pid)),
+                Detail: $"{port.ProcessName} ({port.Pid})", Badge: $"{port.Protocol} · {ShellStrings.Text(port.Protocol == "TCP" ? "PortListening" : "PortBound")}",
+                Pulse: newlyOpened.Remove(Key(port))));
+        var style = new Style(typeof(ListBoxItem), list.ItemContainerStyle);
+        style.Setters.Add(new Setter(System.Windows.Automation.AutomationProperties.NameProperty,
+            new System.Windows.Data.Binding(nameof(ListeningPort.Label))));
+        list.ItemContainerStyle = style;
         root.Children.Add(list);
         IReadOnlyList<ListeningPort> ports = [];
         bool loading = false;
+        bool loaded = false;
+        static (string, string, int, int, DateTime?) Key(ListeningPort port) => (port.Protocol, port.Address, port.Port, port.Pid, port.StartedUtc);
         void Filter()
         {
-            var selected = list.SelectedItem;
             var matches = ports.Where(port => Matches(port, protocol.SelectedItem as string, search.Text.Trim()) && MatchesFamily(port, family.SelectedIndex));
             var results = (sort.SelectedIndex switch
             {
@@ -56,8 +67,7 @@ internal sealed class PortManagerFeature : IFeature
                 2 => matches.OrderBy(port => port.Protocol, StringComparer.Ordinal).ThenBy(port => port.Port),
                 _ => matches.OrderBy(port => port.Port)
             }).ToArray();
-            list.ItemsSource = results;
-            list.SelectedItem = selected;
+            list.Reconcile(results);
             status.Text = $"Showing {results.Length} of {ports.Count} endpoints";
         }
         async Task Refresh()
@@ -67,7 +77,11 @@ internal sealed class PortManagerFeature : IFeature
             loading = true;
             try
             {
+                var previous = ports.Select(Key).ToHashSet();
                 ports = await Task.Run(PortTable.Read);
+                newlyOpened.Clear();
+                if (loaded) newlyOpened.UnionWith(ports.Select(Key).Where(endpoint => !previous.Contains(endpoint)));
+                loaded = true;
                 Filter();
             }
             catch (Exception error) { status.Text = error.Message; }

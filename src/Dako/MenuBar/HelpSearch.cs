@@ -9,6 +9,7 @@ using System.Windows.Media;
 using Dako.Controls;
 using Dako.Material;
 using Dako.Menus;
+using Dako.Icons;
 using Forms = System.Windows.Forms;
 
 namespace Dako.MenuBar;
@@ -19,6 +20,10 @@ internal sealed class HelpSearch : IDisposable
     internal bool IsOpen => current is not null;
 
     internal sealed record Match(string Path, MenuEntry Entry);
+    private sealed record Result(Match Match, string Query)
+    {
+        public string Name => Match.Path;
+    }
 
     internal static IEnumerable<Match> Flatten(IEnumerable<MenuEntry> entries, string prefix = "")
     {
@@ -29,8 +34,8 @@ internal sealed class HelpSearch : IDisposable
             string path = prefix.Length == 0 ? entry.Title : $"{prefix} › {entry.Title}";
             if (entry.HasSubmenu)
             {
-                foreach (var child in Flatten(entry.Submenu!, path))
-                    yield return child;
+                if (entry.Submenu is { } children)
+                    foreach (var child in Flatten(children, path)) yield return child;
             }
             else if (entry.Invoke is not null)
                 yield return new(path, entry);
@@ -43,15 +48,24 @@ internal sealed class HelpSearch : IDisposable
         if (!WindowService.IsApplicationWindow(target) || !anchor.IsVisible) return;
         uint process = WindowService.ProcessId(target);
         var matches = Flatten(roots).Where(match => match.Entry.Enabled).ToArray();
-        var window = OverlayHost.Create("Menu Help", true, 374, 272);
+        var title = ShellStrings.Text("TopBarHelpSearch");
+        var window = OverlayHost.Create(title, true, 374, 272);
         current = window;
         window.WindowStartupLocation = WindowStartupLocation.Manual;
         GlassHost.Apply(window, GlassKind.Acrylic, CornerTier.Region, 12);
         var search = new SearchField(ShellStrings.Text("HelpSearchMenuCommands"));
         DockPanel.SetDock(search, Dock.Top);
         search.Margin = new Thickness(0, 0, 0, 6);
-        var list = new ListBox { DisplayMemberPath = nameof(Match.Path), Style = OverlayHost.ShellStyle("ShellList") };
-        AutomationProperties.SetName(list, "Menu commands");
+        var list = new RichList<Result, Match>(row => row.Match, row =>
+        {
+            var view = new MenuCommandResult();
+            view.SetMenu(row.Match.Path, row.Match.Entry.Shortcut, row.Query);
+            return new RichRow(row.Match.Path, Icon.Menu, Custom: view);
+        });
+        var style = new Style(typeof(ListBoxItem), list.ItemContainerStyle);
+        style.Setters.Add(new Setter(AutomationProperties.NameProperty, new System.Windows.Data.Binding(nameof(Result.Name))));
+        list.ItemContainerStyle = style;
+        AutomationProperties.SetName(list, title);
         var body = new DockPanel();
         body.Children.Add(search);
         body.Children.Add(list);
@@ -65,7 +79,7 @@ internal sealed class HelpSearch : IDisposable
                     if (!search.ClearFirst()) window.Close();
                     break;
                 case Key.Enter:
-                    if (list.SelectedItem is Match match) Invoke(match);
+                    if (list.SelectedItem is Result result) Invoke(result.Match);
                     break;
                 case Key.Up:
                 case Key.Down:
@@ -84,10 +98,10 @@ internal sealed class HelpSearch : IDisposable
         list.PreviewMouseLeftButtonUp += (_, e) =>
         {
             if (e.OriginalSource is DependencyObject source &&
-                ItemsControl.ContainerFromElement(list, source) is ListBoxItem { DataContext: Match match })
+                ItemsControl.ContainerFromElement(list, source) is ListBoxItem { DataContext: Result result })
             {
                 e.Handled = true;
-                Invoke(match);
+                Invoke(result.Match);
             }
         };
         window.Closed += (_, _) => current = null;
@@ -107,7 +121,8 @@ internal sealed class HelpSearch : IDisposable
         void Filter()
         {
             string query = search.Editor.Text.Trim();
-            list.ItemsSource = matches.Where(match => match.Path.Contains(query, StringComparison.CurrentCultureIgnoreCase)).ToArray();
+            list.Reconcile(matches.Where(match => match.Path.Contains(query, StringComparison.CurrentCultureIgnoreCase))
+                .Select(match => new Result(match, query)).ToArray());
             if (list.Items.Count > 0) list.SelectedIndex = 0;
         }
         void Invoke(Match match)

@@ -87,6 +87,7 @@ public sealed class WindowsTests(ITestOutputHelper output)
                     CheckCapturePixelNudges();
                     CheckCaptureLoupeReusesBitmap();
                     CheckFirstRunChoices();
+                    CheckSharedTaskProgress();
                     CheckSnippetEditor();
                     CheckIslandPages();
                     CheckConstrainedTopBarLayout();
@@ -287,7 +288,7 @@ public sealed class WindowsTests(ITestOutputHelper output)
         var source = Enumerable.Range(0, width * height * pixelSize).Select(i => (byte)(i * 17)).ToArray();
         var bitmap = BitmapSource.Create(width, height, 144, 144, PixelFormats.Bgra32, null, source, width * pixelSize);
         var region = new Int32Rect(2, 1, 6, 7);
-        var crop = ScreenSelection.Crop(bitmap, region, new System.Drawing.Point(-1920, -1080));
+        var crop = CaptureSelection.Crop(bitmap, region, new System.Drawing.Point(-1920, -1080));
         Assert.Equal(new System.Drawing.Rectangle(-1918, -1079, 6, 7), crop.Pixels);
         var actual = new byte[region.Width * region.Height * pixelSize];
         crop.Image.CopyPixels(actual, region.Width * pixelSize, 0);
@@ -316,9 +317,9 @@ public sealed class WindowsTests(ITestOutputHelper output)
         Assert.True(selection.Nudge(System.Windows.Input.Key.Up, resize: true));
         Assert.Equal(new Int32Rect(1441, 811, 961, 539), SelectedPixels());
         Assert.False(selection.Nudge(System.Windows.Input.Key.Escape, resize: false));
-        Assert.Equal(new Int32Rect(15, 15, 16, 16), ScreenSelection.ToPixels(new Rect(10.1, 10.1, 10, 10), viewport, physical.Size));
+        Assert.Equal(new Int32Rect(15, 15, 16, 16), CaptureSelection.ToPixels(new Rect(10.1, 10.1, 10, 10), viewport, physical.Size));
 
-        Int32Rect SelectedPixels() => ScreenSelection.ToPixels(
+        Int32Rect SelectedPixels() => CaptureSelection.ToPixels(
             new Rect(Canvas.GetLeft(box), Canvas.GetTop(box), box.Width, box.Height), viewport, physical.Size);
     }
 
@@ -337,7 +338,7 @@ public sealed class WindowsTests(ITestOutputHelper output)
             }
         var source = BitmapSource.Create(width, height, 96, 96, PixelFormats.Bgra32, null, raw, width * 4);
         var guide = new Canvas();
-        var move = ScreenSelection.MakeMagnifier(guide, source);
+        var move = CaptureSelection.MakeMagnifier(guide, source);
         var panel = Assert.Single(guide.Children.OfType<StackPanel>());
         var image = Assert.Single(Assert.IsType<Canvas>(panel.Children[0]).Children.OfType<Image>());
         var sample = Assert.IsType<WriteableBitmap>(image.Source);
@@ -750,6 +751,19 @@ public sealed class WindowsTests(ITestOutputHelper output)
         list.Reconcile([second]);
         Assert.Same(second, Assert.Single(list.Items));
 
+        var multiple = new RichList<string, string>(value => value, null, StringComparer.OrdinalIgnoreCase)
+            { SelectionMode = SelectionMode.Extended };
+        multiple.Reconcile(["one", "two", "three"]);
+        multiple.SelectedItems.Add("one");
+        multiple.SelectedItems.Add("three");
+        multiple.Reconcile(["THREE", "two", "ONE"]);
+        Assert.Equal(new[] { "ONE", "THREE" }, multiple.SelectedItems.Cast<string>().OrderBy(value => value));
+
+        var chips = new MenuCommandResult();
+        chips.SetMenu("File › Save", "Ctrl+S", "sav");
+        _ = new ContentControl { Content = chips, DataContext = "Inherited list item" };
+        Assert.Equal(3, chips.Children.Count);
+
         using var center = new Dako.NotificationCenter.NotificationCenterView(() => new AppSettings(), [], () => { });
         var kind = center.GetType();
         const System.Reflection.BindingFlags access = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
@@ -830,6 +844,28 @@ public sealed class WindowsTests(ITestOutputHelper output)
         }
     }
 
+    private static void CheckSharedTaskProgress()
+    {
+        var progress = new TaskProgress();
+        var header = Assert.IsType<DockPanel>(progress.Children[0]);
+        var cancel = Assert.Single(header.Children.OfType<Button>());
+        var bar = Assert.Single(progress.Children.OfType<ProgressBar>());
+        int canceled = 0;
+        progress.Begin("Scan", () => canceled++);
+        Assert.False(bar.IsIndeterminate);
+        Click(cancel);
+        Click(cancel);
+        Assert.Equal(1, canceled);
+        progress.Begin("Export", () => canceled++, hasFraction: true);
+        progress.Report(.5);
+        Assert.Equal(.5, bar.Value);
+        progress.Complete("Complete");
+        Assert.Equal(1, bar.Value);
+        Assert.Equal(Visibility.Collapsed, cancel.Visibility);
+        progress.Reset();
+        Assert.Equal(Visibility.Collapsed, progress.Visibility);
+    }
+
     private static void CheckFirstRunChoices()
     {
         HashSet<string>? enabled = null;
@@ -870,6 +906,28 @@ public sealed class WindowsTests(ITestOutputHelper output)
         Click(view.ContinueButton);
         Assert.NotNull(enabled);
         Assert.True(enabled.SetEquals([DynamicIslandFeature.Id, CaptureFeature.Id]));
+
+        using var temp = new TemporaryDirectory();
+        var path = Path.Combine(temp.Path, "settings.json");
+        MotionLevel? chosenMotion = null;
+        var resumed = new FirstRunView((selected, motion) => { enabled = selected; chosenMotion = motion; },
+            new FirstRunDraft(1, [CaptureFeature.Id], MotionLevel.Calm, Rerun: true),
+            draft => SettingsStore.Write(path, new AppSettings { SetupDraft = draft }));
+        Assert.Equal(Visibility.Visible, resumed.Review.Visibility);
+        resumed.LanguageMenu.SelectedIndex = 3;
+        Click(resumed.ContinueButton);
+        var saved = Assert.IsType<FirstRunDraft>(SettingsStore.Read(path).SetupDraft);
+        Assert.Equal(2, saved.Step);
+        Assert.True(saved.Rerun);
+        Assert.Equal("fr", saved.Language);
+        Assert.Equal(new[] { CaptureFeature.Id }, saved.Features);
+        var reopened = new FirstRunView((selected, motion) => { enabled = selected; chosenMotion = motion; }, saved);
+        Assert.Equal(Visibility.Visible, reopened.MotionExamples.Visibility);
+        Assert.Equal(ShellStrings.Text("FirstRunFinish", System.Globalization.CultureInfo.GetCultureInfo("fr")),
+            reopened.ContinueButton.Content);
+        Click(reopened.ContinueButton);
+        Assert.Equal(MotionLevel.Calm, chosenMotion);
+        Assert.True(enabled.SetEquals([CaptureFeature.Id]));
     }
 
     private static void CheckSnippetEditor()

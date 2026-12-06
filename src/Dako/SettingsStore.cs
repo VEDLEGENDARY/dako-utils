@@ -14,6 +14,9 @@ internal sealed record AppSettings
     public string? FfmpegPath { get; init; }
     public int Version { get; init; } = 1;
     public bool FirstRunCompleted { get; init; }
+    public FirstRunDraft? SetupDraft { get; init; }
+    public string? SetupLanguage { get; init; }
+    public string? LastWhatsNewVersion { get; init; }
     public bool Compact { get; init; }
     public string TrayPanelCardOrder { get; init; } = string.Empty;
     public bool RoundedGlass { get; init; }

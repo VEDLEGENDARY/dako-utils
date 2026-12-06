@@ -2,11 +2,9 @@ using System;
 using System.Threading;
 using System.Windows;
 using System.Windows.Automation;
-using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Media;
 using Dako.Controls;
-using Dako.Icons;
 using Dako.Motion;
 using static Dako.ShellStrings;
 
@@ -18,8 +16,8 @@ internal sealed class IslandSpeedTestCard : Border
     private readonly Button run;
     private readonly TextBlock result;
     private readonly TextBlock detail;
-    private readonly PhaseLabel phase = new();
-    private readonly IconMorph indicator = new() { Width = 18, Height = 18, Symbol = Icon.Gauge };
+    private readonly TaskProgress progress = new(showBar: false);
+    private bool showingRun;
     private readonly SpeedGauge gauge = new();
     private readonly Action<TimeSpan> readSample;
     private double pendingRate = -1;
@@ -33,15 +31,10 @@ internal sealed class IslandSpeedTestCard : Border
         SetResourceReference(BackgroundProperty, "Island.Wash.Subtle");
         Padding = new Thickness(12);
         var root = new StackPanel();
-        var row = new DockPanel();
-        indicator.SetResourceReference(IconMorph.InkProperty, "Island.Label");
-        row.Children.Add(indicator);
-        run = UtilityUi.Button(Text("SpeedTestRun"), () => { if (speed.Running) speed.Cancel(); else _ = speed.StartAsync(); });
-        DockPanel.SetDock(run, Dock.Right);
-        row.Children.Add(run);
-        DockPanel.SetDock(phase, Dock.Right);
-        row.Children.Add(phase);
-        root.Children.Add(row);
+        run = UtilityUi.Button(Text("SpeedTestRun"), () => _ = speed.StartAsync());
+        run.HorizontalAlignment = HorizontalAlignment.Right;
+        root.Children.Add(run);
+        root.Children.Add(progress);
         root.Children.Add(gauge);
         result = UtilityUi.Text(string.Empty);
         root.Children.Add(result);
@@ -91,80 +84,30 @@ internal sealed class IslandSpeedTestCard : Border
 
     private void Refresh()
     {
-        run.Content = Text(speed.Running ? "SystemMenuCancel" : speed.Download is null ? "SpeedTestRun" : "SpeedTestAgain");
-        indicator.Symbol = speed.Phase == SpeedPhase.Done ? Icon.Check : Icon.Gauge;
-        phase.Show(Text(speed.Phase switch
+        run.Content = Text(speed.Download is null ? "SpeedTestRun" : "SpeedTestAgain");
+        run.Visibility = speed.Running ? Visibility.Collapsed : Visibility.Visible;
+        var phase = Text(speed.Phase switch
         {
             SpeedPhase.Latency => "SpeedTestLatency",
             SpeedPhase.Download => "IslandDownloads",
             SpeedPhase.Upload => "SpeedTestUpload",
             SpeedPhase.Done => "SpeedTestComplete",
             _ => "SpeedTestRun"
-        }));
+        });
+        if (speed.Running)
+        {
+            if (showingRun) progress.SetPhase(phase);
+            else progress.Begin(phase, speed.Cancel);
+        }
+        else if (speed.Phase == SpeedPhase.Done) progress.Complete(phase);
+        else progress.Reset();
+        showingRun = speed.Running;
         if (speed.Phase is SpeedPhase.Idle or SpeedPhase.Latency) gauge.Clear();
         SyncSamples();
         result.Text = speed.Download is { } down && speed.Upload is { } up ? $"↓{down:F1} ↑{up:F1} Mbps" : "";
         detail.Text = speed.Phase == SpeedPhase.Failed ? Text("SpeedTestFailed") :
             speed.Latency is { } latency ? $"{Text("SpeedTestLatency")} · {latency:F0} ms" : "";
         detail.SetResourceReference(TextBlock.ForegroundProperty, speed.Phase == SpeedPhase.Failed ? "Status.Warning" : "Island.LabelSecondary");
-    }
-
-    private sealed class PhaseLabel : Grid
-    {
-        private readonly TextBlock previous = UtilityUi.Text(string.Empty, 10);
-        private readonly TextBlock current = UtilityUi.Text(string.Empty, 10);
-        private readonly TranslateTransform exit = new(), enter = new();
-        private readonly SpringDriver roll;
-        private int direction;
-
-        internal PhaseLabel()
-        {
-            ClipToBounds = true;
-            previous.RenderTransform = exit;
-            current.RenderTransform = enter;
-            previous.Opacity = 0;
-            Children.Add(previous);
-            Children.Add(current);
-            roll = new SpringDriver(1, Tokens.Glide, Position, calmFade: true);
-            IsVisibleChanged += (_, _) => { if (!IsVisible) roll.SnapTo(1); };
-            Unloaded += (_, _) => roll.SnapTo(1);
-        }
-
-        internal void Show(string text)
-        {
-            if (current.Text == text) return;
-            previous.Text = current.Text;
-            current.Text = text;
-            direction = Theme.Environment.Motion == MotionLevel.Full ? 1 : 0;
-            if (previous.Text.Length == 0 || !IsLoaded || !IsVisible || Theme.Environment.ContrastActive ||
-                Theme.Environment.Motion == MotionLevel.Off)
-            {
-                roll.SnapTo(1);
-                return;
-            }
-            roll.SnapTo(0);
-            roll.To(1);
-        }
-
-        private void Position(double amount)
-        {
-            double progress = Math.Clamp(amount, 0, 1);
-            double distance = direction * ActualHeight;
-            exit.Y = -progress * distance;
-            enter.Y = (1 - progress) * distance;
-            previous.Opacity = 1 - progress;
-            current.Opacity = progress;
-            if (progress >= 1) previous.Text = string.Empty;
-        }
-
-        protected override AutomationPeer OnCreateAutomationPeer() => new PhasePeer(this);
-
-        private sealed class PhasePeer(PhaseLabel owner) : FrameworkElementAutomationPeer(owner)
-        {
-            protected override string GetNameCore() => owner.current.Text;
-            protected override AutomationControlType GetAutomationControlTypeCore() => AutomationControlType.Text;
-            protected override System.Collections.Generic.List<AutomationPeer>? GetChildrenCore() => null;
-        }
     }
 
     private sealed class SpeedGauge : FrameworkElement

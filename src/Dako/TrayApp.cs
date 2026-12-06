@@ -36,6 +36,7 @@ internal sealed class TrayApp : IDisposable
     private DesktopSettingsModel? desktopSettings;
     private bool needsFirstRun;
     private Window? firstRun;
+    private Window? whatsNew;
     private System.Drawing.Point panelAnchor;
     private string? panelSection;
     private TrayPanelView? panelView;
@@ -138,7 +139,8 @@ internal sealed class TrayApp : IDisposable
 
         using (var startup = Registry.CurrentUser.OpenSubKey(StartupKey))
             settings = settings with { RunAtStartup = startup?.GetValue(Program.AppName) is string };
-        needsFirstRun = !System.IO.File.Exists(store.SettingsPath) && store.SharedStatus is null;
+        needsFirstRun = (!System.IO.File.Exists(store.SettingsPath) && store.SharedStatus is null) ||
+            !settings.FirstRunCompleted && settings.SetupDraft is { Rerun: false };
         if (needsFirstRun)
             settings = settings with { InstalledFeatures = new(StringComparer.Ordinal) };
 
@@ -163,13 +165,15 @@ internal sealed class TrayApp : IDisposable
             if (args.Button == Forms.MouseButtons.Left)
                 TogglePanel();
         };
-        if (needsFirstRun)
+        if (needsFirstRun || settings.SetupDraft?.Rerun == true)
             Application.Current.Dispatcher.InvokeAsync(ShowFirstRun, DispatcherPriority.ApplicationIdle);
         else if (!System.IO.File.Exists(store.SettingsPath))
         {
             tray.ShowBalloonTip(5000, Program.AppName, Text("TrayHelp"), Forms.ToolTipIcon.Info);
             Try(() => settingsService.Queue(store.LocalSettingsFor(settings)));
         }
+        else if (SettingsStore.TestProfile is null)
+            Application.Current.Dispatcher.InvokeAsync(() => ShowWhatsNew(false), DispatcherPriority.ApplicationIdle);
     }
 
     private Window CreateFlyout()
@@ -431,18 +435,61 @@ internal sealed class TrayApp : IDisposable
 
     private void ShowFirstRun()
     {
-        if (!needsFirstRun || disposed)
+        bool rerun = settings.SetupDraft?.Rerun == true;
+        if ((!needsFirstRun && !rerun) || disposed)
             return;
         UtilityUi.Show(firstRun, Text("FirstRunWelcome"), 560, 574, _ => new FirstRunView((selected, motion) =>
         {
-            Save(settings with { InstalledFeatures = selected, FirstRunCompleted = true, MotionLevel = motion,
-                WindowsKeySystemMenu = false, SwitcherTakeover = false }, refreshAll: true);
-            if (settings.FirstRunCompleted)
+            if (rerun)
+                selected.UnionWith(settings.InstalledFeatures.Except(FirstRunView.ManagedFeatures, StringComparer.Ordinal));
+            Save(settings with { InstalledFeatures = selected, FirstRunCompleted = true, SetupDraft = null, MotionLevel = motion,
+                WindowsKeySystemMenu = rerun && settings.WindowsKeySystemMenu,
+                SwitcherTakeover = rerun && settings.SwitcherTakeover }, refreshAll: true);
+            if (settings.FirstRunCompleted && settings.SetupDraft is null)
             {
                 needsFirstRun = false;
                 firstRun?.Close();
+                if (SettingsStore.TestProfile is null)
+                    Application.Current.Dispatcher.InvokeAsync(() => ShowWhatsNew(false), DispatcherPriority.ApplicationIdle);
             }
-        }), window => firstRun = window, showInTaskbar: true);
+        }, settings.SetupDraft, draft => Save(settings with { SetupDraft = draft, SetupLanguage = draft.Language })),
+            window =>
+            {
+                firstRun = window;
+                if (window is not null) PermissionGuide.SuppressDuringSetup(window);
+            }, showInTaskbar: true);
+    }
+
+    private void StartSetupAgain()
+    {
+        if (needsFirstRun)
+        {
+            ShowFirstRun();
+            return;
+        }
+        if (settings.SetupDraft?.Rerun != true)
+            Save(settings with { SetupDraft = new FirstRunDraft(0,
+                settings.InstalledFeatures.Intersect(FirstRunView.ManagedFeatures, StringComparer.Ordinal).ToArray(),
+                settings.MotionLevel, Rerun: true, Language: settings.SetupLanguage) });
+        ShowFirstRun();
+    }
+
+    private void ShowWhatsNew(bool requested)
+    {
+        var version = AppUpdates.CurrentVersion.ToString(3);
+        if (disposed || (!requested && (firstRun is not null || settings.LastWhatsNewVersion == version))) return;
+        var window = UtilityUi.Show(whatsNew, Text("WhatsNewTitle"), 470, 320, owner =>
+        {
+            var panel = new StackPanel { Margin = new Thickness(14) };
+            panel.Children.Add(UtilityUi.Text(string.Format(Text("TopBarAppVersion"), version), 17));
+            panel.Children.Add(UtilityUi.Text(Text("WhatsNewMotion")));
+            panel.Children.Add(UtilityUi.Text(Text("WhatsNewCapture")));
+            panel.Children.Add(UtilityUi.Text(Text("WhatsNewTools")));
+            panel.Children.Add(SettingsSchema.Command(Text("WindowCaptionClose"), owner.Close));
+            return panel;
+        }, value => whatsNew = value);
+        if (window.IsVisible && settings.LastWhatsNewVersion != version)
+            Save(settings with { LastWhatsNewVersion = version });
     }
 
     private void ShowSettingsTab(int index)
@@ -488,7 +535,8 @@ internal sealed class TrayApp : IDisposable
         SettingsCard(general, "SettingsFiles", ButtonRow(Button("Import", Import), Button("Export", Export), folder));
         var support = SettingsCard(general, "SettingsSupport", SettingsDetail(VersionSummary(), new Thickness(0, 0, 0, 7)),
             ButtonRow(Button("CheckForUpdates", ShowUpdates), Button("RecordingSupportTitle", ShowRecordingSupport),
-                Button("CopyVersion", () => Clipboard.SetText(VersionSummary()))));
+                Button("CopyVersion", () => Clipboard.SetText(VersionSummary())), Button("FirstRunRerun", StartSetupAgain),
+                Button("WhatsNewTitle", () => ShowWhatsNew(true))));
         if (store.SharedStatus is { } sharedStatus)
             support.Children.Add(SettingsDetail(sharedStatus, new Thickness(0, 6, 0, 0)));
         tabs.Items.Add(new TabItem { Header = Text("General"), Tag = "\uE713", Content = SettingsScroll(general) });
@@ -713,7 +761,7 @@ internal sealed class TrayApp : IDisposable
             return panel;
 
         Uri? release = null;
-        var open = UtilityUi.Button(Text("OpenReleasePage"), () => UtilityUi.ShellOpen(release?.AbsoluteUri ?? ""));
+        var open = (Button)SettingsSchema.Command(Text("OpenReleasePage"), () => UtilityUi.ShellOpen(release?.AbsoluteUri ?? ""));
         open.Visibility = Visibility.Collapsed;
         var check = new Button { Content = Text("CheckForUpdates"), HorizontalAlignment = HorizontalAlignment.Left };
         CancellationTokenSource? active = null;
@@ -1009,6 +1057,7 @@ internal sealed class TrayApp : IDisposable
             return;
         disposed = true;
         firstRun?.Close();
+        whatsNew?.Close();
         recordingSupport?.Close();
         featureOptions?.Close();
         features.Dispose();

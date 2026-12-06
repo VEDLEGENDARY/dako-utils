@@ -7,7 +7,9 @@
 4 ClipboardFeature.cs
 4 CommandBarView.xaml.cs
 1 DesktopRecording.cs
-3 DynamicIslandFeature.cs
+1 DynamicIslandFeature.Activity.cs
+1 DynamicIslandFeature.Downloads.cs
+1 DynamicIslandFeature.Placement.cs
 1 IslandMetricDetailView.cs
 2 IslandPreferenceSwitch.cs
 3 IslandProgressSpinner.cs

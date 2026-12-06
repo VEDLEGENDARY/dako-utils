@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
@@ -29,6 +30,10 @@ internal sealed class DiskImageFeature : IFeature
         var buttons = new WrapPanel();
         header.Children.Add(buttons);
         header.Children.Add(status);
+        var progress = new Controls.TaskProgress();
+        header.Children.Add(progress);
+        CancellationTokenSource? inspection = null;
+        owner.Closed += (_, _) => inspection?.Cancel();
         DockPanel.SetDock(header, Dock.Top);
         panel.Children.Add(header);
         var drives = new StackPanel();
@@ -44,11 +49,14 @@ internal sealed class DiskImageFeature : IFeature
                 return;
             }
             running = true;
+            status.Text = string.Empty;
             buttons.IsEnabled = drives.IsEnabled = false;
+            using var cancel = action == DiskImageAction.Inspect ? new CancellationTokenSource() : null;
+            inspection = cancel;
+            progress.Begin(ShellStrings.Text("TaskProgressStorage"), cancel is null ? null : cancel.Cancel);
             try
             {
-                status.Text = "Checking Windows Storage…";
-                var result = await DiskImages.RunAsync(file, action);
+                var result = await DiskImages.RunAsync(file, action, cancel?.Token ?? default);
                 if (overlay != owner)
                     return;
                 drives.Children.Clear();
@@ -67,15 +75,23 @@ internal sealed class DiskImageFeature : IFeature
                     }
                     drives.Children.Add(row);
                 }
+                progress.Complete(ShellStrings.Text("TaskProgressComplete"));
+            }
+            catch (OperationCanceledException) when (cancel?.IsCancellationRequested == true)
+            {
+                progress.Reset();
+                status.Text = ShellStrings.Text("TaskProgressCanceled");
             }
             catch (Exception error)
             {
+                progress.Reset();
                 drives.Children.Clear();
                 status.Text = error.Message.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries).FirstOrDefault()
                     ?? "Windows Storage could not access this image.";
             }
             finally
             {
+                inspection = null;
                 running = false;
                 buttons.IsEnabled = drives.IsEnabled = true;
             }
@@ -87,24 +103,37 @@ internal sealed class DiskImageFeature : IFeature
                 return;
             if (installer is not null && !await DakoDialogs.Confirm(owner, string.Format(ShellStrings.Text("DialogRunFromDisk"), installer, Path.GetFileName(file)), Program.AppName))
                 return;
+            if (running || overlay != owner) return;
             running = true;
+            status.Text = string.Empty;
             buttons.IsEnabled = drives.IsEnabled = false;
+            using var cancel = new CancellationTokenSource();
+            inspection = cancel;
+            progress.Begin(ShellStrings.Text("TaskProgressStorage"), cancel.Cancel);
             try
             {
-                var result = await DiskImages.RunAsync(file, DiskImageAction.Inspect);
+                var result = await DiskImages.RunAsync(file, DiskImageAction.Inspect, cancel.Token);
                 if (overlay != owner)
                     return;
                 if (!result.Attached || !result.Drives.Contains(drive, StringComparer.OrdinalIgnoreCase))
                 {
                     drives.Children.Clear();
+                    progress.Reset();
                     status.Text = "This volume changed. Refresh the image.";
                     return;
                 }
                 UtilityUi.ShellOpen(installer is null ? drive : Path.Combine(drive, installer));
+                progress.Complete(ShellStrings.Text("TaskProgressComplete"));
             }
-            catch (Exception error) { status.Text = error.Message; }
+            catch (OperationCanceledException) when (cancel.IsCancellationRequested)
+            {
+                progress.Reset();
+                status.Text = ShellStrings.Text("TaskProgressCanceled");
+            }
+            catch (Exception error) { progress.Reset(); status.Text = error.Message; }
             finally
             {
+                inspection = null;
                 running = false;
                 buttons.IsEnabled = drives.IsEnabled = true;
             }

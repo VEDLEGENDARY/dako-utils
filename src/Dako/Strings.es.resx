@@ -995,4 +995,19 @@
   <data name="WallpaperApplyFailed" xml:space="preserve"><value>Windows no pudo cambiar el fondo de esta pantalla. Prueba en la configuración del fondo.</value></data>
   <data name="WallpaperCurrent" xml:space="preserve"><value>Fondo actual</value></data>
   <data name="WallpaperDisplayNumber" xml:space="preserve"><value>Pantalla {0}</value></data>
+  <data name="FirstRunRerun" xml:space="preserve"><value>Volver a ejecutar la configuración</value></data>
+  <data name="WhatsNewTitle" xml:space="preserve"><value>Novedades</value></data>
+  <data name="WhatsNewMotion" xml:space="preserve"><value>La isla y las herramientas de escritorio comparten los nuevos controles de movimiento: Completo, Suave y Desactivado.</value></data>
+  <data name="WhatsNewCapture" xml:space="preserve"><value>La captura de pantalla permite seleccionar píxeles con el teclado e incluye una vista para revisar las grabaciones.</value></data>
+  <data name="WhatsNewTools" xml:space="preserve"><value>El limpiador, el gestor de puertos y la búsqueda de menús ofrecen resultados más completos con navegación por teclado.</value></data>
+  <data name="TaskProgressEstimate" xml:space="preserve"><value>Tiempo restante estimado: {0}</value></data>
+  <data name="TaskProgressScan" xml:space="preserve"><value>Analizando…</value></data>
+  <data name="TaskProgressExport" xml:space="preserve"><value>Exportando {0} de {1}…</value></data>
+  <data name="TaskProgressPackages" xml:space="preserve"><value>Ejecutando WinGet…</value></data>
+  <data name="TaskProgressComplete" xml:space="preserve"><value>Completado</value></data>
+  <data name="TaskProgressStorage" xml:space="preserve"><value>Comprobando el almacenamiento de Windows…</value></data>
+  <data name="TaskProgressCanceled" xml:space="preserve"><value>Cancelado</value></data>
+  <data name="FirstRunLanguage" xml:space="preserve"><value>Idioma</value></data>
+  <data name="PortListening" xml:space="preserve"><value>En escucha</value></data>
+  <data name="PortBound" xml:space="preserve"><value>Vinculado</value></data>
 </root>
