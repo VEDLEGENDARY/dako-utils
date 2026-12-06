@@ -1306,7 +1306,7 @@ internal static class Program
 
     private static Type Type(string name) => dako.GetType("Dako." + name, throwOnError: true)!;
     private static IDisposable Create(string name, params object[] args) =>
-        (IDisposable)Activator.CreateInstance(Type(name), Members, null, args, null)!;
+        (IDisposable)Activator.CreateInstance(Type(name), Members & ~BindingFlags.Static, null, args, null)!;
     private static object? OptionalField(object target, string name) => target.GetType().GetField(name, Members)?.GetValue(target);
     private static object Field(object target, string name) => OptionalField(target, name)
         ?? throw new InvalidOperationException($"{target.GetType().Name}.{name} is unavailable.");
