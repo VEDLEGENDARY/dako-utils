@@ -15,6 +15,11 @@ internal interface IFeature : IDisposable
     FrameworkElement? SettingsView { get; }
 }
 
+internal interface IOpenableFeature : IFeature
+{
+    void Open();
+}
+
 internal sealed record FeatureRegistration(
     string Id, string Name, string Tab, Func<IFeature> Create, params Capability[] RequiredCapabilities)
 {
@@ -26,12 +31,13 @@ internal sealed record FeatureRegistration(
 
 internal sealed class FeatureRegistry(params FeatureRegistration[] catalog) : IDisposable
 {
-    private readonly Dictionary<string, IFeature> active = new();
-    private readonly Dictionary<string, FeatureContext> contexts = new();
+    private readonly Dictionary<string, FeatureRegistration> registrations = catalog.ToDictionary(entry => entry.Id, StringComparer.Ordinal);
+    private readonly Dictionary<string, (IFeature Feature, FeatureContext Context)> active = new(StringComparer.Ordinal);
     private readonly HashSet<string> failed = new(StringComparer.Ordinal);
     internal IReadOnlyList<FeatureRegistration> Catalog { get; } = catalog;
 
-    internal IFeature? Active(string id) => active.GetValueOrDefault(id);
+    internal FeatureRegistration? Find(string id) => registrations.GetValueOrDefault(id);
+    internal IFeature? Active(string id) => active.TryGetValue(id, out var started) ? started.Feature : null;
     internal bool Failed(string id) => failed.Contains(id);
 
     internal void Apply(IReadOnlySet<string> installed, bool recoverFailures = false, SettingsChanges? changes = null)
@@ -56,21 +62,21 @@ internal sealed class FeatureRegistry(params FeatureRegistration[] catalog) : ID
             else
             {
                 failed.Remove(entry.Id);
-                if (active.Remove(entry.Id, out var feature))
-                    Stop(entry.Id, feature);
+                if (active.Remove(entry.Id, out var started))
+                    Stop(started);
             }
         }
         if (changes is not null)
-            foreach (var (id, feature) in active)
+            foreach (var (id, started) in active)
                 if (changes.Affects(id))
-                    feature.SettingsChanged();
+                    started.Feature.SettingsChanged();
     }
 
     internal void Retry(string id)
     {
         if (!failed.Contains(id))
             return;
-        Start(Catalog.First(entry => entry.Id == id));
+        Start(registrations[id]);
         failed.Remove(id);
     }
 
@@ -81,8 +87,7 @@ internal sealed class FeatureRegistry(params FeatureRegistration[] catalog) : ID
         try
         {
             feature.Start(context);
-            active.Add(entry.Id, feature);
-            contexts.Add(entry.Id, context);
+            active.Add(entry.Id, (feature, context));
         }
         catch
         {
@@ -92,11 +97,10 @@ internal sealed class FeatureRegistry(params FeatureRegistration[] catalog) : ID
         }
     }
 
-    private void Stop(string id, IFeature feature)
+    private static void Stop((IFeature Feature, FeatureContext Context) started)
     {
-        if (contexts.Remove(id, out var context))
-            DisposeFeature(context);
-        DisposeFeature(feature);
+        DisposeFeature(started.Context);
+        DisposeFeature(started.Feature);
     }
 
     private static void DisposeFeature(IDisposable feature)
@@ -107,8 +111,8 @@ internal sealed class FeatureRegistry(params FeatureRegistration[] catalog) : ID
 
     public void Dispose()
     {
-        foreach (var (id, feature) in active)
-            Stop(id, feature);
+        foreach (var started in active.Values)
+            Stop(started);
         active.Clear();
         failed.Clear();
     }

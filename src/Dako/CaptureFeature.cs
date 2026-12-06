@@ -18,7 +18,7 @@ using OcrLanguage = Windows.Globalization.Language;
 namespace Dako;
 
 internal sealed class CaptureFeature(HotkeyService hotkeys, Func<IntPtr> lastApp, Func<ShelfFeature?> shelf,
-    InputHookService? input = null, Action? setupRecording = null, Func<bool>? islandShowsRecording = null) : IFeature
+    InputHookService? input = null, Action? setupRecording = null, Func<bool>? islandShowsRecording = null) : IOpenableFeature
 {
     internal const string Id = "screen-capture";
     private Window? menu;
@@ -91,7 +91,7 @@ internal sealed class CaptureFeature(HotkeyService hotkeys, Func<IntPtr> lastApp
     }
     public FrameworkElement SettingsView => SettingsSchema.Command(ShellStrings.Text("CaptureOpenToolbar"), Open);
 
-    internal void Open()
+    public void Open()
     {
         if (menu is not null)
         {

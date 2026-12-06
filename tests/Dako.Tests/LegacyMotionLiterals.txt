@@ -21,8 +21,6 @@
 1 QuickToolsFeature.cs
 1 ScratchpadFeature.cs
 1 SettingsService.cs
-2 SwitcherCard.cs
-3 SwitcherList.cs
 1 SystemMonitorFeature.cs
 1 WindowCatalog.cs
 1 ControlCenter/BrightnessView.cs

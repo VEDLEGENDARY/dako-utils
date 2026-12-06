@@ -132,38 +132,6 @@
             </DataTrigger>
         </DataTemplate.Triggers>
     </DataTemplate>
-    <Style x:Key="CaptureModeStyle" TargetType="RadioButton">
-        <Setter Property="Width" Value="38"/>
-        <Setter Property="Height" Value="30"/>
-        <Setter Property="Cursor" Value="Hand"/>
-        <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
-        <Setter Property="Template">
-            <Setter.Value>
-                <ControlTemplate TargetType="RadioButton">
-                    <Border x:Name="Tile" CornerRadius="{DynamicResource Radius.Control}" motion:StateSurface.Fill="Transparent"
-                            BorderThickness="{DynamicResource Focus.Thickness}" motion:StateSurface.Stroke="Transparent">
-                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                    </Border>
-                    <ControlTemplate.Triggers>
-                        <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="Tile" Property="motion:StateSurface.Fill" Value="{DynamicResource Fill.Hover}"/>
-                        </Trigger>
-                        <Trigger Property="IsChecked" Value="True">
-                            <Setter TargetName="Tile" Property="motion:StateSurface.Fill" Value="{DynamicResource ShellSelection}"/>
-                            <Setter TargetName="Tile" Property="motion:StateSurface.Stroke" Value="{DynamicResource Selection.Stroke}"/>
-                        </Trigger>
-                        <Trigger Property="IsKeyboardFocused" Value="True">
-                            <Setter TargetName="Tile" Property="motion:StateSurface.Stroke" Value="{DynamicResource Focus.Stroke}"/>
-                        </Trigger>
-                        <Trigger Property="IsEnabled" Value="False">
-                            <Setter TargetName="Tile" Property="motion:StateSurface.Fill" Value="Transparent"/>
-                            <Setter TargetName="Tile" Property="motion:StateSurface.Stroke" Value="{DynamicResource Separator}"/>
-                        </Trigger>
-                    </ControlTemplate.Triggers>
-                </ControlTemplate>
-            </Setter.Value>
-        </Setter>
-    </Style>
     <Style x:Key="QuickButton" TargetType="Button">
         <Setter Property="Cursor" Value="Hand"/>
         <Setter Property="Foreground" Value="{DynamicResource Label.Primary}"/>

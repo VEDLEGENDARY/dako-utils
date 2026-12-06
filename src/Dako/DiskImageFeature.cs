@@ -8,7 +8,7 @@ using System.Windows.Controls;
 
 namespace Dako;
 
-internal sealed class DiskImageFeature : IFeature
+internal sealed class DiskImageFeature : IOpenableFeature
 {
     internal const string Id = "disk-images";
     private Window? overlay;
@@ -18,7 +18,7 @@ internal sealed class DiskImageFeature : IFeature
     public void Dispose() => overlay?.Close();
 
     public FrameworkElement SettingsView => SettingsSchema.Command(Dako.ShellStrings.Text("UtilityDiskImageOpenDiskImages"), Open);
-    internal void Open() => UtilityUi.Show(overlay, Dako.ShellStrings.Text("FeatureDiskImages"), 555, 390, Build, value => overlay = value);
+    public void Open() => UtilityUi.Show(overlay, Dako.ShellStrings.Text("FeatureDiskImages"), 555, 390, Build, value => overlay = value);
 
     private FrameworkElement Build(Window owner)
     {
@@ -39,15 +39,9 @@ internal sealed class DiskImageFeature : IFeature
         var drives = new StackPanel();
         panel.Children.Add(new ScrollViewer { Content = drives });
 
-        async Task Refresh(DiskImageAction action)
+        async Task RunStorage(string file, DiskImageAction action, Func<MountedImage, bool> apply, Action<Exception> onError)
         {
-            if (image is not { } file)
-                return;
-            if (running)
-            {
-                status.Text = "Windows Storage is still busy. Refresh in a moment.";
-                return;
-            }
+            if (overlay != owner || running) return;
             running = true;
             status.Text = string.Empty;
             buttons.IsEnabled = drives.IsEnabled = false;
@@ -57,25 +51,9 @@ internal sealed class DiskImageFeature : IFeature
             try
             {
                 var result = await DiskImages.RunAsync(file, action, cancel?.Token ?? default);
-                if (overlay != owner)
-                    return;
-                drives.Children.Clear();
-                status.Text = !result.Attached ? "Image is not mounted." : result.Drives.Length == 0
-                    ? "Mounted. Windows assigned no drive letters." : $"{result.Drives.Length} mounted { (result.Drives.Length == 1 ? "volume" : "volumes")}";
-                foreach (var drive in result.Drives)
-                {
-                    var row = new WrapPanel();
-                    row.Children.Add(UtilityUi.Button(string.Format(Dako.ShellStrings.Text("CommandOpenSurface"), drive), () => _ = OpenVolume(file, drive, null)));
-                    row.Children.Add(UtilityUi.Button(Dako.ShellStrings.Text("UtilityDiskImageCopyVolumePath"), () => Clipboard.SetText(drive)));
-                    foreach (var name in new[] { "setup.exe", "install.exe" })
-                    {
-                        var installer = Path.Combine(drive, name);
-                        if (File.Exists(installer))
-                            row.Children.Add(UtilityUi.Button(string.Format(Dako.ShellStrings.Text("UtilityDiskImageRun"), name), () => _ = OpenVolume(file, drive, name)));
-                    }
-                    drives.Children.Add(row);
-                }
-                progress.Complete(ShellStrings.Text("TaskProgressComplete"));
+                if (overlay != owner) return;
+                if (apply(result)) progress.Complete(ShellStrings.Text("TaskProgressComplete"));
+                else progress.Reset();
             }
             catch (OperationCanceledException) when (cancel?.IsCancellationRequested == true)
             {
@@ -85,9 +63,7 @@ internal sealed class DiskImageFeature : IFeature
             catch (Exception error)
             {
                 progress.Reset();
-                drives.Children.Clear();
-                status.Text = error.Message.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries).FirstOrDefault()
-                    ?? "Windows Storage could not access this image.";
+                onError(error);
             }
             finally
             {
@@ -97,46 +73,57 @@ internal sealed class DiskImageFeature : IFeature
             }
         }
 
+        Task Refresh(DiskImageAction action)
+        {
+            if (image is not { } file) return Task.CompletedTask;
+            if (running)
+            {
+                status.Text = "Windows Storage is still busy. Refresh in a moment.";
+                return Task.CompletedTask;
+            }
+            return RunStorage(file, action, result =>
+            {
+                drives.Children.Clear();
+                status.Text = !result.Attached ? "Image is not mounted." : result.Drives.Length == 0
+                    ? "Mounted. Windows assigned no drive letters." : $"{result.Drives.Length} mounted {(result.Drives.Length == 1 ? "volume" : "volumes")}";
+                foreach (var drive in result.Drives)
+                {
+                    var row = new WrapPanel();
+                    row.Children.Add(UtilityUi.Button(string.Format(ShellStrings.Text("CommandOpenSurface"), drive), () => _ = OpenVolume(file, drive, null)));
+                    row.Children.Add(UtilityUi.Button(ShellStrings.Text("UtilityDiskImageCopyVolumePath"), () => Clipboard.SetText(drive)));
+                    foreach (var name in new[] { "setup.exe", "install.exe" })
+                    {
+                        var installer = Path.Combine(drive, name);
+                        if (File.Exists(installer))
+                            row.Children.Add(UtilityUi.Button(string.Format(ShellStrings.Text("UtilityDiskImageRun"), name), () => _ = OpenVolume(file, drive, name)));
+                    }
+                    drives.Children.Add(row);
+                }
+                return true;
+            }, error =>
+            {
+                drives.Children.Clear();
+                status.Text = error.Message.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries).FirstOrDefault()
+                    ?? "Windows Storage could not access this image.";
+            });
+        }
+
         async Task OpenVolume(string file, string drive, string? installer)
         {
-            if (running)
-                return;
+            if (running) return;
             if (installer is not null && !await DakoDialogs.Confirm(owner, string.Format(ShellStrings.Text("DialogRunFromDisk"), installer, Path.GetFileName(file)), Program.AppName))
                 return;
-            if (running || overlay != owner) return;
-            running = true;
-            status.Text = string.Empty;
-            buttons.IsEnabled = drives.IsEnabled = false;
-            using var cancel = new CancellationTokenSource();
-            inspection = cancel;
-            progress.Begin(ShellStrings.Text("TaskProgressStorage"), cancel.Cancel);
-            try
+            await RunStorage(file, DiskImageAction.Inspect, result =>
             {
-                var result = await DiskImages.RunAsync(file, DiskImageAction.Inspect, cancel.Token);
-                if (overlay != owner)
-                    return;
                 if (!result.Attached || !result.Drives.Contains(drive, StringComparer.OrdinalIgnoreCase))
                 {
                     drives.Children.Clear();
-                    progress.Reset();
                     status.Text = "This volume changed. Refresh the image.";
-                    return;
+                    return false;
                 }
                 UtilityUi.ShellOpen(installer is null ? drive : Path.Combine(drive, installer));
-                progress.Complete(ShellStrings.Text("TaskProgressComplete"));
-            }
-            catch (OperationCanceledException) when (cancel.IsCancellationRequested)
-            {
-                progress.Reset();
-                status.Text = ShellStrings.Text("TaskProgressCanceled");
-            }
-            catch (Exception error) { progress.Reset(); status.Text = error.Message; }
-            finally
-            {
-                inspection = null;
-                running = false;
-                buttons.IsEnabled = drives.IsEnabled = true;
-            }
+                return true;
+            }, error => status.Text = error.Message);
         }
 
         buttons.Children.Add(UtilityUi.Button(Dako.ShellStrings.Text("UtilityDiskImageChooseImage"), () =>

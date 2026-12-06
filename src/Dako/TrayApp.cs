@@ -320,22 +320,8 @@ internal sealed class TrayApp : IDisposable
         foreach (var entry in entries)
         {
             var feature = features.Active(entry.Id);
-            Action open = feature switch
-            {
-                CaptureFeature capture => capture.Open,
-                MediaToolsFeature media => media.Open,
-                DiskImageFeature disks => disks.Open,
-                ClipboardFeature clipboard => clipboard.Open,
-                ScratchpadFeature scratchpad => scratchpad.Open,
-                PortManagerFeature ports => ports.Open,
-                CleanupFeature cleaner => cleaner.Open,
-                PackagesFeature packages => packages.Open,
-                CleaningModeFeature cleaning => cleaning.Open,
-                QuitAppsFeature quitApps => quitApps.Open,
-                ShelfFeature shelf => shelf.Open,
-                QuickToolsFeature quick => quick.Open,
-                _ => () => ShowFeatureSettings(entry.Id)
-            };
+            Action open = feature is IOpenableFeature launcher && feature is not (KeepAwakeFeature or DisplaysFeature)
+                ? launcher.Open : () => ShowFeatureSettings(entry.Id);
             var (title, icon) = feature switch
             {
                 CaptureFeature => ("Capture", Icon.Capture),
@@ -376,7 +362,7 @@ internal sealed class TrayApp : IDisposable
                 VerticalScrollBarVisibility = ScrollBarVisibility.Auto
             };
             body.SetResourceReference(FrameworkElement.StyleProperty, "Surface.ScrollViewer");
-            var title = features.Catalog.First(entry => entry.Id == id).Name;
+            var title = features.Find(id)!.Name;
             UtilityUi.Show(null, title, 460, 470, _ => SettingsFrame.FeatureBody(body), window =>
             {
                 featureOptions = window;
@@ -386,7 +372,7 @@ internal sealed class TrayApp : IDisposable
             return;
         }
 
-        featureSearch = features.Catalog.FirstOrDefault(feature => feature.Id == id)?.Name ?? string.Empty;
+        featureSearch = features.Find(id)?.Name ?? string.Empty;
         featureFilter = 0;
         ShowSettingsTab(1);
         RefreshSettings();
@@ -509,7 +495,7 @@ internal sealed class TrayApp : IDisposable
             "keepAwake" => KeepAwakeFeature.Id, "commandBar" => QuickToolsFeature.Id(QuickSurface.Command),
             "scratchpad" => ScratchpadFeature.Id, _ => string.Empty
         };
-        featureSearch = features.Catalog.FirstOrDefault(feature => feature.Id == id)?.Name ?? string.Empty;
+        featureSearch = features.Find(id)?.Name ?? string.Empty;
         featureFilter = 0;
         ShowSettingsTab(1);
         RefreshSettings();
@@ -950,14 +936,6 @@ internal sealed class TrayApp : IDisposable
         return button;
     }
 
-    private static CheckBox Checkbox(string key, bool enabled, Action<bool> change)
-    {
-        var box = new Toggle { Content = new TextBlock { Text = Text(key), TextWrapping = TextWrapping.Wrap }, IsChecked = enabled };
-        System.Windows.Automation.AutomationProperties.SetName(box, Text(key));
-        box.Click += (_, _) => change(box.IsChecked == true);
-        return box;
-    }
-
     private static void Try(Action action)
     {
         try { action(); }
@@ -997,39 +975,25 @@ internal sealed class TrayApp : IDisposable
             () => (features.Active(DynamicIslandFeature.Id) as DynamicIslandFeature)?.CommandOpened(),
             () => (features.Active(DynamicIslandFeature.Id) as DynamicIslandFeature)?.SummonOrigin()));
 
-    private System.Collections.Generic.IReadOnlyList<QuickAction> AvailableQuickTools()
+    private static readonly (string Id, string Title)[] QuickToolOrder =
+    [
+        (ClipboardFeature.Id, "Clipboard History"), (ShelfFeature.Id, "Shelf"), (ScratchpadFeature.Id, "Scratchpad"),
+        (CleaningModeFeature.Id, "Cleaning Mode"), (CaptureFeature.Id, "Screen Capture"), (MediaToolsFeature.Id, "Media Tools"),
+        (PackagesFeature.Id, "App Updates and Packages"), (CleanupFeature.Id, "Cleaner and Uninstaller"),
+        (PortManagerFeature.Id, "Port Manager"), (KeepAwakeFeature.Id, "Keep Awake"), (DisplaysFeature.Id, "Displays"),
+        (QuitAppsFeature.Id, "Quit Apps"), (DiskImageFeature.Id, "Disk Images")
+    ];
+
+    private IReadOnlyList<QuickAction> AvailableQuickTools() => EnumerateQuickTools().ToArray();
+
+    private IEnumerable<QuickAction> EnumerateQuickTools()
     {
-        var tools = new System.Collections.Generic.List<QuickAction>();
-        if (features.Active(ClipboardFeature.Id) is ClipboardFeature clipboard)
-            tools.Add(new("Clipboard History", clipboard.Open));
-        if (features.Active(ShelfFeature.Id) is ShelfFeature shelf)
-            tools.Add(new("Shelf", shelf.Open));
-        if (features.Active(ScratchpadFeature.Id) is ScratchpadFeature scratchpad)
-            tools.Add(new("Scratchpad", scratchpad.Open));
-        if (features.Active(CleaningModeFeature.Id) is CleaningModeFeature cleaning)
-            tools.Add(new("Cleaning Mode", cleaning.Open));
-        if (features.Active(CaptureFeature.Id) is CaptureFeature capture)
-            tools.Add(new("Screen Capture", capture.Open));
-        if (features.Active(MediaToolsFeature.Id) is MediaToolsFeature media)
-            tools.Add(new("Media Tools", media.Open));
-        if (features.Active(PackagesFeature.Id) is PackagesFeature packages)
-            tools.Add(new("App Updates and Packages", packages.Open));
-        if (features.Active(CleanupFeature.Id) is CleanupFeature cleaner)
-            tools.Add(new("Cleaner and Uninstaller", cleaner.Open));
-        if (features.Active(PortManagerFeature.Id) is PortManagerFeature ports)
-            tools.Add(new("Port Manager", ports.Open));
-        if (features.Active(KeepAwakeFeature.Id) is KeepAwakeFeature awake)
-            tools.Add(new("Keep Awake", awake.Open));
-        if (features.Active(DisplaysFeature.Id) is DisplaysFeature displays)
-            tools.Add(new("Displays", displays.Open));
-        if (features.Active(QuitAppsFeature.Id) is QuitAppsFeature quitApps)
-            tools.Add(new("Quit Apps", quitApps.Open));
-        if (features.Active(DiskImageFeature.Id) is DiskImageFeature diskImages)
-            tools.Add(new("Disk Images", diskImages.Open));
+        foreach (var (id, title) in QuickToolOrder)
+            if (features.Active(id) is IOpenableFeature feature)
+                yield return new(title, feature.Open);
         foreach (var surface in Enum.GetValues<QuickSurface>())
             if (features.Active(QuickToolsFeature.Id(surface)) is QuickToolsFeature launcher)
-                tools.Add(new(QuickToolsFeature.Title(surface), launcher.Open));
-        return tools;
+                yield return new(QuickToolsFeature.Title(surface), launcher.Open);
     }
 
     private void SetMonitorTray(System.Drawing.Icon? icon, string message)

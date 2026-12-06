@@ -184,7 +184,7 @@ internal sealed class NotificationCenterView : Grid, IDisposable
             var group = current[i];
             if (!groups.TryGetValue(group.Key, out var view))
                 groups.Add(group.Key, view = new NotificationGroup(this, group.Key, group.First().App));
-            Place(notifications, view.Card, i);
+            UtilityUi.PlaceChild(notifications, view.Card, i);
             view.Update(group.ToArray(), ref entering);
         }
 
@@ -214,14 +214,6 @@ internal sealed class NotificationCenterView : Grid, IDisposable
             SettingsStore.Log(error);
         }
         _ = RefreshAsync();
-    }
-
-    private static void Place(Panel panel, UIElement item, int index)
-    {
-        int before = panel.Children.IndexOf(item);
-        if (before == index) return;
-        if (before >= 0) panel.Children.RemoveAt(before);
-        panel.Children.Insert(index, item);
     }
 
     private static void Enter(FrameworkElement item, int index)
@@ -312,7 +304,7 @@ internal sealed class NotificationCenterView : Grid, IDisposable
                 bool added = !rows.TryGetValue(message.Id, out var row);
                 if (added) rows.Add(message.Id, row = new NotificationRow(owner, message.Id));
                 row!.Update(message);
-                Place(entries, row, i);
+                UtilityUi.PlaceChild(entries, row, i);
                 if (added) Enter(row, entering++);
             }
             toggle.Visibility = next.Length > 3 ? Visibility.Visible : Visibility.Collapsed;

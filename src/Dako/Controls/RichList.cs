@@ -7,6 +7,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Documents;
+using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using Dako.Icons;
 using Dako.Motion;
@@ -21,8 +22,6 @@ internal sealed class RichList<T, TKey> : ListBox where T : class where TKey : n
     private readonly ObservableCollection<T> rows = [];
     private readonly Func<T, TKey> key;
     private readonly IEqualityComparer<TKey> comparer;
-    private SelectionAdorner? outline;
-    private AdornerLayer? layer;
 
     internal RichList(Func<T, TKey> key, Func<T, RichRow>? render = null) : this(key, render, null) { }
 
@@ -41,72 +40,26 @@ internal sealed class RichList<T, TKey> : ListBox where T : class where TKey : n
             visual.SetBinding(ContentPresenter.ContentProperty, new Binding { Converter = new Presenter(render) });
             ItemTemplate = new DataTemplate { VisualTree = visual };
         }
-        Loaded += (_, _) =>
-        {
-            layer = AdornerLayer.GetAdornerLayer(this);
-            if (layer is null) return;
-            outline = new SelectionAdorner(this);
-            layer.Add(outline);
-            LayoutUpdated += Reposition;
-            Reposition(null, EventArgs.Empty);
-        };
-        Unloaded += (_, _) =>
-        {
-            LayoutUpdated -= Reposition;
-            if (outline is not null) layer?.Remove(outline);
-            outline = null;
-            layer = null;
-        };
-        SelectionChanged += (_, _) => Reposition(null, EventArgs.Empty);
-        AddHandler(ScrollViewer.ScrollChangedEvent, new ScrollChangedEventHandler((_, _) => Position(snap: true)));
+        SelectionAdorner.Track(this, () => SelectedItem is { } item
+            ? ItemContainerGenerator.ContainerFromItem(item) as ListBoxItem : null, clip: true);
     }
 
     internal void Reconcile(IReadOnlyList<T> desired)
     {
         var selected = SelectedItem as T;
         var selections = SelectionMode == SelectionMode.Single ? null : SelectedItems.OfType<T>().Select(key).ToHashSet(comparer);
-        var keys = desired.Select(key).ToHashSet(comparer);
-        for (int i = rows.Count - 1; i >= 0; i--)
-            if (!keys.Contains(key(rows[i]))) rows.RemoveAt(i);
-        for (int i = 0; i < desired.Count; i++)
-        {
-            var next = desired[i];
-            var nextKey = key(next);
-            int before = i;
-            while (before < rows.Count && !comparer.Equals(key(rows[before]), nextKey)) before++;
-            if (before == rows.Count) rows.Insert(i, next);
-            else
-            {
-                if (before != i) rows.Move(before, i);
-                if (!EqualityComparer<T>.Default.Equals(rows[i], next)) rows[i] = next;
-            }
-        }
+        KeyedRows.Update(rows, desired, key, comparer);
         if (selections is { Count: > 0 })
         {
+            var current = SelectedItems.OfType<T>().ToHashSet();
             foreach (var row in rows)
-                if (selections.Contains(key(row)) && !SelectedItems.Contains(row)) SelectedItems.Add(row);
+                if (selections.Contains(key(row)) && current.Add(row)) SelectedItems.Add(row);
         }
         else if (selected is not null && SelectionMode == SelectionMode.Single)
         {
             var selectedKey = key(selected);
             SelectedItem = rows.FirstOrDefault(row => comparer.Equals(key(row), selectedKey));
         }
-    }
-
-    private void Reposition(object? sender, EventArgs args) => Position(false);
-
-    private void Position(bool snap)
-    {
-        if (outline is null) return;
-        if (SelectedItem is not { } selected || ItemContainerGenerator.ContainerFromItem(selected) is not ListBoxItem item ||
-            item.ActualWidth <= 0 || !IsAncestorOf(item))
-        {
-            outline.Indicator.Move(Rect.Empty);
-            return;
-        }
-        var bounds = item.TransformToAncestor(this).TransformBounds(new Rect(item.RenderSize));
-        var clipped = Rect.Intersect(bounds, new Rect(RenderSize));
-        outline.Indicator.Move(clipped, snap);
     }
 
     private sealed class Presenter(Func<T, RichRow> build) : IValueConverter
@@ -181,6 +134,42 @@ internal sealed class SelectionAdorner : Adorner
             Indicator.SetResourceReference(Border.BorderBrushProperty, "Selection.Stroke");
             canvas.Children.Add(Indicator);
             AddVisualChild(canvas);
+        }
+
+        internal static void Track(Selector owner, Func<FrameworkElement?> selected, bool clip = false)
+        {
+            SelectionAdorner? outline = null;
+            AdornerLayer? layer = null;
+            owner.Loaded += (_, _) =>
+            {
+                layer = AdornerLayer.GetAdornerLayer(owner);
+                if (layer is null) return;
+                outline = new SelectionAdorner(owner);
+                layer.Add(outline);
+                owner.LayoutUpdated += Layout;
+                Reposition();
+            };
+            owner.Unloaded += (_, _) =>
+            {
+                owner.LayoutUpdated -= Layout;
+                if (outline is not null) layer?.Remove(outline);
+                outline = null;
+                layer = null;
+            };
+            owner.SelectionChanged += (_, args) => { if (args.OriginalSource == owner) Reposition(); };
+            if (clip)
+                owner.AddHandler(ScrollViewer.ScrollChangedEvent, new ScrollChangedEventHandler((_, _) => Reposition(snap: true)));
+
+            void Layout(object? sender, EventArgs args) => Reposition();
+            void Reposition(bool snap = false)
+            {
+                if (outline is null) return;
+                var bounds = selected() is { ActualWidth: > 0, ActualHeight: > 0 } item && owner.IsAncestorOf(item)
+                    ? item.TransformToAncestor(owner).TransformBounds(new Rect(item.RenderSize))
+                    : Rect.Empty;
+                if (clip && !bounds.IsEmpty) bounds.Intersect(new Rect(owner.RenderSize));
+                outline.Indicator.Move(bounds, snap);
+            }
         }
 
         protected override int VisualChildrenCount => 1;

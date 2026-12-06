@@ -639,26 +639,6 @@
         </Setter>
     </Style>
 
-    <Style x:Key="IslandSmallBorderedButton" TargetType="Button">
-        <Setter Property="Foreground" Value="{DynamicResource Island.Label}"/>
-        <Setter Property="motion:StateSurface.Fill" Value="{DynamicResource Island.StateHover}"/>
-        <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
-        <Setter Property="Template">
-            <Setter.Value>
-                <ControlTemplate TargetType="Button">
-                    <Border x:Name="Surface" CornerRadius="{DynamicResource Radius.Control}" Background="{TemplateBinding Background}" motion:StateSurface.Stroke="{DynamicResource Island.TileStroke}" BorderThickness="0.7">
-                        <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                    </Border>
-                    <ControlTemplate.Triggers>
-                        <Trigger Property="IsMouseOver" Value="True"><Setter Property="motion:StateSurface.Fill" Value="{DynamicResource Island.StatePressed}"/></Trigger>
-                        <Trigger Property="IsPressed" Value="True"><Setter Property="motion:StateSurface.Fill" Value="{DynamicResource Island.StatePressed}"/></Trigger>
-                        <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Surface" Property="motion:StateSurface.Stroke" Value="{DynamicResource {x:Static SystemColors.HighlightBrushKey}}"/></Trigger>
-                    </ControlTemplate.Triggers>
-                </ControlTemplate>
-            </Setter.Value>
-        </Setter>
-    </Style>
-
     <Style x:Key="IslandControlEditorBody" TargetType="Button">
         <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
         <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
@@ -760,106 +740,6 @@
                         <Trigger Property="IsPressed" Value="True"><Setter TargetName="Surface" Property="Opacity" Value="0.65"/></Trigger>
                         <Trigger Property="IsKeyboardFocused" Value="True">
                             <Setter TargetName="Surface" Property="motion:StateSurface.Stroke" Value="{DynamicResource {x:Static SystemColors.HighlightBrushKey}}"/>
-                        </Trigger>
-                    </ControlTemplate.Triggers>
-                </ControlTemplate>
-            </Setter.Value>
-        </Setter>
-    </Style>
-
-    <Style x:Key="MusicTimelineSlider" TargetType="Slider">
-        <Setter Property="MinHeight" Value="10"/>
-        <Setter Property="IsMoveToPointEnabled" Value="True"/>
-        <Setter Property="Template">
-            <Setter.Value>
-                <ControlTemplate TargetType="Slider">
-                    <Grid Background="Transparent">
-                        <Border x:Name="Groove" Height="6" motion:StateSurface.Fill="{DynamicResource Island.StatePressed}" CornerRadius="{DynamicResource Radius.Pill}"/>
-                        <Track x:Name="PART_Track">
-                            <Track.DecreaseRepeatButton>
-                                <RepeatButton Command="Slider.DecreaseLarge" Focusable="False">
-                                    <RepeatButton.Template>
-                                        <ControlTemplate TargetType="RepeatButton">
-                                            <Border Height="6" CornerRadius="{DynamicResource Radius.Pill}" Opacity="0.92"
-                                                    Background="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Slider}}"/>
-                                        </ControlTemplate>
-                                    </RepeatButton.Template>
-                                </RepeatButton>
-                            </Track.DecreaseRepeatButton>
-                            <Track.IncreaseRepeatButton>
-                                <RepeatButton Command="Slider.IncreaseLarge" Focusable="False">
-                                    <RepeatButton.Template>
-                                        <ControlTemplate TargetType="RepeatButton">
-                                            <Border Background="Transparent"/>
-                                        </ControlTemplate>
-                                    </RepeatButton.Template>
-                                </RepeatButton>
-                            </Track.IncreaseRepeatButton>
-                            <Track.Thumb>
-                                <Thumb Width="0" Height="10">
-                                    <Thumb.Template>
-                                        <ControlTemplate TargetType="Thumb"><Border Background="Transparent"/></ControlTemplate>
-                                    </Thumb.Template>
-                                </Thumb>
-                            </Track.Thumb>
-                        </Track>
-                    </Grid>
-                    <ControlTemplate.Triggers>
-                        <Trigger Property="IsKeyboardFocused" Value="True">
-                            <Setter TargetName="Groove" Property="motion:StateSurface.Fill" Value="{DynamicResource Island.TrackGrip}"/>
-                        </Trigger>
-                        <Trigger Property="IsEnabled" Value="False">
-                            <Setter TargetName="PART_Track" Property="Opacity" Value="0.326"/>
-                        </Trigger>
-                    </ControlTemplate.Triggers>
-                </ControlTemplate>
-            </Setter.Value>
-        </Setter>
-    </Style>
-
-    <Style x:Key="IslandLevelSlider" TargetType="Slider">
-        <Setter Property="MinHeight" Value="10"/>
-        <Setter Property="IsMoveToPointEnabled" Value="True"/>
-        <Setter Property="Template">
-            <Setter.Value>
-                <ControlTemplate TargetType="Slider">
-                    <Grid Background="Transparent">
-                        <Border x:Name="Groove" Height="8" motion:StateSurface.Fill="{DynamicResource Island.StatePressed}" CornerRadius="{DynamicResource Radius.Control}"/>
-                        <Track x:Name="PART_Track">
-                            <Track.DecreaseRepeatButton>
-                                <RepeatButton Command="Slider.DecreaseLarge" Focusable="False">
-                                    <RepeatButton.Template>
-                                        <ControlTemplate TargetType="RepeatButton">
-                                            <Border Height="8" CornerRadius="{DynamicResource Radius.Control}" Opacity="0.92"
-                                                    Background="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Slider}}"/>
-                                        </ControlTemplate>
-                                    </RepeatButton.Template>
-                                </RepeatButton>
-                            </Track.DecreaseRepeatButton>
-                            <Track.IncreaseRepeatButton>
-                                <RepeatButton Command="Slider.IncreaseLarge" Focusable="False">
-                                    <RepeatButton.Template>
-                                        <ControlTemplate TargetType="RepeatButton">
-                                            <Border Background="Transparent"/>
-                                        </ControlTemplate>
-                                    </RepeatButton.Template>
-                                </RepeatButton>
-                            </Track.IncreaseRepeatButton>
-                            <Track.Thumb>
-                                <Thumb Width="0" Height="10">
-                                    <Thumb.Template>
-                                        <ControlTemplate TargetType="Thumb"><Border Background="Transparent"/></ControlTemplate>
-                                    </Thumb.Template>
-                                </Thumb>
-                            </Track.Thumb>
-                        </Track>
-                    </Grid>
-                    <ControlTemplate.Triggers>
-                        <Trigger Property="IsKeyboardFocused" Value="True">
-                            <Setter TargetName="Groove" Property="motion:StateSurface.Fill" Value="{DynamicResource Island.TrackGrip}"/>
-                        </Trigger>
-                        <Trigger Property="IsEnabled" Value="False">
-                            <Setter TargetName="PART_Track" Property="Opacity" Value="0.326"/>
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -1107,45 +987,6 @@
                         <Border DockPanel.Dock="Top" Background="{DynamicResource ShellInput}" BorderBrush="{DynamicResource ShellRule}"
                                 BorderThickness="1" CornerRadius="{DynamicResource Radius.Tile}" Padding="4">
                             <UniformGrid Rows="1" IsItemsHost="True"/>
-                        </Border>
-                        <ContentPresenter x:Name="PART_SelectedContentHost" ContentSource="SelectedContent"/>
-                    </DockPanel>
-                </ControlTemplate>
-            </Setter.Value>
-        </Setter>
-    </Style>
-    <Style x:Key="SettingsTabs" TargetType="TabControl">
-        <Setter Property="TabStripPlacement" Value="Left"/>
-        <Setter Property="ItemContainerStyle">
-            <Setter.Value>
-                <Style TargetType="TabItem" BasedOn="{StaticResource ShellTabItem}">
-                    <Setter Property="Padding" Value="10,10"/>
-                    <Setter Property="HeaderTemplate">
-                        <Setter.Value>
-                            <DataTemplate>
-                                <DockPanel>
-                                    <TextBlock DockPanel.Dock="Left" Width="24" VerticalAlignment="Center"
-                                               FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
-                                               Text="{Binding Tag, RelativeSource={RelativeSource AncestorType=TabItem}}"
-                                               Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=TabItem}}"/>
-                                    <TextBlock Text="{Binding}" TextTrimming="CharacterEllipsis"
-                                               Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=TabItem}}"/>
-                                </DockPanel>
-                            </DataTemplate>
-                        </Setter.Value>
-                    </Setter>
-                </Style>
-            </Setter.Value>
-        </Setter>
-        <Setter Property="Template">
-            <Setter.Value>
-                <ControlTemplate TargetType="TabControl">
-                    <DockPanel KeyboardNavigation.TabNavigation="Local">
-                        <Border DockPanel.Dock="Left" Width="166" Margin="0,0,18,0" Padding="7"
-                                Background="{DynamicResource ShellSurface}" BorderBrush="{DynamicResource ShellRule}"
-                                BorderThickness="1" CornerRadius="{DynamicResource Radius.Tile}">
-                            <TabPanel IsItemsHost="True" VerticalAlignment="Top"
-                                      KeyboardNavigation.DirectionalNavigation="Contained"/>
                         </Border>
                         <ContentPresenter x:Name="PART_SelectedContentHost" ContentSource="SelectedContent"/>
                     </DockPanel>

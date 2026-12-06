@@ -11,7 +11,7 @@ using System.Windows.Controls;
 
 namespace Dako;
 
-internal sealed partial class PackagesFeature : IFeature
+internal sealed partial class PackagesFeature : IOpenableFeature
 {
     internal const string Id = "package-manager";
     private Window? overlay;
@@ -28,7 +28,7 @@ internal sealed partial class PackagesFeature : IFeature
     }
     public FrameworkElement SettingsView => SettingsSchema.Command(Dako.ShellStrings.Text("UtilityPackagesOpenAppUpdatesAndPackages"), Open);
 
-    internal void Open() => UtilityUi.Show(overlay, Dako.ShellStrings.Text("FeaturePackages"), 710, 460, Build, window => overlay = window);
+    public void Open() => UtilityUi.Show(overlay, Dako.ShellStrings.Text("FeaturePackages"), 710, 460, Build, window => overlay = window);
 
     private FrameworkElement Build(Window owner)
     {

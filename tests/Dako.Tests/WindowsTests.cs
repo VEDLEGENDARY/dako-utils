@@ -759,6 +759,19 @@ public sealed class WindowsTests(ITestOutputHelper output)
         multiple.Reconcile(["THREE", "two", "ONE"]);
         Assert.Equal(new[] { "ONE", "THREE" }, multiple.SelectedItems.Cast<string>().OrderBy(value => value));
 
+        var retained = new string('a', 3);
+        var changes = new System.Collections.ObjectModel.ObservableCollection<string> { retained, "remove", "last" };
+        var removed = new List<string>();
+        var inserted = new List<string>();
+        KeyedRows.Update(changes, ["new", "last", "aaa"], static value => value, removing: removed.Add, inserted: inserted.Add);
+        Assert.Equal(new[] { "new", "last", "aaa" }, changes);
+        Assert.Same(retained, changes[2]);
+        Assert.Equal("remove", Assert.Single(removed));
+        Assert.Equal("new", Assert.Single(inserted));
+        KeyedRows.Update(changes, ["aaa", "aaa"], static value => value);
+        KeyedRows.Update(changes, ["aaa"], static value => value);
+        Assert.Same(retained, Assert.Single(changes));
+
         var chips = new MenuCommandResult();
         chips.SetMenu("File › Save", "Ctrl+S", "sav");
         _ = new ContentControl { Content = chips, DataContext = "Inherited list item" };

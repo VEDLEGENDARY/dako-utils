@@ -17,7 +17,7 @@ using static Dako.ShellStrings;
 namespace Dako;
 
 internal sealed class ClipboardFeature(HotkeyService hotkeys, Func<AppSettings> read, Action<AppSettings> save,
-    Func<IntPtr> target, Func<ShelfFeature?>? shelf = null, HistoryStore? historyStore = null) : IFeature
+    Func<IntPtr> target, Func<ShelfFeature?>? shelf = null, HistoryStore? historyStore = null) : IOpenableFeature
 {
     internal const string Id = "clipboard-history";
     private readonly Dispatcher ui = Dispatcher.CurrentDispatcher;
@@ -390,7 +390,7 @@ internal sealed class ClipboardFeature(HotkeyService hotkeys, Func<AppSettings> 
             || entry.Files?.Any(path => path.Contains(query, StringComparison.CurrentCultureIgnoreCase)) == true)
         .OrderByDescending(entry => entry.Pinned).ThenByDescending(entry => entry.Time).ToArray();
 
-    internal void Open() => UtilityUi.Show(overlay, Text("FirstRunClipboard"), 640, 440, MakeHistory, value =>
+    public void Open() => UtilityUi.Show(overlay, Text("FirstRunClipboard"), 640, 440, MakeHistory, value =>
     {
         overlay = value;
         if (value is null)

@@ -78,6 +78,7 @@ internal sealed class ThemeService : IDisposable
             : appearance.Accent);
         var effective = appearance with { Accent = accent };
         if (applied == effective) return;
+        bool syncContrast = highContrast || applied is null || applied.Value.HighContrast.HasValue;
         applied = effective;
         var palette = isDark ? dark : light;
         var resources = app.Resources;
@@ -104,33 +105,34 @@ internal sealed class ThemeService : IDisposable
         resources["Caption.Close"] = highContrast ? Frozen(contrast.Highlight) : Frozen(Color.FromRgb(196, 43, 28));
         resources["Caption.CloseText"] = highContrast ? Frozen(contrast.HighlightText) : WhiteInk;
 
-        Override(Frozen(contrast.Window), "Glass.PlateSolid", "ShellWindow", "ShellRaised", "ShellInput", "SystemMenuSurface");
-        Override(Frozen(contrast.Text), "Label.Primary", "Label.Secondary", "Label.Tertiary");
-        Override(Frozen(contrast.Disabled), "Label.Disabled");
-        Override(Frozen(contrast.Text), "ShellBorder", "ShellRule", "Separator", "Glass.Edge", "Glass.Outline");
-        Override(Frozen(contrast.Control), "Fill.Hover", "Fill.Pressed", "Fill.Control", "ShellHover");
-        Override(Frozen(contrast.Window), "Island.Body", "Island.RailSurface");
-        Override(Frozen(contrast.Control), "Island.RailHover", "Island.StateHover", "Island.StatePressed",
-            "Island.TimerFill", "Island.TimerHover", "Island.TimerRoundFill", "Island.TimerRoundHover");
-        Override(Frozen(contrast.Text), "Island.Label", "Island.LabelSecondary", "Island.TileStroke", "Island.TrackGrip", "Island.TimerInk", "Island.DownloadSuccess", "Island.CalendarOngoing");
-        Override(Frozen(contrast.Highlight), "Recording.Signal", "Island.PickerPlate", "Status.Warning");
-        Override(Frozen(contrast.HighlightText), "Island.PickerInk");
-        Override(Frozen(contrast.Text), "Island.Neutral", "Island.NeutralMuted", "Status.Success", "Island.MusicAccent");
-        Override(Frozen(contrast.Control), "Island.Wash.Subtle", "Island.Wash.Active");
-        Override(Frozen(contrast.Highlight), "Island.DropSurface", "Island.DropAccent", "Island.Wash.Guide");
-        Override(Frozen(contrast.Text), "Data.Cpu", "Data.Gpu", "Data.Memory", "Data.Network", "Data.Disk");
-        Override(Frozen(contrast.Window), "TrayGauge.Plate");
-        Override(Frozen(contrast.Text), "TrayGauge.Fill");
+        if (syncContrast)
+        {
+            Override(contrast.Window, "Glass.PlateSolid", "ShellWindow", "ShellRaised", "ShellInput",
+                "SystemMenuSurface", "Island.Body", "Island.RailSurface", "TrayGauge.Plate");
+            Override(contrast.Text, "Label.Primary", "Label.Secondary", "Label.Tertiary", "ShellBorder", "ShellRule",
+                "Separator", "Glass.Edge", "Glass.Outline", "Island.Label", "Island.LabelSecondary", "Island.TileStroke",
+                "Island.TrackGrip", "Island.TimerInk", "Island.DownloadSuccess", "Island.CalendarOngoing", "Island.Neutral",
+                "Island.NeutralMuted", "Status.Success", "Island.MusicAccent", "Data.Cpu", "Data.Gpu", "Data.Memory",
+                "Data.Network", "Data.Disk", "TrayGauge.Fill");
+            Override(contrast.Control, "Fill.Hover", "Fill.Pressed", "Fill.Control", "ShellHover", "Island.RailHover",
+                "Island.StateHover", "Island.StatePressed", "Island.TimerFill", "Island.TimerHover", "Island.TimerRoundFill",
+                "Island.TimerRoundHover", "Island.Wash.Subtle", "Island.Wash.Active");
+            Override(contrast.Highlight, "Recording.Signal", "Island.PickerPlate", "Status.Warning",
+                "Island.DropSurface", "Island.DropAccent", "Island.Wash.Guide");
+            Override(contrast.HighlightText, "Island.PickerInk");
+            Override(contrast.Disabled, "Label.Disabled");
+        }
         resources["ShellSurface"] = resources["Glass.PlateSolid"];
         resources["ShellForeground"] = resources["Label.Primary"];
         resources["ShellMuted"] = resources["Label.Secondary"];
         resources["ShellOverlay"] = resources["SystemMenuSurface"];
         PaletteChanged?.Invoke();
 
-        void Override(Brush brush, params string[] keys)
+        void Override(Color ink, params string[] keys)
         {
+            var brush = highContrast ? Frozen(ink) : null;
             foreach (var key in keys)
-                if (highContrast) resources[key] = brush;
+                if (brush is not null) resources[key] = brush;
                 else resources.Remove(key);
         }
     }

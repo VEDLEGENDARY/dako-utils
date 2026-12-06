@@ -102,6 +102,15 @@ internal static class UtilityUi
         return window;
     }
 
+    internal static void PlaceChild(Panel panel, UIElement item, int index)
+    {
+        var children = panel.Children;
+        if (index < children.Count && ReferenceEquals(children[index], item))
+            return;
+        children.Remove(item);
+        children.Insert(index, item);
+    }
+
     internal static void ApplyTheme(ResourceDictionary resources)
     {
         resources[typeof(TextBlock)] = OverlayHost.ShellStyle("ShellText");

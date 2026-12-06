@@ -16,7 +16,7 @@ internal enum AwakeCondition { OnAcPower, MultipleDisplays, SelectedApp, Battery
 
 internal sealed class KeepAwakeFeature(HotkeyService hotkeys, Func<AppSettings> read, Action<AppSettings> save,
     Func<bool, IDisposable?>? createRequest = null, Func<long>? elapsedMilliseconds = null,
-    Func<TimeSpan, Action, IDisposable>? scheduleCheck = null) : IFeature
+    Func<TimeSpan, Action, IDisposable>? scheduleCheck = null) : IOpenableFeature
 {
     internal const string Id = "keep-awake";
     private readonly Dispatcher ui = Dispatcher.CurrentDispatcher;
@@ -72,7 +72,7 @@ internal sealed class KeepAwakeFeature(HotkeyService hotkeys, Func<AppSettings> 
         overlay?.Close();
     }
     public FrameworkElement SettingsView => SettingsSchema.Command(Text("KeepAwakeOpen"), Open);
-    internal void Open()
+    public void Open()
     {
         if (!disposed)
             UtilityUi.Show(overlay, Text("IslandKeepAwake"), 440, 500, Build, window => overlay = window);

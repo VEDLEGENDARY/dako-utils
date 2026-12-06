@@ -25,7 +25,7 @@ internal sealed record CleanupLocation(string Name, string Path, int Days)
     public string Label => $"{Name} · {Days} days";
 }
 
-internal sealed class CleanupFeature(Func<AppSettings>? read = null, Action<AppSettings>? save = null) : IFeature
+internal sealed class CleanupFeature(Func<AppSettings>? read = null, Action<AppSettings>? save = null) : IOpenableFeature
 {
     internal const string Id = "cleanup";
     private sealed record CleanerRow(CleanupFile File, double Fraction);
@@ -50,7 +50,7 @@ internal sealed class CleanupFeature(Func<AppSettings>? read = null, Action<AppS
 
     public FrameworkElement SettingsView => SettingsSchema.Command(Dako.ShellStrings.Text("UtilityCleanupOpenCleanerAndUninstaller"), Open);
 
-    internal void Open() => UtilityUi.Show(overlay, Dako.ShellStrings.Text("FeatureCleaner"), 720, 470, Build, value => overlay = value);
+    public void Open() => UtilityUi.Show(overlay, Dako.ShellStrings.Text("FeatureCleaner"), 720, 470, Build, value => overlay = value);
 
     private FrameworkElement Build(Window window)
     {

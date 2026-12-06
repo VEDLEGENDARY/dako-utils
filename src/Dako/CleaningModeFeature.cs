@@ -8,7 +8,7 @@ using System.Windows.Threading;
 
 namespace Dako;
 
-internal sealed class CleaningModeFeature(InputHookService hooks) : IFeature
+internal sealed class CleaningModeFeature(InputHookService hooks) : IOpenableFeature
 {
     internal const string Id = "cleaning-mode";
     private readonly Dispatcher ui = Dispatcher.CurrentDispatcher;
@@ -49,7 +49,7 @@ internal sealed class CleaningModeFeature(InputHookService hooks) : IFeature
     }
     public FrameworkElement SettingsView => SettingsSchema.Command(Dako.ShellStrings.Text("UtilityCleaningModeOpenCleaningMode"), Open);
 
-    internal void Open() => UtilityUi.Show(overlay, Dako.ShellStrings.Text("FeatureCleaningMode"), 380, 175, owner =>
+    public void Open() => UtilityUi.Show(overlay, Dako.ShellStrings.Text("FeatureCleaningMode"), 380, 175, owner =>
     {
         var panel = new StackPanel { Margin = new Thickness(16) };
         panel.Children.Add(UtilityUi.Text(Dako.ShellStrings.Text("FeatureCleaningMode"), 17));

@@ -5,7 +5,7 @@ using System.Windows.Controls;
 
 namespace Dako;
 
-internal sealed class QuitAppsFeature(HotkeyService hotkeys, Func<IntPtr> lastApp) : IFeature
+internal sealed class QuitAppsFeature(HotkeyService hotkeys, Func<IntPtr> lastApp) : IOpenableFeature
 {
     internal const string Id = "quit-apps";
     private Window? overlay;
@@ -21,7 +21,7 @@ internal sealed class QuitAppsFeature(HotkeyService hotkeys, Func<IntPtr> lastAp
     }
     public FrameworkElement SettingsView => SettingsSchema.Command(Dako.ShellStrings.Text("UtilityQuitAppsOpenQuitApps"), Open);
 
-    internal void Open()
+    public void Open()
     {
         var foreground = WindowService.Foreground;
         var keep = WindowService.IsApplicationWindow(foreground) ? foreground : lastApp();

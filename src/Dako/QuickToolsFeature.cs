@@ -46,7 +46,7 @@ internal sealed record QuickAction(string Label, Action Run, string Search = "",
 }
 
 internal sealed class QuickToolsFeature(QuickSurface surface, HotkeyService hotkeys, Func<AppSettings> settings, Action<AppSettings> save,
-    Func<ClipboardFeature?> history, Func<IReadOnlyList<QuickAction>> tools, Func<IntPtr>? previousWindow = null, Action? commandOpened = null, Func<Rect?>? summonOrigin = null) : IFeature
+    Func<ClipboardFeature?> history, Func<IReadOnlyList<QuickAction>> tools, Func<IntPtr>? previousWindow = null, Action? commandOpened = null, Func<Rect?>? summonOrigin = null) : IOpenableFeature
 {
     internal static string Id(QuickSurface surface) => surface switch
     {
@@ -116,7 +116,7 @@ internal sealed class QuickToolsFeature(QuickSurface surface, HotkeyService hotk
         }
     }
 
-    internal void Open()
+    public void Open()
     {
         if (overlay is not null)
         {
@@ -182,6 +182,7 @@ internal sealed class QuickToolsFeature(QuickSurface surface, HotkeyService hotk
         List<QuickAction>? baseTools = null;
         var localItems = Array.Empty<QuickAction>();
         var indexedItems = Array.Empty<QuickAction>();
+        var localPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var lastQuery = string.Empty;
         var lastCategory = QuickCategory.All;
 
@@ -216,11 +217,7 @@ internal sealed class QuickToolsFeature(QuickSurface surface, HotkeyService hotk
             if (category == QuickCategory.Emoji || category == QuickCategory.All && query.Length > 0)
                 sources = sources.Concat(EmojiCatalog.Actions);
             if (indexedItems.Length > 0)
-            {
-                var existing = localItems.Where(item => item.Category == QuickCategory.Files)
-                    .Select(item => item.Search).ToHashSet(StringComparer.OrdinalIgnoreCase);
-                sources = sources.Concat(indexedItems.Where(item => !existing.Contains(item.Search)));
-            }
+                sources = sources.Concat(indexedItems.Where(item => !localPaths.Contains(item.Search)));
             var filtered = sources.Where(item => Matches(item, category, query));
             if (query.Length == 0)
                 matches.AddRange(filtered.Take(60));
@@ -234,21 +231,8 @@ internal sealed class QuickToolsFeature(QuickSurface surface, HotkeyService hotk
                 matches.AddRange(TopResults.Select(ranked, 60, order).Select(result => result.Item));
             }
             var selected = list.SelectedItem as QuickAction;
-            var retained = matches.ToHashSet();
-            for (int i = rows.Count - 1; i >= 0; i--)
-            {
-                if (retained.Contains(rows[i])) continue;
-                view.AnimateRowExit(rows[i]);
-                rows.RemoveAt(i);
-            }
-            for (int i = 0; i < matches.Count; i++)
-            {
-                var entry = matches[i];
-                if (i < rows.Count && rows[i] == entry) continue;
-                int old = rows.IndexOf(entry);
-                if (old >= 0) rows.Move(old, i);
-                else { rows.Insert(i, entry); view.QueueRowEntrance(entry); }
-            }
+            Dako.Controls.KeyedRows.Update(rows, matches, static item => item,
+                removing: view.AnimateRowExit, inserted: view.QueueRowEntrance);
             var keep = lastQuery == query && lastCategory == category && selected is not null
                 ? matches.FindIndex(item => item.Category == selected.Category && item.Label == selected.Label && item.Search == selected.Search)
                 : -1;
@@ -383,6 +367,8 @@ internal sealed class QuickToolsFeature(QuickSurface surface, HotkeyService hotk
                 if (mountedIndex == index && requested == localRequest && window.IsVisible)
                 {
                     localItems = found;
+                    localPaths = found.Where(item => item.Category == QuickCategory.Files)
+                        .Select(item => item.Search).ToHashSet(StringComparer.OrdinalIgnoreCase);
                     Update();
                 }
             }

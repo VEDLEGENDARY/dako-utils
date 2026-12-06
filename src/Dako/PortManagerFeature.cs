@@ -10,7 +10,7 @@ using Dako.Icons;
 
 namespace Dako;
 
-internal sealed class PortManagerFeature : IFeature
+internal sealed class PortManagerFeature : IOpenableFeature
 {
     internal const string Id = "port-manager";
     private Window? overlay;
@@ -18,7 +18,7 @@ internal sealed class PortManagerFeature : IFeature
     public void Dispose() => overlay?.Close();
 
     public FrameworkElement SettingsView => SettingsSchema.Command(Dako.ShellStrings.Text("UtilityPortManagerOpenPortManager"), Open);
-    internal void Open() => UtilityUi.Show(overlay, Dako.ShellStrings.Text("FeaturePorts"), 650, 430, Build, window => overlay = window);
+    public void Open() => UtilityUi.Show(overlay, Dako.ShellStrings.Text("FeaturePorts"), 650, 430, Build, window => overlay = window);
 
     private static FrameworkElement Build(Window owner)
     {

@@ -22,7 +22,7 @@ internal sealed record ShelfItem(Guid Id, string? Text, string[]? Files, bool Ow
         Files is { Length: > 1 } ? $"{Files.Length} files" : Text is { Length: > 70 } ? Text[..70] + "…" : Text ?? "";
 }
 
-internal sealed class ShelfFeature(HotkeyService hotkeys, Func<AppSettings> read, Action<AppSettings> save) : IFeature
+internal sealed class ShelfFeature(HotkeyService hotkeys, Func<AppSettings> read, Action<AppSettings> save) : IOpenableFeature
 {
     internal const string Id = "file-shelf";
     private const string ShelfDragFormat = "Dako.Shelf.Drag";
@@ -129,7 +129,7 @@ internal sealed class ShelfFeature(HotkeyService hotkeys, Func<AppSettings> read
         dragEvents = null;
         CloseDropZone();
     }
-    internal void Open() => UtilityUi.Show(overlay, Text("FeatureShelf"), 410, 330, Build, window =>
+    public void Open() => UtilityUi.Show(overlay, Text("FeatureShelf"), 410, 330, Build, window =>
     {
         overlay = window;
         if (window is null)

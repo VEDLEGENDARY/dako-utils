@@ -14,7 +14,7 @@ namespace Dako;
 
 internal sealed record ScratchNote(Guid Id, string Title, string Body);
 
-internal sealed class ScratchpadFeature(HotkeyService hotkeys, Func<AppSettings> read, Action<AppSettings> save) : IFeature
+internal sealed class ScratchpadFeature(HotkeyService hotkeys, Func<AppSettings> read, Action<AppSettings> save) : IOpenableFeature
 {
     internal const string Id = "scratchpad";
     private const int NoteLimit = 200_000;
@@ -31,7 +31,7 @@ internal sealed class ScratchpadFeature(HotkeyService hotkeys, Func<AppSettings>
         shortcut?.Dispose();
         shortcut = null;
     }
-    internal void Open() => UtilityUi.Show(overlay, Dako.ShellStrings.Text("FeatureScratchpad"), 760, 500, Build, window => overlay = window);
+    public void Open() => UtilityUi.Show(overlay, Dako.ShellStrings.Text("FeatureScratchpad"), 760, 500, Build, window => overlay = window);
 
     public FrameworkElement SettingsView => SettingsSchema.Command(Dako.ShellStrings.Text("IslandOpenScratchpad"), Open);
 

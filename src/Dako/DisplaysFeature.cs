@@ -7,7 +7,7 @@ using System.Windows.Controls;
 
 namespace Dako;
 
-internal sealed class DisplaysFeature(Func<AppSettings> read, Action<AppSettings> save, HotkeyService? hotkeys = null) : IFeature
+internal sealed class DisplaysFeature(Func<AppSettings> read, Action<AppSettings> save, HotkeyService? hotkeys = null) : IOpenableFeature
 {
     internal const string Id = "display-controls";
     private Window? overlay;
@@ -40,7 +40,7 @@ internal sealed class DisplaysFeature(Func<AppSettings> read, Action<AppSettings
     }
 
     public FrameworkElement SettingsView => SettingsSchema.Command(Dako.ShellStrings.Text("UtilityDisplaysOpenDisplays"), Open);
-    internal void Open() => UtilityUi.Show(overlay, Dako.ShellStrings.Text("FeatureDisplays"), 475, 390, Build, window =>
+    public void Open() => UtilityUi.Show(overlay, Dako.ShellStrings.Text("FeatureDisplays"), 475, 390, Build, window =>
     {
         overlay = window;
         if (window is null) brightnessChanged = null;

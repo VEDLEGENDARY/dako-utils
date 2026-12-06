@@ -141,7 +141,7 @@ internal static class TrayPanelSections
                         controls.Add(target.Id, row);
                     }
                     row.Update(target);
-                    Place(values, row.Panel, i);
+                    UtilityUi.PlaceChild(values, row.Panel, i);
                 }
             }
             catch (Exception error) { Report(status, error); }
@@ -200,14 +200,6 @@ internal static class TrayPanelSections
             slider.Value = next.Level;
             restoring = false;
         }
-    }
-
-    private static void Place(StackPanel panel, UIElement item, int index)
-    {
-        int before = panel.Children.IndexOf(item);
-        if (before == index) return;
-        if (before >= 0) panel.Children.RemoveAt(before);
-        panel.Children.Insert(index, item);
     }
 
     internal static FrameworkElement Mixer(AudioService audio, InputHookService input, Action showSettings, Action<long, long>? measureSample = null)
@@ -285,7 +277,7 @@ internal static class TrayPanelSections
                     if (order.Count > 0) MotionClock.Current.Start(meterTick);
                     else MotionClock.Current.Stop(meterTick);
                 }
-                if (state.Apps.Length == 0) Place(rows, empty, rows.Children.Count - (rows.Children.Contains(empty) ? 1 : 0));
+                if (state.Apps.Length == 0) UtilityUi.PlaceChild(rows, empty, rows.Children.Count - (rows.Children.Contains(empty) ? 1 : 0));
                 else rows.Children.Remove(empty);
                 status.Text = "";
             }
@@ -378,7 +370,7 @@ internal static class TrayPanelSections
                 !Theme.Environment.ContrastActive;
             var before = animated ? order.Where(row => rows.Children.Contains(row.Panel)).ToDictionary(row => row,
                 row => row.Panel.TranslatePoint(new Point(), rows).Y) : null;
-            for (int i = 0; i < order.Count; i++) Place(rows, order[i].Panel, i);
+            for (int i = 0; i < order.Count; i++) UtilityUi.PlaceChild(rows, order[i].Panel, i);
             if (before is null) return;
             rows.UpdateLayout();
             foreach (var (row, y) in before)

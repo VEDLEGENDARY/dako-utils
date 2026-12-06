@@ -166,39 +166,7 @@ internal sealed class SettingsFrame : DockPanel
         });
     }
 
-    private static void TrackSidebar(TabControl tabs)
-    {
-        SelectionAdorner? outline = null;
-        AdornerLayer? layer = null;
-        tabs.Loaded += (_, _) =>
-        {
-            layer = AdornerLayer.GetAdornerLayer(tabs);
-            if (layer is null) return;
-            outline = new SelectionAdorner(tabs);
-            layer.Add(outline);
-            tabs.LayoutUpdated += Reposition;
-            Reposition(null, EventArgs.Empty);
-        };
-        tabs.Unloaded += (_, _) =>
-        {
-            tabs.LayoutUpdated -= Reposition;
-            if (outline is not null) layer?.Remove(outline);
-            outline = null;
-            layer = null;
-        };
-        tabs.SelectionChanged += (_, e) => { if (e.OriginalSource == tabs) Reposition(null, EventArgs.Empty); };
-
-        void Reposition(object? sender, EventArgs e)
-        {
-            if (outline is null) return;
-            if (tabs.SelectedItem is not TabItem item || !tabs.IsAncestorOf(item) || item.ActualHeight <= 0)
-            {
-                outline.Indicator.Move(Rect.Empty);
-                return;
-            }
-            outline.Indicator.Move(item.TransformToAncestor(tabs).TransformBounds(new Rect(item.RenderSize)));
-        }
-    }
+    private static void TrackSidebar(TabControl tabs) => SelectionAdorner.Track(tabs, () => tabs.SelectedItem as TabItem);
 
     internal static void Decorate(TabControl tabs)
     {

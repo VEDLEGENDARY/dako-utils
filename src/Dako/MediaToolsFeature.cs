@@ -8,7 +8,7 @@ using System.Windows.Controls;
 
 namespace Dako;
 
-internal sealed class MediaToolsFeature : IFeature
+internal sealed class MediaToolsFeature : IOpenableFeature
 {
     internal const string Id = "media-tools";
     private Window? overlay;
@@ -21,7 +21,7 @@ internal sealed class MediaToolsFeature : IFeature
     }
     public FrameworkElement SettingsView => SettingsSchema.Command(Dako.ShellStrings.Text("UtilityMediaToolsOpenMediaTools"), Open);
 
-    internal void Open() => UtilityUi.Show(overlay, Dako.ShellStrings.Text("FeatureMediaTools"), 460, 410, Build, window => overlay = window);
+    public void Open() => UtilityUi.Show(overlay, Dako.ShellStrings.Text("FeatureMediaTools"), 460, 410, Build, window => overlay = window);
 
     private FrameworkElement Build(Window owner)
     {

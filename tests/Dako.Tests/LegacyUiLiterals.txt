@@ -73,7 +73,6 @@
 5 ScreenshotEditor.cs
 1 ShelfFeature.cs
 7 SoundFeature.cs
-4 SwitcherCard.cs
 2 SwitcherGallery.cs
 3 SwitcherTile.cs
 7 SystemMonitorFeature.cs
