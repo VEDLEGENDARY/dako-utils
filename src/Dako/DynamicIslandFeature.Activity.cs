@@ -54,20 +54,17 @@ internal sealed partial class DynamicIslandFeature
         if (providersChanged)
         {
             liveAgentProviders = providers;
-            agentCompletionJob?.Dispose();
-            agentCompletionJob = null;
+            Disposal.Clear(ref agentCompletionJob);
             completedAgent = null;
-            liveAgentWatch?.Dispose();
-            liveAgentWatch = null;
+            Disposal.Clear(ref liveAgentWatch);
             if (providers != default && window is { } host)
             {
                 var (codex, copilot, claude, openCode) = providers;
-                liveAgentWatch = new AgentActivityWatch(IslandAgents.WatchPaths(codex, copilot, claude, openCode)
+                liveAgentWatch = AgentActivityWatch.Start(IslandAgents.WatchPaths(codex, copilot, claude, openCode)
                     .Distinct(StringComparer.OrdinalIgnoreCase), host.Dispatcher, () => RefreshLiveAgents(force: true));
             }
             liveAgentRevision++;
-            liveAgentRetry?.Dispose();
-            liveAgentRetry = null;
+            Disposal.Clear(ref liveAgentRetry);
             pendingLiveAgentRefresh = false;
             liveAgentTurns = [];
             nextLiveAgentRead = 0;
@@ -92,8 +89,7 @@ internal sealed partial class DynamicIslandFeature
         }
         if (!pendingLiveAgentRefresh && now < nextLiveAgentRead)
             return;
-        liveAgentRetry?.Dispose();
-        liveAgentRetry = null;
+        Disposal.Clear(ref liveAgentRetry);
         pendingLiveAgentRefresh = false;
         nextLiveAgentRead = now + 5000;
         nextWatcherAgentRead = now + 1500;

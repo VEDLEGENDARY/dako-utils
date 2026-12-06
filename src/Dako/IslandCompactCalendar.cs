@@ -44,9 +44,7 @@ internal sealed class IslandCompactCalendar : Grid
         inset = edgeInset(9, 0);
         Height = height;
         Visibility = Visibility.Collapsed;
-        ColumnDefinitions.Add(new ColumnDefinition());
-        ColumnDefinitions.Add(center);
-        ColumnDefinitions.Add(trailing);
+        IslandCompactLayout.Columns(this, center, trailing);
         eventName = new DockPanel { ClipToBounds = true, Margin = new Thickness(inset, 0, 0, 0) };
         eventName.Children.Add(dot);
         eventName.Children.Add(title);
@@ -62,7 +60,7 @@ internal sealed class IslandCompactCalendar : Grid
         agentMark = IslandCompactAgent.CreateMark(edgeInset);
         marks.Children.Add(agentMark);
         markSwitcher = new IslandCompactMarkSwitcher(marks);
-        left = Wing(marks, () =>
+        left = IslandCompactLayout.Wing(marks, () =>
         {
             if (shownCompanion == IslandCompactActivity.None) openEvent();
             else openCompanion(shownCompanion);
@@ -73,9 +71,8 @@ internal sealed class IslandCompactCalendar : Grid
         readings.Children.Add(readingDot);
         readings.Children.Add(clock);
         readings.Children.Add(eventTime);
-        right = Wing(readings, openEvent);
-        SetColumn(right, 2);
-        Children.Add(right);
+        right = IslandCompactLayout.Wing(readings, openEvent);
+        this.AddToColumn(right, 2);
     }
 
     internal static Ellipse CreateDot(double gap) => new()
@@ -167,14 +164,6 @@ internal sealed class IslandCompactCalendar : Grid
     private static string TargetTime(IslandCalendarCountdown countdown) =>
         (countdown.Ongoing ? "→ " : "· ") + countdown.Target.ToString("t", CultureInfo.CurrentCulture);
 
-    private static Button Wing(FrameworkElement content, Action open)
-    {
-        var button = new Button { Content = content, ClipToBounds = true, Style = OverlayHost.ShellStyle("IslandDownloadFileButton") };
-        button.Click += (_, _) => open();
-        return button;
-    }
-
-    private double Measure(string text, double size, FontWeight weight) => new FormattedText(text, CultureInfo.CurrentUICulture,
-        FlowDirection, new Typeface(right.FontFamily, right.FontStyle, weight, right.FontStretch), size, Dako.ThemeInk.Island,
-        VisualTreeHelper.GetDpi(this).PixelsPerDip).WidthIncludingTrailingWhitespace;
+    private double Measure(string text, double size, FontWeight weight) =>
+        IslandCompactLayout.Measure(this, right, text, size, weight);
 }

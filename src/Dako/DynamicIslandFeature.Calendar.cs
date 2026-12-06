@@ -36,10 +36,8 @@ internal sealed partial class DynamicIslandFeature
         var requested = stripFile ?? visibleFile;
         if (!string.Equals(watchedCalendar, requested, StringComparison.Ordinal))
         {
-            calendarWatch?.Dispose();
-            calendarWatch = null;
-            calendarRetry?.Dispose();
-            calendarRetry = null;
+            Disposal.Clear(ref calendarWatch);
+            Disposal.Clear(ref calendarRetry);
             watchedCalendar = requested;
         }
         if (requested is not null && calendarWatch is null && calendarRetry is null && window is { } calendarHost)
@@ -54,8 +52,7 @@ internal sealed partial class DynamicIslandFeature
         }
         if (requested is null)
         {
-            dateBoundary?.Dispose();
-            dateBoundary = null;
+            Disposal.Clear(ref dateBoundary);
         }
         else if (dateBoundary is null && window is { } host)
             dateBoundary = UiScheduler.Current.At(host.Dispatcher, DateTime.Today.AddDays(1), () =>

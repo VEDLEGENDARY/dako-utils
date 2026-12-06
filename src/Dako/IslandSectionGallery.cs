@@ -70,8 +70,7 @@ internal sealed class IslandSectionGallery : Grid
         viewport.Children.Add(track);
         viewport.SizeChanged += (_, size) => tiles.Width = Math.Max(0, size.NewSize.Width + Spacing);
         Children.Add(viewport);
-        SetColumn(indicators, 1);
-        Children.Add(indicators);
+        this.AddToColumn(indicators, 1);
         if (positions > 1)
             for (int page = 0; page < positions; page++)
             {

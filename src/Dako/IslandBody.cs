@@ -75,8 +75,7 @@ internal sealed class IslandBody : Grid
     {
         if (paired == pair && !pulse) return;
         paired = pair;
-        merge?.Dispose();
-        merge = null;
+        Disposal.Clear(ref merge);
         if (!IsVisible) { split.SnapTo(0); return; }
         if (Theme.Environment.Motion == MotionLevel.Calm)
         {

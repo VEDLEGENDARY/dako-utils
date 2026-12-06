@@ -26,8 +26,7 @@ internal static class ScreenshotEditor
         DockPanel.SetDock(dimensions, Dock.Bottom);
         var watermarkText = new TextBox { Width = 175, Margin = new Thickness(4), MaxLength = 80, ToolTip = "Watermark text" };
         System.Windows.Automation.AutomationProperties.SetName(watermarkText, "Watermark text");
-        DockPanel.SetDock(toolbar, Dock.Top);
-        root.Children.Add(toolbar);
+        root.AddDocked(toolbar, Dock.Top);
         root.Children.Add(dimensions);
         var ink = new InkCanvas
         {

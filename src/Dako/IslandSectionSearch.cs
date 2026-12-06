@@ -48,15 +48,13 @@ internal sealed class IslandSectionSearch : Border
         magnifier = Magnifier();
         Background = fill;
         icon = new Border { Width = 28, Height = 28, Child = magnifier };
-        DockPanel.SetDock(icon, Dock.Left);
-        row.Children.Add(icon);
+        row.AddDocked(icon, Dock.Left);
         clear = new Button { Content = ClearIcon(), Width = 16, Height = 16, Focusable = false,
             Margin = new Thickness(4, 0, 0, 0), Style = OverlayHost.ShellStyle("IslandPlainIconButton"),
             Visibility = Visibility.Collapsed };
         AutomationProperties.SetName(clear, ShellStrings.Text("IslandSectionSearchClear"));
         clear.Click += (_, _) => { Query = string.Empty; FocusEditor(); };
-        DockPanel.SetDock(clear, Dock.Right);
-        row.Children.Add(clear);
+        row.AddDocked(clear, Dock.Right);
         var field = new Grid { Margin = new Thickness(6, 0, 0, 0) };
         field.Children.Add(editor);
         field.Children.Add(prompt);

@@ -1,5 +1,4 @@
 using System;
-using System.Globalization;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -13,7 +12,6 @@ namespace Dako;
 internal sealed class IslandCompactTimer : Grid
 {
     internal const double MinimumRoom = 64;
-    private const double CameraPadding = 6;
 
     private readonly Button leading;
     private readonly IconMorph timerIcon;
@@ -39,9 +37,7 @@ internal sealed class IslandCompactTimer : Grid
         this.downloadIcon = downloadIcon;
         Height = height;
         Visibility = Visibility.Collapsed;
-        ColumnDefinitions.Add(new ColumnDefinition());
-        ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(centerWidth) });
-        ColumnDefinitions.Add(new ColumnDefinition());
+        IslandCompactLayout.Columns(this, centerWidth);
         var marks = new Grid();
         timerIcon = new IconMorph { Symbol = Icon.Clock, Width = 20, Height = 20, HorizontalAlignment = HorizontalAlignment.Left,
             Margin = new Thickness(inset(20, 10), 0, 0, 0), IsHitTestVisible = false };
@@ -56,7 +52,7 @@ internal sealed class IslandCompactTimer : Grid
         calendarMark.Children.Add(calendarDot);
         calendarMark.Children.Add(calendarClock);
         calendarReading = new Viewbox { Child = calendarMark, StretchDirection = StretchDirection.DownOnly,
-            HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(inset(9, 0), 0, CameraPadding, 0) };
+            HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(inset(9, 0), 0, IslandCompactLayout.CameraPadding, 0) };
         marks.Children.Add(calendarReading);
         agentMark = IslandCompactAgent.CreateMark(inset);
         marks.Children.Add(agentMark);
@@ -65,7 +61,7 @@ internal sealed class IslandCompactTimer : Grid
         SetResourceReference(TextBlock.ForegroundProperty, "Island.TimerInk");
         if (TryFindResource("Island.TimerInk") is Brush timerInk) digits.Ink = timerInk;
         markSwitcher = new IslandCompactMarkSwitcher(marks);
-        leading = Wing(marks, () => openLeading(companion == IslandCompactActivity.None ? IslandCompactActivity.Timer : companion));
+        leading = IslandCompactLayout.Wing(marks, () => openLeading(companion == IslandCompactActivity.None ? IslandCompactActivity.Timer : companion));
         Children.Add(leading);
         readingInset = inset(16 * .72, 0);
         var reading = new Viewbox
@@ -73,17 +69,8 @@ internal sealed class IslandCompactTimer : Grid
             Child = digits, StretchDirection = StretchDirection.DownOnly,
             HorizontalAlignment = HorizontalAlignment.Right
         };
-        Reading = Wing(new Border { Padding = new Thickness(CameraPadding, 0, readingInset, 0), Child = reading }, openTimer);
-        SetColumn(Reading, 2);
-        Children.Add(Reading);
-    }
-
-    private static Button Wing(FrameworkElement content, Action open)
-    {
-        var button = new Button { Content = content, ClipToBounds = true,
-            Style = OverlayHost.ShellStyle("IslandDownloadFileButton") };
-        button.Click += (_, _) => open();
-        return button;
+        Reading = IslandCompactLayout.Wing(new Border { Padding = new Thickness(IslandCompactLayout.CameraPadding, 0, readingInset, 0), Child = reading }, openTimer);
+        this.AddToColumn(Reading, 2);
     }
 
     internal void Update(IslandTimer timer, IslandCompactActivity partner, string phase, MediaSnapshot? music,
@@ -105,10 +92,8 @@ internal sealed class IslandCompactTimer : Grid
             calendarInk.Retarget(calendar.Event.CalendarColor);
             calendarClock.Ink = IslandCompactCalendar.ClockInk(calendar.Ongoing);
             calendarClock.Update(IslandCompactCalendar.ClockValue(calendar, now), countsDown: true, staticSuffixLength: 2);
-            var face = new Typeface(leading.FontFamily, leading.FontStyle, FontWeights.Medium, leading.FontStretch);
             var shape = IslandCompactCalendar.ClockShape(calendar, calendarLeadMinutes);
-            double shapeWidth = new FormattedText(shape, CultureInfo.CurrentUICulture, FlowDirection, face, 13, Dako.ThemeInk.Island,
-                VisualTreeHelper.GetDpi(this).PixelsPerDip).WidthIncludingTrailingWhitespace;
+            double shapeWidth = IslandCompactLayout.Measure(this, leading, shape, 13, FontWeights.Medium);
             calendarPreferredWidth = calendarReading.Margin.Left + 10 + shapeWidth;
         }
         timerIcon.Symbol = timer.Finished ? Icon.Check : !timer.Running ? Icon.Pause :
@@ -141,7 +126,7 @@ internal sealed class IslandCompactTimer : Grid
             IslandCompactActivity.Agents => agentMark.Margin.Left + agentMark.Width,
             _ => 0
         };
-        return Math.Clamp(Math.Ceiling(Math.Max(digits.DesiredSize.Width + readingInset, markWidth) + CameraPadding), 44, 64);
+        return Math.Clamp(Math.Ceiling(Math.Max(digits.DesiredSize.Width + readingInset, markWidth) + IslandCompactLayout.CameraPadding), 44, 64);
     }
 
 

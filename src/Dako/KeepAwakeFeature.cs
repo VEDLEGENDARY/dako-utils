@@ -212,8 +212,7 @@ internal sealed class KeepAwakeFeature(HotkeyService hotkeys, Func<AppSettings> 
         renewRequest = false;
         statusError = null;
         SetRequest(false, false);
-        check?.Dispose();
-        check = null;
+        Disposal.Clear(ref check);
         UpdateSubscriptions();
         PublishState();
     }
@@ -247,8 +246,7 @@ internal sealed class KeepAwakeFeature(HotkeyService hotkeys, Func<AppSettings> 
             windowWatch ??= WindowCatalog.Watch(Evaluate);
         else
         {
-            windowWatch?.Dispose();
-            windowWatch = null;
+            Disposal.Clear(ref windowWatch);
         }
     }
 
@@ -301,8 +299,7 @@ internal sealed class KeepAwakeFeature(HotkeyService hotkeys, Func<AppSettings> 
 
     private void ScheduleCheck()
     {
-        check?.Dispose();
-        check = null;
+        Disposal.Clear(ref check);
         long delay = Remaining is { } remaining ? (long)remaining.TotalMilliseconds : long.MaxValue;
         // The general Windows power event can skip individual battery percentage changes.
         if (condition == AwakeCondition.BatteryAboveMinimum)
@@ -332,8 +329,7 @@ internal sealed class KeepAwakeFeature(HotkeyService hotkeys, Func<AppSettings> 
             indicatorClock ??= UiScheduler.Current.Every(ui, TimeSpan.FromSeconds(1), UpdateIndicator);
         else
         {
-            indicatorClock?.Dispose();
-            indicatorClock = null;
+            Disposal.Clear(ref indicatorClock);
         }
     }
 

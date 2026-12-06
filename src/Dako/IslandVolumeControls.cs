@@ -67,13 +67,11 @@ internal sealed class IslandVolumeControls : Grid
                     LevelHud.Show(LevelKind.Volume, (int)Math.Round(args.NewValue * 100));
                 }, refresh: false);
         };
-        SetColumn(level, 1);
-        Children.Add(level);
+        this.AddToColumn(level, 1);
         picker = new Button { Width = 16, Height = 24, Style = OverlayHost.ShellStyle("IslandIconButton"),
             Content = Icon("chevron", Dako.ThemeInk.Island, 9) };
         picker.Click += (_, _) => OpenPicker();
-        SetColumn(picker, 2);
-        Children.Add(picker);
+        this.AddToColumn(picker, 2);
         void Watch()
         {
             if (IsLoaded && IsVisible)
@@ -83,8 +81,7 @@ internal sealed class IslandVolumeControls : Grid
             }
             else
             {
-                audioWatch?.Dispose();
-                audioWatch = null;
+                Disposal.Clear(ref audioWatch);
             }
         }
         Loaded += (_, _) => Watch();
@@ -92,11 +89,9 @@ internal sealed class IslandVolumeControls : Grid
         level.LostMouseCapture += (_, _) => Refresh();
         Unloaded += (_, _) =>
         {
-            audioWatch?.Dispose();
-            audioWatch = null;
+            Disposal.Clear(ref audioWatch);
             if (picker.ContextMenu is { } menu) menu.IsOpen = false;
-            audio?.Dispose();
-            audio = null;
+            Disposal.Clear(ref audio);
         };
     }
 

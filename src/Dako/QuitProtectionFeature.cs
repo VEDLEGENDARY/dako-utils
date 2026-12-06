@@ -56,10 +56,8 @@ internal sealed class QuitProtectionFeature(InputHookService input, Func<AppSett
 
     private void Detach()
     {
-        targetWatch?.Dispose();
-        targetWatch = null;
-        subscription?.Dispose();
-        subscription = null;
+        Disposal.Clear(ref targetWatch);
+        Disposal.Clear(ref subscription);
         Volatile.Write(ref protectedProcesses, new());
         lastWindow = IntPtr.Zero;
         lastKey = 0;
@@ -200,8 +198,7 @@ internal sealed class QuitProtectionFeature(InputHookService input, Func<AppSett
         var body = new DockPanel { Margin = new Thickness(12, 8, 12, 8) };
         holdRing = new QuitHoldRing(WindowAppInfo.Icon(WindowAppInfo.Executable(pending.Process)))
             { Margin = new Thickness(0, 0, 12, 0) };
-        DockPanel.SetDock(holdRing, Dock.Left);
-        body.Children.Add(holdRing);
+        body.AddDocked(holdRing, Dock.Left);
         var label = UtilityUi.Text(Text(pending.Key == 0x73 ? "QuitHoldQuit" : "QuitHoldClose"));
         label.VerticalAlignment = VerticalAlignment.Center;
         body.Children.Add(label);
@@ -295,8 +292,7 @@ internal sealed class QuitProtectionFeature(InputHookService input, Func<AppSett
     {
         if (holdFrame is not null) MotionClock.Current.Stop(holdFrame);
         holdFrame = null;
-        confirmationExpiry?.Dispose();
-        confirmationExpiry = null;
+        Disposal.Clear(ref confirmationExpiry);
     }
 
     public FrameworkElement SettingsView

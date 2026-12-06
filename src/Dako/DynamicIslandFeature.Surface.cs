@@ -258,8 +258,7 @@ internal sealed partial class DynamicIslandFeature
         var arrow = DownloadStatusIcon(true, filled: true);
         arrow.Width = arrow.Height = DownloadArrowSize;
         arrow.Margin = new Thickness(0, 0, DownloadArrowGap, 0);
-        DockPanel.SetDock(arrow, Dock.Left);
-        leading.Children.Add(arrow);
+        leading.AddDocked(arrow, Dock.Left);
         downloadActivityName = new MiddleEllipsisText(string.Empty)
         {
             FontSize = 11, FontWeight = FontWeights.Medium,
@@ -273,8 +272,7 @@ internal sealed partial class DynamicIslandFeature
             Width = 12, Height = 12, HorizontalAlignment = HorizontalAlignment.Right,
             Child = new IslandProgressSpinner()
         };
-        Grid.SetColumn(trailing, 2);
-        content.Children.Add(trailing);
+        content.AddToColumn(trailing, 2);
         var button = new Button
         {
             Height = CollapsedHeight, Content = content, Visibility = Visibility.Collapsed,

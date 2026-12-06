@@ -41,8 +41,7 @@ internal sealed class SearchField : Grid
         Children.Add(frame);
 
         var searchIcon = new ContentPresenter { VerticalAlignment = VerticalAlignment.Center, IsHitTestVisible = false };
-        DockPanel.SetDock(searchIcon, Dock.Left);
-        layout.Children.Add(searchIcon);
+        layout.AddDocked(searchIcon, Dock.Left);
 
         string clearLabel = ShellStrings.Text("IslandSectionSearchClear");
         var clear = new Button
@@ -54,8 +53,7 @@ internal sealed class SearchField : Grid
             Visibility = Visibility.Collapsed
         };
         AutomationProperties.SetName(clear, clearLabel);
-        DockPanel.SetDock(clear, Dock.Right);
-        layout.Children.Add(clear);
+        layout.AddDocked(clear, Dock.Right);
 
         var textArea = new Grid { Margin = new Thickness(4, 0, 3, 0) };
         layout.Children.Add(textArea);

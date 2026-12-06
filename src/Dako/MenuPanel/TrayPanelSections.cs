@@ -72,8 +72,7 @@ internal static class TrayPanelSections
                 clock ??= UiScheduler.Current.Every(body.Dispatcher, TimeSpan.FromSeconds(1), Sync);
             else
             {
-                clock?.Dispose();
-                clock = null;
+                Disposal.Clear(ref clock);
             }
         }
         void Apply(int? duration)
@@ -303,8 +302,7 @@ internal static class TrayPanelSections
             MotionClock.Current.Stop(meterTick);
             nextSample = lastSort = TimeSpan.Zero;
             peaks = null;
-            watch?.Dispose();
-            watch = null;
+            Disposal.Clear(ref watch);
         }
         void Watch()
         {
@@ -524,8 +522,7 @@ internal static class TrayPanelSections
                 var app = icon is null ? IconRegistry.Create(Icon.Apps, 20) :
                     (FrameworkElement)new Image { Source = icon, Width = 20, Height = 20 };
                 app.Margin = new Thickness(0, 0, 5, 0);
-                DockPanel.SetDock(app, Dock.Left);
-                row.Children.Add(app);
+                row.AddDocked(app, Dock.Left);
             }
             var title = Label(name);
             title.TextTrimming = TextTrimming.CharacterEllipsis;

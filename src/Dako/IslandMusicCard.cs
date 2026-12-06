@@ -57,8 +57,7 @@ internal sealed class IslandMusicCard : Border
             VerticalAlignment = VerticalAlignment.Center, HorizontalContentAlignment = HorizontalAlignment.Stretch,
             Style = OverlayHost.ShellStyle("IslandMusicTitleButton") };
         titles.Click += (_, _) => openMusic();
-        SetColumn(titles, 1);
-        row.Children.Add(titles);
+        row.AddToColumn(titles, 1);
         transport = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center,
             Margin = new Thickness(12, 0, 0, 0), Height = 36 };
         Button Transport(string action, string label)
@@ -75,8 +74,7 @@ internal sealed class IslandMusicCard : Border
         transport.Children.Add(previous);
         transport.Children.Add(toggle);
         transport.Children.Add(next);
-        SetColumn(transport, 2);
-        row.Children.Add(transport);
+        row.AddToColumn(transport, 2);
         row.Height = 72;
         var layout = new StackPanel();
         layout.Children.Add(row);

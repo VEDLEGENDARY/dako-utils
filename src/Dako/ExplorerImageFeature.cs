@@ -16,8 +16,7 @@ internal sealed class ExplorerImageFeature(HotkeyService hotkeys, Func<IntPtr> l
 
     public void Dispose()
     {
-        shortcut?.Dispose();
-        shortcut = null;
+        Disposal.Clear(ref shortcut);
     }
 
     public FrameworkElement SettingsView => SettingsSchema.Rows(

@@ -47,13 +47,11 @@ internal sealed class MenuItemView : Button
 
         void AddLeft(UIElement child)
         {
-            DockPanel.SetDock(child, Dock.Left);
-            row.Children.Add(child);
+            row.AddDocked(child, Dock.Left);
         }
         void AddRight(UIElement child)
         {
-            DockPanel.SetDock(child, Dock.Right);
-            row.Children.Add(child);
+            row.AddDocked(child, Dock.Right);
         }
     }
 

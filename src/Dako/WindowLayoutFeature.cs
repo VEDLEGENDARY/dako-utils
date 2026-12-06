@@ -67,10 +67,8 @@ internal sealed class WindowLayoutFeature(HotkeyService hotkeys, Func<IntPtr> pa
         foreach (var shortcut in shortcuts)
             shortcut.Dispose();
         shortcuts.Clear();
-        windowEvents?.Dispose();
-        windowEvents = null;
-        moveEvents?.Dispose();
-        moveEvents = null;
+        Disposal.Clear(ref windowEvents);
+        Disposal.Clear(ref moveEvents);
         draggedWindow = IntPtr.Zero;
         EndPreview();
         motion.Dispose();

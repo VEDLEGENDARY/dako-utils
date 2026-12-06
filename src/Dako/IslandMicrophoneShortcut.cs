@@ -41,8 +41,7 @@ internal sealed class IslandMicrophoneShortcut : IslandControlToggleTile
 
     private void StopWatching()
     {
-        watch?.Dispose();
-        watch = null;
+        Disposal.Clear(ref watch);
     }
 
     private void RefreshState(AudioSnapshot? snapshot)

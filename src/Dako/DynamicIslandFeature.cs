@@ -270,8 +270,7 @@ internal sealed partial class DynamicIslandFeature(HotkeyService hotkeys, Func<A
             process = 0;
         if (process != foregroundLocationProcess)
         {
-            foregroundLocation?.Dispose();
-            foregroundLocation = null;
+            Disposal.Clear(ref foregroundLocation);
             foregroundLocationProcess = 0;
             if (process != 0)
             {
@@ -293,45 +292,33 @@ internal sealed partial class DynamicIslandFeature(HotkeyService hotkeys, Func<A
     public void Dispose()
     {
         lifecycle++;
-        shortcut?.Dispose();
-        shortcut = null;
-        foregroundLocation?.Dispose();
-        foregroundLocation = null;
+        Disposal.Clear(ref shortcut);
+        Disposal.Clear(ref foregroundLocation);
         foregroundLocationProcess = 0;
         EndKeyboardMode(restoreFocus: true, closing: true);
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged -= DisplayChanged;
-        hoverJob?.Dispose();
-        hoverJob = null;
-        activityJob?.Dispose();
-        activityJob = null;
+        Disposal.Clear(ref hoverJob);
+        Disposal.Clear(ref activityJob);
         mountedPage?.Deactivate();
         mountedPage = null;
-        downloadExpiry?.Dispose();
-        downloadExpiry = null;
+        Disposal.Clear(ref downloadExpiry);
         mediaBridge.StopWatching();
-        calendarWatch?.Dispose();
-        calendarWatch = null;
+        Disposal.Clear(ref calendarWatch);
         watchedCalendar = null;
-        calendarRetry?.Dispose();
-        calendarRetry = null;
-        dateBoundary?.Dispose();
-        dateBoundary = null;
+        Disposal.Clear(ref calendarRetry);
+        Disposal.Clear(ref dateBoundary);
         WatchKeepAwake(null);
-        agentCompletionJob?.Dispose();
-        agentCompletionJob = null;
+        Disposal.Clear(ref agentCompletionJob);
         completedAgent = null;
-        liveAgentWatch?.Dispose();
-        liveAgentWatch = null;
+        Disposal.Clear(ref liveAgentWatch);
         mediaCommandPending = mediaCommandFailed = false;
         islandSource?.RemoveHook(OnIslandMessage);
         islandSource = null;
         lyricsWindow?.Close();
         lyricsButton = null;
         timerPage = null;
-        downloadsWatcher?.Dispose();
-        downloadsWatcher = null;
-        downloadEventScan?.Dispose();
-        downloadEventScan = null;
+        Disposal.Clear(ref downloadsWatcher);
+        Disposal.Clear(ref downloadEventScan);
         if (downloadsHeading?.ContextMenu is { } menu)
             menu.IsOpen = false;
         downloadsMenuOpen = false;
@@ -351,8 +338,7 @@ internal sealed partial class DynamicIslandFeature(HotkeyService hotkeys, Func<A
         placementQueued = false;
         if (recordingSource is not null) recordingSource.StateChanged -= RenderActivity;
         recordingSource = null;
-        levelHudHide?.Dispose();
-        levelHudHide = null;
+        Disposal.Clear(ref levelHudHide);
         levelHud = null;
         recordingPresence = null;
         shownRecording = null;
@@ -365,8 +351,7 @@ internal sealed partial class DynamicIslandFeature(HotkeyService hotkeys, Func<A
         notchReservationWidth = CollapsedWidth;
         standaloneDisplayWidth = 0;
         sectionShortcuts.Clear();
-        topBar?.Dispose();
-        topBar = null;
+        Disposal.Clear(ref topBar);
         strip = null;
         downloadActivityButton = null;
         downloadActivityName = null;
@@ -379,8 +364,7 @@ internal sealed partial class DynamicIslandFeature(HotkeyService hotkeys, Func<A
         compactAgent = null;
         liveAgentProviders = default;
         liveAgentRevision++;
-        liveAgentRetry?.Dispose();
-        liveAgentRetry = null;
+        Disposal.Clear(ref liveAgentRetry);
         pendingLiveAgentRefresh = false;
         liveAgentTurns = [];
         nextLiveAgentRead = 0;

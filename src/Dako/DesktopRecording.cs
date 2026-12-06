@@ -262,8 +262,7 @@ internal sealed class DesktopRecording : IDisposable
 
     private void StopClickTracking()
     {
-        pointerSubscription?.Dispose();
-        pointerSubscription = null;
+        Disposal.Clear(ref pointerSubscription);
         videoClock.Stop();
     }
 

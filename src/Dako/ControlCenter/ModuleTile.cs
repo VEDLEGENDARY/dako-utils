@@ -45,8 +45,7 @@ internal sealed class ModuleTile : Button
         subtitle.SetResourceReference(TextBlock.ForegroundProperty, "Label.Secondary");
         text.Children.Add(subtitle);
         var row = new DockPanel();
-        DockPanel.SetDock(badge, Dock.Left);
-        row.Children.Add(badge);
+        row.AddDocked(badge, Dock.Left);
         row.Children.Add(text);
         Content = row;
         AutomationProperties.SetName(this, title);

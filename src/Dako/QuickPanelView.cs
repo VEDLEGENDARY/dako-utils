@@ -45,8 +45,7 @@ internal static class QuickPanelView
         var status = new DockPanel { Margin = new Thickness(0, 0, 0, 4) };
         var pin = new Button { Style = OverlayHost.ShellStyle("ShellButton"),
             Padding = new Thickness(8, 4, 8, 4), Content = "Pin as Favorite" };
-        DockPanel.SetDock(pin, Dock.Right);
-        status.Children.Add(pin);
+        status.AddDocked(pin, Dock.Right);
         var count = new TextBlock { FontSize = 11, VerticalAlignment = VerticalAlignment.Center };
         count.SetResourceReference(TextBlock.ForegroundProperty, "Label.Secondary");
         AutomationProperties.SetLiveSetting(count, AutomationLiveSetting.Polite);
@@ -61,8 +60,7 @@ internal static class QuickPanelView
 
         void AddTop(UIElement element)
         {
-            DockPanel.SetDock(element, Dock.Top);
-            layout.Children.Add(element);
+            layout.AddDocked(element, Dock.Top);
         }
 
         void Update()

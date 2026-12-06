@@ -43,8 +43,7 @@ internal sealed partial class PackagesFeature : IOpenableFeature
         header.Children.Add(source);
         var buttons = new WrapPanel();
         header.Children.Add(buttons);
-        DockPanel.SetDock(header, Dock.Top);
-        root.Children.Add(header);
+        root.AddDocked(header, Dock.Top);
         var console = new TextBox
         {
             Background = ThemeInk.Plate,

@@ -62,8 +62,7 @@ internal sealed class AppSwitcherFeature(InputHookService input, HotkeyService h
             altTab = input.Subscribe(Filter);
         else if (!enabled)
         {
-            altTab?.Dispose();
-            altTab = null;
+            Disposal.Clear(ref altTab);
             cycling = swallowedTab = swallowedEscape = false;
         }
     }
@@ -77,11 +76,9 @@ internal sealed class AppSwitcherFeature(InputHookService input, HotkeyService h
     public void Dispose()
     {
         isRunning = false;
-        fallback?.Dispose();
-        fallback = null;
+        Disposal.Clear(ref fallback);
         UpdateHook(false);
-        foregroundEvents?.Dispose();
-        foregroundEvents = null;
+        Disposal.Clear(ref foregroundEvents);
         Close();
     }
 
@@ -203,13 +200,11 @@ internal sealed class AppSwitcherFeature(InputHookService input, HotkeyService h
         foreach (var screen in Forms.Screen.AllScreens)
             displayFilter.Items.Add(screen.DeviceName);
         displayFilter.SelectedIndex = 0;
-        DockPanel.SetDock(displayFilter, Dock.Right);
-        filters.Children.Add(displayFilter);
+        filters.AddDocked(displayFilter, Dock.Right);
         var search = new SearchField(Text("SwitcherSearch")) { Height = 32 };
         query = search.Editor;
         filters.Children.Add(search);
-        DockPanel.SetDock(filters, Dock.Top);
-        stack.Children.Add(filters);
+        stack.AddDocked(filters, Dock.Top);
 
         items = new SwitcherGallery();
         System.Windows.Automation.AutomationProperties.SetName(items, Text("SwitcherMatching"));
@@ -486,8 +481,7 @@ internal sealed class AppSwitcherFeature(InputHookService input, HotkeyService h
 
     private void ClearPicker()
     {
-        catalogWatch?.Dispose();
-        catalogWatch = null;
+        Disposal.Clear(ref catalogWatch);
         tiles.Clear();
         catalogUpdateQueued = false;
         overlay = null;

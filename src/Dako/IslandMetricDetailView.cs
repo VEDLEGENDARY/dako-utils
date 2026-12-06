@@ -122,8 +122,7 @@ internal sealed class IslandMetricDetailView : StackPanel
         row.Children.Add(label);
         var value = Label(reading, 11);
         Typography.SetNumeralAlignment(value, FontNumeralAlignment.Tabular);
-        Grid.SetColumn(value, 1);
-        row.Children.Add(value);
+        row.AddToColumn(value, 1);
         panel.Children.Add(row);
     }
 

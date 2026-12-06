@@ -111,8 +111,7 @@ internal sealed class AppMenuModel : IDisposable
         var button = UtilityUi.Button(Text("TopBarAppUndo"), () => { undo(); toast.Close(); });
         button.Focusable = false;
         var row = new DockPanel();
-        DockPanel.SetDock(button, Dock.Right);
-        row.Children.Add(button);
+        row.AddDocked(button, Dock.Right);
         var label = new TextBlock { Text = Text("TopBarAppOtherAppsHidden"), TextWrapping = TextWrapping.Wrap,
             VerticalAlignment = VerticalAlignment.Center };
         label.SetResourceReference(TextBlock.ForegroundProperty, "Label.Primary");

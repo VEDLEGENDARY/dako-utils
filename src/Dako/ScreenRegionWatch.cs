@@ -24,11 +24,9 @@ internal sealed class ScreenRegionWatch(Window view, Drawing.Rectangle pixels) :
         var panel = new DockPanel { Margin = (Thickness)view.FindResource("Spacing.16") };
         var status = UtilityUi.Text(Text("RegionWatchActive"));
         System.Windows.Automation.AutomationProperties.SetLiveSetting(status, System.Windows.Automation.AutomationLiveSetting.Polite);
-        DockPanel.SetDock(status, Dock.Top);
-        panel.Children.Add(status);
+        panel.AddDocked(status, Dock.Top);
         var buttons = new StackPanel { Orientation = Orientation.Horizontal };
-        DockPanel.SetDock(buttons, Dock.Bottom);
-        panel.Children.Add(buttons);
+        panel.AddDocked(buttons, Dock.Bottom);
         var result = new TextBox { IsReadOnly = true, TextWrapping = TextWrapping.Wrap,
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
         System.Windows.Automation.AutomationProperties.SetName(result, Text("RegionWatchText"));
@@ -75,8 +73,7 @@ internal sealed class ScreenRegionWatch(Window view, Drawing.Rectangle pixels) :
                 if (!token.IsCancellationRequested)
                 {
                     status.Text = error.Message;
-                    sampling?.Dispose();
-                    sampling = null;
+                    Disposal.Clear(ref sampling);
                 }
             }
             finally { reading = false; }

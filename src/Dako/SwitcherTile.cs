@@ -66,8 +66,7 @@ internal sealed class SwitcherTile : ListBoxItem
             subtitle = Label(app, 11);
             labels.Children.Add(subtitle);
         }
-        DockPanel.SetDock(labels, Dock.Bottom);
-        parts.Children.Add(labels);
+        parts.AddDocked(labels, Dock.Bottom);
 
         if (simple)
         {

@@ -1,6 +1,5 @@
 using System;
 using System.IO;
-using System.Threading;
 using System.Windows.Threading;
 using Ical.Net;
 
@@ -55,73 +54,19 @@ internal static class CalendarStore
         try
         {
             var full = Path.GetFullPath(path);
-            return Directory.Exists(Path.GetDirectoryName(full)) ? new FileWatch(full, ui, changed) : null;
+            var watch = new DebouncedFileWatch(ui, TimeSpan.FromMilliseconds(200), changed, restartDelay: true,
+                priority: DispatcherPriority.Normal, invalidate: () => Invalidate(full));
+            if (watch.Watch(Path.GetDirectoryName(full)!, args =>
+                args.FullPath.Equals(full, StringComparison.OrdinalIgnoreCase) ||
+                args is RenamedEventArgs renamed && renamed.OldFullPath.Equals(full, StringComparison.OrdinalIgnoreCase)))
+                return watch;
+            watch.Dispose();
+            return null;
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException)
         {
             SettingsStore.Log(error);
             return null;
-        }
-    }
-
-    private sealed class FileWatch : IDisposable
-    {
-        private readonly FileSystemWatcher watcher;
-        private readonly Dispatcher ui;
-        private readonly Action changed;
-        private readonly string path;
-        private int queued;
-        private bool disposed;
-        private IDisposable? debounce;
-
-        internal FileWatch(string path, Dispatcher ui, Action changed)
-        {
-            this.path = path;
-            this.ui = ui;
-            this.changed = changed;
-            watcher = new FileSystemWatcher(Path.GetDirectoryName(path)!)
-            {
-                NotifyFilter = NotifyFilters.FileName | NotifyFilters.LastWrite | NotifyFilters.Size
-            };
-            watcher.Changed += FileChanged;
-            watcher.Created += FileChanged;
-            watcher.Deleted += FileChanged;
-            watcher.Renamed += FileRenamed;
-            watcher.Error += (_, _) => Queue();
-            try { watcher.EnableRaisingEvents = true; }
-            catch { watcher.Dispose(); throw; }
-        }
-
-        private void FileChanged(object sender, FileSystemEventArgs args)
-        {
-            if (args.FullPath.Equals(path, StringComparison.OrdinalIgnoreCase)) Queue();
-        }
-        private void FileRenamed(object sender, RenamedEventArgs args)
-        {
-            if (args.OldFullPath.Equals(path, StringComparison.OrdinalIgnoreCase)) Queue();
-            else FileChanged(sender, args);
-        }
-        private void Queue()
-        {
-            Invalidate(path);
-            if (Interlocked.Exchange(ref queued, 1) != 0) return;
-            ui.InvokeAsync(() =>
-            {
-                Interlocked.Exchange(ref queued, 0);
-                if (disposed) return;
-                debounce?.Dispose();
-                debounce = UiScheduler.Current.After(ui, TimeSpan.FromMilliseconds(200), () =>
-                {
-                    debounce = null;
-                    changed();
-                });
-            });
-        }
-        public void Dispose()
-        {
-            disposed = true;
-            watcher.Dispose();
-            debounce?.Dispose();
         }
     }
 }

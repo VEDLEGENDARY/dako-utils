@@ -16,8 +16,7 @@ internal sealed class QuitAppsFeature(HotkeyService hotkeys, Func<IntPtr> lastAp
     public void Dispose()
     {
         overlay?.Close();
-        shortcut?.Dispose();
-        shortcut = null;
+        Disposal.Clear(ref shortcut);
     }
     public FrameworkElement SettingsView => SettingsSchema.Command(Dako.ShellStrings.Text("UtilityQuitAppsOpenQuitApps"), Open);
 
@@ -33,18 +32,14 @@ internal sealed class QuitAppsFeature(HotkeyService hotkeys, Func<IntPtr> lastAp
         var keepProcess = WindowService.ProcessId(keep);
         var root = new DockPanel { Margin = new Thickness(14) };
         var header = UtilityUi.Text(ShellStrings.Text("QuitAppsTitle"), 17);
-        DockPanel.SetDock(header, Dock.Top);
-        root.Children.Add(header);
+        root.AddDocked(header, Dock.Top);
         var search = new TextBox { ToolTip = "Search window titles", Margin = new Thickness(0, 0, 0, 6) };
         System.Windows.Automation.AutomationProperties.SetName(search, "Search window titles");
-        DockPanel.SetDock(search, Dock.Top);
-        root.Children.Add(search);
+        root.AddDocked(search, Dock.Top);
         var status = UtilityUi.Text(Dako.ShellStrings.Text("UtilityQuitAppsAppsCanPromptYouTo"));
-        DockPanel.SetDock(status, Dock.Bottom);
-        root.Children.Add(status);
+        root.AddDocked(status, Dock.Bottom);
         var controls = new WrapPanel();
-        DockPanel.SetDock(controls, Dock.Bottom);
-        root.Children.Add(controls);
+        root.AddDocked(controls, Dock.Bottom);
         var list = new ListBox { SelectionMode = SelectionMode.Extended, DisplayMemberPath = nameof(DesktopWindow.Title) };
         root.Children.Add(list);
 

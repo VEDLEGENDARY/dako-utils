@@ -126,8 +126,7 @@ internal static class UtilityUi
     {
         var header = new DockPanel { Height = 42, Margin = new Thickness(12, 0, 12, 0) };
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-        DockPanel.SetDock(buttons, Dock.Left);
-        header.Children.Add(buttons);
+        header.AddDocked(buttons, Dock.Left);
         Add("\uE8BB", "Close", "Caption.Close", () => SystemCommands.CloseWindow(window));
         Add("\uE921", "Minimize", "ShellRaised", () => SystemCommands.MinimizeWindow(window));
         var zoom = Add("\uE922", "Maximize", "ShellRaised", () =>

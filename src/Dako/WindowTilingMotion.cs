@@ -252,8 +252,7 @@ internal sealed class WindowTilingMotion : IDisposable
 
     internal void HideOutline()
     {
-        outline?.Dispose();
-        outline = null;
+        Disposal.Clear(ref outline);
         var current = zone;
         zone = null;
         zoneTarget = PixelRect.Empty;
@@ -265,8 +264,7 @@ internal sealed class WindowTilingMotion : IDisposable
         StopFlightClock();
         flyingWindow = IntPtr.Zero;
         coverDpiChanged = false;
-        thumbnail?.Dispose();
-        thumbnail = null;
+        Disposal.Clear(ref thumbnail);
         var current = flight;
         flight = null;
         var mask = sourceMask;

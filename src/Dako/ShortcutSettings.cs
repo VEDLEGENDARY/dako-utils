@@ -21,15 +21,13 @@ internal static class ShortcutSettings
             var reset = new Button { Content = "Reset", Padding = new Thickness(6, 2, 6, 2), Margin = new Thickness(4, 0, 0, 0) };
             System.Windows.Automation.AutomationProperties.SetName(reset, $"Reset {entry.Caption} shortcut");
             reset.Click += (_, _) => Set(entry.Id, null, read, save);
-            DockPanel.SetDock(reset, Dock.Right);
-            row.Children.Add(reset);
+            row.AddDocked(reset, Dock.Right);
 
             var off = new Button { Content = "Off", Padding = new Thickness(6, 2, 6, 2), Margin = new Thickness(4, 0, 0, 0) };
             System.Windows.Automation.AutomationProperties.SetName(off, $"Turn off {entry.Caption} shortcut");
             off.IsEnabled = entry.Current.Key != 0;
             off.Click += (_, _) => Set(entry.Id, HotkeyChord.Disabled, read, save);
-            DockPanel.SetDock(off, Dock.Right);
-            row.Children.Add(off);
+            row.AddDocked(off, Dock.Right);
 
             var editor = new TextBox
             {
@@ -48,10 +46,8 @@ internal static class ShortcutSettings
                 editor.Focus();
             });
             System.Windows.Automation.AutomationProperties.SetName(record, $"Record {entry.Caption} shortcut");
-            DockPanel.SetDock(record, Dock.Right);
-            row.Children.Add(record);
-            DockPanel.SetDock(caps, Dock.Right);
-            row.Children.Add(caps);
+            row.AddDocked(record, Dock.Right);
+            row.AddDocked(caps, Dock.Right);
             editor.GotKeyboardFocus += (_, _) =>
             {
                 hotkeys.BeginCapture();
@@ -82,8 +78,7 @@ internal static class ShortcutSettings
                     Set(entry.Id, chord, read, save);
                 }
             };
-            DockPanel.SetDock(editor, Dock.Right);
-            row.Children.Add(editor);
+            row.AddDocked(editor, Dock.Right);
             row.Children.Add(new TextBlock
             {
                 Text = entry.Caption + (!entry.Available && entry.Current.Key != 0 ? " (unavailable)" : ""),

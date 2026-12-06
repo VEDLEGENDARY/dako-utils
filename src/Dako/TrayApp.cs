@@ -556,8 +556,7 @@ internal sealed class TrayApp : IDisposable
         var filterFeatures = new ComboBox { ItemsSource = new[] { Text("AllFeatures"), Text("InstalledFeatures"), Text("AvailableFeatures") },
             SelectedIndex = featureFilter, Margin = new Thickness(8, 0, 0, 0) };
         System.Windows.Automation.AutomationProperties.SetName(filterFeatures, Text("FeatureAvailability"));
-        DockPanel.SetDock(filterFeatures, Dock.Right);
-        filters.Children.Add(filterFeatures);
+        filters.AddDocked(filterFeatures, Dock.Right);
         filters.Children.Add(searchBox);
         hub.Children.Add(filters);
         var rows = new List<(FeatureRegistration Feature, bool Installed, Border Row)>();
@@ -569,14 +568,12 @@ internal sealed class TrayApp : IDisposable
             var button = new Toggle { IsChecked = installed, VerticalAlignment = VerticalAlignment.Center };
             button.Click += (_, _) => SetFeature(id, button.IsChecked == true);
             System.Windows.Automation.AutomationProperties.SetName(button, entry.Name);
-            DockPanel.SetDock(button, Dock.Right);
-            row.Children.Add(button);
+            row.AddDocked(button, Dock.Right);
             if (features.Active(id) is not null)
             {
                 var options = Button("FeatureOptions", () => ShowFeatureSettings(id));
                 System.Windows.Automation.AutomationProperties.SetName(options, string.Format(Text("FeatureOptionsFor"), entry.Name));
-                DockPanel.SetDock(options, Dock.Right);
-                row.Children.Add(options);
+                row.AddDocked(options, Dock.Right);
             }
             if (features.Failed(id))
             {
@@ -587,8 +584,7 @@ internal sealed class TrayApp : IDisposable
                     RefreshSettings();
                 });
                 System.Windows.Automation.AutomationProperties.SetName(retry, $"{retry.Content} · {entry.Name}");
-                DockPanel.SetDock(retry, Dock.Right);
-                row.Children.Add(retry);
+                row.AddDocked(retry, Dock.Right);
             }
             var summary = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
             var label = new TextBlock
@@ -817,8 +813,7 @@ internal sealed class TrayApp : IDisposable
             VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) };
         dot.SetResourceReference(Border.CornerRadiusProperty, "Radius.Pill");
         dot.SetResourceReference(Border.BackgroundProperty, inUse ? "Warning" : "Label.Tertiary");
-        DockPanel.SetDock(dot, Dock.Left);
-        permission.Children.Add(dot);
+        permission.AddDocked(dot, Dock.Left);
         var description = SettingsDetail(detail, new Thickness(0));
         permission.Children.Add(description);
         var card = SettingsCard(panel, key, permission);

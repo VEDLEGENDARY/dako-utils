@@ -61,8 +61,7 @@ internal sealed class IslandBrightnessControls : Grid
         AutomationProperties.SetName(settingsButton, Text("IslandBrightness") + " · " + Text("Settings"));
         settingsButton.Click += (_, _) => openSettings();
         setup.Children.Add(settingsButton);
-        Grid.SetColumn(setup, 1);
-        Children.Add(setup);
+        this.AddToColumn(setup, 1);
         controls.ColumnDefinitions.Add(new ColumnDefinition());
         controls.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         level = new Dako.Controls.ModuleSlider { Minimum = 0, Maximum = 100, SmallChange = 1, LargeChange = 10, Height = 24,
@@ -88,10 +87,8 @@ internal sealed class IslandBrightnessControls : Grid
             Style = OverlayHost.ShellStyle("IslandIconButton") };
         AutomationProperties.SetName(picker, Text("IslandBrightnessDisplay"));
         picker.Click += (_, _) => OpenPicker();
-        Grid.SetColumn(picker, 1);
-        controls.Children.Add(picker);
-        Grid.SetColumn(controls, 1);
-        Children.Add(controls);
+        controls.AddToColumn(picker, 1);
+        this.AddToColumn(controls, 1);
         SizeChanged += (_, _) => FitSetup();
         Loaded += (_, _) => SyncRefresh();
         IsVisibleChanged += (_, _) => SyncRefresh();

@@ -32,10 +32,8 @@ internal sealed class TaskProgress : StackPanel
         mark.SetResourceReference(IconMorph.InkProperty, "Label.Primary");
         mark.Margin = new Thickness(0, 0, 7, 0);
         cancel = (Button)SettingsSchema.Command(Text(cancelKey), Cancel);
-        DockPanel.SetDock(cancel, Dock.Right);
-        header.Children.Add(cancel);
-        DockPanel.SetDock(estimate, Dock.Right);
-        header.Children.Add(estimate);
+        header.AddDocked(cancel, Dock.Right);
+        header.AddDocked(estimate, Dock.Right);
         header.Children.Add(mark);
         header.Children.Add(phase);
         Children.Add(header);

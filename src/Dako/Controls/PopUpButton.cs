@@ -33,8 +33,7 @@ internal sealed class PopUpButton : Button
             VerticalAlignment = VerticalAlignment.Center,
             IsHitTestVisible = false
         };
-        DockPanel.SetDock(chevrons, Dock.Right);
-        layout.Children.Add(chevrons);
+        layout.AddDocked(chevrons, Dock.Right);
         var label = new ContentPresenter { VerticalAlignment = VerticalAlignment.Center, RecognizesAccessKey = true };
         label.SetBinding(ContentPresenter.ContentProperty, new Binding(nameof(Label)) { Source = this });
         layout.Children.Add(label);

@@ -204,8 +204,7 @@ internal sealed partial class IslandTopBar
     {
         if (menuInput == input) return;
         menuTap = null;
-        menuSubscription?.Dispose();
-        menuSubscription = null;
+        Disposal.Clear(ref menuSubscription);
         menuInput = input;
         if (input is null)
         {

@@ -91,8 +91,7 @@ internal sealed class ControlCenterView : IDisposable
         top.ColumnDefinitions.Add(new() { Width = new GridLength(2, GridUnitType.Star) });
         top.Children.Add(new Card { Child = connectivity.Panel, Padding = new Thickness(4), Margin = new Thickness(0, 0, 4, 8) });
         var appearanceCard = new Card { Child = appearance, Padding = new Thickness(4), Margin = new Thickness(4, 0, 0, 8) };
-        Grid.SetColumn(appearanceCard, 1);
-        top.Children.Add(appearanceCard);
+        top.AddToColumn(appearanceCard, 1);
 
         var modules = new StackPanel();
         modules.Children.Add(top);
@@ -491,11 +490,9 @@ internal sealed class ControlCenterView : IDisposable
         SystemEvents.DisplaySettingsChanged -= DisplaysChanged;
         SystemEvents.PowerModeChanged -= PowerChanged;
         NetworkInformation.NetworkStatusChanged -= NetworkChanged;
-        audioWatch?.Dispose();
-        audioWatch = null;
+        Disposal.Clear(ref audioWatch);
         media.StopWatching();
-        deviceRefresh?.Dispose();
-        deviceRefresh = null;
+        Disposal.Clear(ref deviceRefresh);
         connectivity.Pause();
         brightness.Pause();
     }

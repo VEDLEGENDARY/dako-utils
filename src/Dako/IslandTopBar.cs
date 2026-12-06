@@ -204,8 +204,7 @@ internal sealed partial class IslandTopBar : IDisposable
         };
         statusSlot = new TopBarControlRow([], [], alignRight: true, alternatives: (dateButton, timeButton));
         ApplyStatusItems();
-        Grid.SetColumn(statusSlot, 2);
-        layout.Children.Add(statusSlot);
+        layout.AddToColumn(statusSlot, 2);
         barPlate = new Border { Child = layout };
         window.Content = barPlate;
         layout.LayoutUpdated += CompactLayoutUpdated;
@@ -311,10 +310,8 @@ internal sealed partial class IslandTopBar : IDisposable
             return;
         foregroundWatch.Dispose();
         foregroundWatch = null;
-        menuWatch?.Dispose();
-        menuWatch = null;
-        clockJob?.Dispose();
-        clockJob = null;
+        Disposal.Clear(ref menuWatch);
+        Disposal.Clear(ref clockJob);
         Microsoft.Win32.SystemEvents.PowerModeChanged -= PowerChanged;
         Microsoft.Win32.SystemEvents.TimeChanged -= TimeChanged;
         NetworkInformation.NetworkStatusChanged -= NetworkChanged;

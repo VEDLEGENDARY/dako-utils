@@ -85,8 +85,7 @@ internal sealed class CleanupFeature(Func<AppSettings>? read = null, Action<AppS
         buttons.Children.Add(sort);
         var progress = new TaskProgress(cancelKey: "UtilityCleanupCancelScan");
         header.Children.Add(progress);
-        DockPanel.SetDock(header, Dock.Top);
-        root.Children.Add(header);
+        root.AddDocked(header, Dock.Top);
         var list = new RichList<CleanerRow, string>(row => row.File.Path, row => new RichRow(row.File.Label, FileIcon(row.File.Path),
             Detail: string.Join(" › ", (Path.GetDirectoryName(row.File.Path) ?? string.Empty)
                 .Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries)), Fraction: row.Fraction), StringComparer.OrdinalIgnoreCase)
@@ -98,8 +97,7 @@ internal sealed class CleanupFeature(Func<AppSettings>? read = null, Action<AppS
             new System.Windows.Data.Binding("File.Label")));
         var selection = new RollingText(lineHeight: 18);
         selection.Update(ShellStrings.Text("UtilityCleanupNoFilesSelected"), countsDown: false);
-        DockPanel.SetDock(selection, Dock.Bottom);
-        root.Children.Add(selection);
+        root.AddDocked(selection, Dock.Bottom);
         list.SelectionChanged += (_, _) => selection.Update(SelectionSummary(SelectedFiles()), countsDown: true);
         var rowExits = new Canvas { IsHitTestVisible = false, ClipToBounds = true };
         var filePanel = new Grid { Children = { list, rowExits } };
@@ -394,12 +392,10 @@ internal sealed class CleanupFeature(Func<AppSettings>? read = null, Action<AppS
         bar.Children.Add(text);
         var buttons = new WrapPanel();
         bar.Children.Add(buttons);
-        DockPanel.SetDock(bar, Dock.Top);
-        root.Children.Add(bar);
+        root.AddDocked(bar, Dock.Top);
         var list = new ListBox { DisplayMemberPath = nameof(InstalledApplication.Label) };
         var status = UtilityUi.Text(string.Empty);
-        DockPanel.SetDock(status, Dock.Bottom);
-        root.Children.Add(status);
+        root.AddDocked(status, Dock.Bottom);
         root.Children.Add(list);
         IReadOnlyList<InstalledApplication> installed = [];
         bool refreshing = false;

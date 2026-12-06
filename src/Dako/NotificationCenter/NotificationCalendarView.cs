@@ -42,8 +42,7 @@ internal sealed class NotificationCalendarView : Border, IDisposable
         var controls = new StackPanel { Orientation = Orientation.Horizontal };
         controls.Children.Add(previous);
         controls.Children.Add(next);
-        DockPanel.SetDock(controls, Dock.Right);
-        header.Children.Add(controls);
+        header.AddDocked(controls, Dock.Right);
         header.Children.Add(heading);
         body.Children.Add(header);
 

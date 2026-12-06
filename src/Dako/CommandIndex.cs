@@ -77,8 +77,7 @@ internal sealed class CommandIndex : IDisposable
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException)
             {
-                watcher?.Dispose();
-                watcher = null;
+                Disposal.Clear(ref watcher);
                 SettingsStore.Log(error);
             }
         }

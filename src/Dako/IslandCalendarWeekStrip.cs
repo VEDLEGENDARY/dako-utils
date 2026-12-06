@@ -88,8 +88,7 @@ internal sealed class IslandCalendarWeekStrip : Grid
                 chosen ? ShellStrings.Text("IslandCalendarSelectedDay") : string.Empty }.Where(value => value.Length > 0)));
             button.ToolTip = date.ToString("D", CultureInfo.CurrentUICulture);
             button.Click += (_, _) => select(date);
-            SetColumn(button, index * 2);
-            Children.Add(button);
+            this.AddToColumn(button, index * 2);
             if (focused == date)
                 replacement = button;
         }

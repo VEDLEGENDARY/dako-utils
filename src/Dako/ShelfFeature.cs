@@ -116,8 +116,7 @@ internal sealed class ShelfFeature(HotkeyService hotkeys, Func<AppSettings> read
 
     private void CloseDropZone()
     {
-        dropZoneExpiry?.Dispose();
-        dropZoneExpiry = null;
+        Disposal.Clear(ref dropZoneExpiry);
         var window = dropZone;
         dropZone = null;
         window?.Close();
@@ -125,8 +124,7 @@ internal sealed class ShelfFeature(HotkeyService hotkeys, Func<AppSettings> read
 
     private void StopDropDetection()
     {
-        dragEvents?.Dispose();
-        dragEvents = null;
+        Disposal.Clear(ref dragEvents);
         CloseDropZone();
     }
     public void Open() => UtilityUi.Show(overlay, Text("FeatureShelf"), 410, 330, Build, window =>
@@ -227,29 +225,22 @@ internal sealed class ShelfFeature(HotkeyService hotkeys, Func<AppSettings> read
     {
         var root = new DockPanel { Margin = new Thickness(14), AllowDrop = true, Background = System.Windows.Media.Brushes.Transparent };
         var header = UtilityUi.Text(Dako.ShellStrings.Text("UtilityShelfDropFilesTextOrLinks"), 17);
-        DockPanel.SetDock(header, Dock.Top);
-        root.Children.Add(header);
+        root.AddDocked(header, Dock.Top);
         var search = new TextBox { ToolTip = "Search Shelf", Margin = new Thickness(0, 0, 0, 6), Style = OverlayHost.ShellStyle("ShellSearch") };
         System.Windows.Automation.AutomationProperties.SetName(search, "Search Shelf");
-        DockPanel.SetDock(search, Dock.Top);
-        root.Children.Add(search);
+        root.AddDocked(search, Dock.Top);
         var filter = new ComboBox { ItemsSource = new[] { "All items", "Files and folders", "Links", "Text", "Screenshots" }, SelectedIndex = 0 };
         System.Windows.Automation.AutomationProperties.SetName(filter, "Shelf item type");
-        DockPanel.SetDock(filter, Dock.Top);
-        root.Children.Add(filter);
+        root.AddDocked(filter, Dock.Top);
         var count = UtilityUi.Text(string.Empty);
-        DockPanel.SetDock(count, Dock.Top);
-        root.Children.Add(count);
+        root.AddDocked(count, Dock.Top);
         var controls = new WrapPanel();
-        DockPanel.SetDock(controls, Dock.Bottom);
-        root.Children.Add(controls);
+        root.AddDocked(controls, Dock.Bottom);
         var additions = new WrapPanel { Margin = new Thickness(0, 5, 0, 2) };
-        DockPanel.SetDock(additions, Dock.Top);
-        root.Children.Add(additions);
+        root.AddDocked(additions, Dock.Top);
         var summary = UtilityUi.Text(string.Empty);
         summary.MaxHeight = 40;
-        DockPanel.SetDock(summary, Dock.Bottom);
-        root.Children.Add(summary);
+        root.AddDocked(summary, Dock.Bottom);
         var list = new RichList<ShelfItem, Guid>(item => item.Id, PresentShelfItem);
         root.Children.Add(list);
         void Refresh()

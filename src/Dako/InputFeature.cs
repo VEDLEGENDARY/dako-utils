@@ -141,8 +141,7 @@ internal sealed class InputFeature : IFeature
     {
         Interlocked.Increment(ref generation);
         Volatile.Write(ref state, new(new(), IntPtr.Zero));
-        foreground?.Dispose();
-        foreground = null;
+        Disposal.Clear(ref foreground);
         if (subscription is not null)
         {
             hooks.OnHookThread(filters.Reset);
@@ -155,8 +154,7 @@ internal sealed class InputFeature : IFeature
     {
         Detach();
         pointerModes.Dispose();
-        pauseShortcut?.Dispose();
-        pauseShortcut = null;
+        Disposal.Clear(ref pauseShortcut);
         paused = false;
         applied = null;
     }

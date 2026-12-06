@@ -102,8 +102,7 @@ internal sealed class CleaningModeFeature(InputHookService hooks) : IOpenableFea
     {
         timer.Stop();
         session = null;
-        block?.Dispose();
-        block = null;
+        Disposal.Clear(ref block);
         status = null;
         var current = overlay;
         overlay = null;

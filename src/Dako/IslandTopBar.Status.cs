@@ -34,8 +34,7 @@ internal sealed partial class IslandTopBar
 {
     private void RefreshClock()
     {
-        clockJob?.Dispose();
-        clockJob = null;
+        Disposal.Clear(ref clockJob);
         if (!window.IsVisible || !menuBar.IsVisible("clock"))
             return;
         var now = DateTimeOffset.Now;

@@ -40,8 +40,7 @@ internal sealed partial class DynamicIslandFeature
         var placement = selected.WorkingArea;
         if (!settings.IslandTopBar)
         {
-            topBar?.Dispose();
-            topBar = null;
+            Disposal.Clear(ref topBar);
         }
         else if (!suppressed)
         {
@@ -148,8 +147,7 @@ internal sealed partial class DynamicIslandFeature
         var settings = readSettings();
         int delay = next == IslandTransition.Expand ? settings.IslandHoverMilliseconds : settings.IslandCloseMilliseconds;
         if (hoverJob is not null && next == hoverTransition && delay == hoverDelay) return;
-        hoverJob?.Dispose();
-        hoverJob = null;
+        Disposal.Clear(ref hoverJob);
         if (next == IslandTransition.None || window is null) return;
         hoverTransition = next;
         hoverDelay = delay;
@@ -270,8 +268,7 @@ internal sealed partial class DynamicIslandFeature
             return;
         }
         resizeInProgress = true;
-        hoverJob?.Dispose();
-        hoverJob = null;
+        Disposal.Clear(ref hoverJob);
         ReserveNotch(Math.Min(maximumWidth, Math.Max(drawn.Width, target.Width) + (target.Width > drawn.Width ? IslandResizeMotion.ExpansionRoom : 0)));
         FitIslandWindow(new Size(Math.Max(drawn.Width, target.Width) + IslandResizeMotion.ExpansionRoom, Math.Max(drawn.Height, target.Height) + IslandResizeMotion.ExpansionRoom));
         var resize = resizeMotion.Retarget(drawn, target, maximumWidth);
@@ -322,10 +319,8 @@ internal sealed partial class DynamicIslandFeature
         suppressed = fullscreen;
         if (fullscreen)
         {
-            hoverJob?.Dispose();
-            hoverJob = null;
-            activityJob?.Dispose();
-            activityJob = null;
+            Disposal.Clear(ref hoverJob);
+            Disposal.Clear(ref activityJob);
             mediaBridge.StopWatching();
             activityPickerHovered = false;
             heldCompactTrack = null;

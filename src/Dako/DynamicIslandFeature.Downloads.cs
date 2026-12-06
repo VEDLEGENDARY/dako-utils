@@ -76,12 +76,10 @@ internal sealed partial class DynamicIslandFeature
         icon.FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets");
         icon.SetResourceReference(TextBlock.ForegroundProperty, "Island.NeutralMuted");
         icon.Margin = new Thickness(0, 0, 4, 0);
-        DockPanel.SetDock(icon, Dock.Left);
-        label.Children.Add(icon);
+        label.AddDocked(icon, Dock.Left);
         var chevron = Label("⌄", 9, true);
         chevron.Margin = new Thickness(4, 0, 0, 0);
-        DockPanel.SetDock(chevron, Dock.Right);
-        label.Children.Add(chevron);
+        label.AddDocked(chevron, Dock.Right);
         label.Children.Add(new MiddleEllipsisText(name) { VerticalAlignment = VerticalAlignment.Center });
         downloadsHeading.Content = label;
         downloadsHeading.ToolTip = downloadsFolder;
@@ -144,12 +142,9 @@ internal sealed partial class DynamicIslandFeature
         var desired = readSettings().IslandDownloadsFolder ?? IslandDownloads.Folder();
         if (string.Equals(desired, downloadsFolder, StringComparison.OrdinalIgnoreCase))
             return;
-        downloadsWatcher?.Dispose();
-        downloadsWatcher = null;
-        downloadEventScan?.Dispose();
-        downloadEventScan = null;
-        downloadExpiry?.Dispose();
-        downloadExpiry = null;
+        Disposal.Clear(ref downloadsWatcher);
+        Disposal.Clear(ref downloadEventScan);
+        Disposal.Clear(ref downloadExpiry);
         downloadsFolder = desired;
         rebuildDownloads = true;
         downloadChanges.Clear();
@@ -221,8 +216,7 @@ internal sealed partial class DynamicIslandFeature
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
-                downloadsWatcher?.Dispose();
-                downloadsWatcher = null;
+                Disposal.Clear(ref downloadsWatcher);
             }
         }
     }
@@ -288,8 +282,7 @@ internal sealed partial class DynamicIslandFeature
             ScheduleDownloadExpiry(scan.Items);
             if (downloadsFolderUnavailable)
             {
-                downloadsWatcher?.Dispose();
-                downloadsWatcher = null;
+                Disposal.Clear(ref downloadsWatcher);
             }
             if (visibleRowsChanged)
                 UpdateDownloadsHeading();
@@ -304,8 +297,7 @@ internal sealed partial class DynamicIslandFeature
 
     private void ScheduleDownloadExpiry(IReadOnlyList<IslandDownload> downloads)
     {
-        downloadExpiry?.Dispose();
-        downloadExpiry = null;
+        Disposal.Clear(ref downloadExpiry);
         if (window is null)
             return;
         var now = DateTimeOffset.UtcNow;

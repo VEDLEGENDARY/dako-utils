@@ -26,28 +26,20 @@ internal sealed class IslandCompactAgent : Button
     private readonly double markWidth;
     private (int Length, string Culture, double Dpi)? measured;
     private double preferredWidth;
-    private const double CameraPadding = 6;
 
     internal IslandCompactAgent(double cameraWidth, double height, Func<double, double, double> inset, Action open)
     {
         Height = height;
         Visibility = Visibility.Collapsed;
-        Style = OverlayHost.ShellStyle("IslandDownloadFileButton");
         var body = new Grid();
-        body.ColumnDefinitions.Add(new ColumnDefinition());
-        body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(cameraWidth) });
-        body.ColumnDefinitions.Add(new ColumnDefinition());
+        IslandCompactLayout.Columns(body, cameraWidth);
         markWidth = inset(GlyphSize + 4, (GlyphSize + 4) / 2) + GlyphSize;
         orbs.Margin = new Thickness(markWidth - GlyphSize, 0, 0, 0);
         orbs.VerticalAlignment = VerticalAlignment.Center;
         body.Children.Add(orbs);
         readingInset = inset(15 * .72, 0);
-        var fit = new Viewbox { Child = reading, StretchDirection = StretchDirection.DownOnly,
-            Margin = new Thickness(CameraPadding, 0, readingInset, 0), HorizontalAlignment = HorizontalAlignment.Right };
-        Grid.SetColumn(fit, 2);
-        body.Children.Add(fit);
-        Content = body;
-        Click += (_, _) => open();
+        IslandCompactLayout.Reading(body, reading, readingInset);
+        IslandCompactLayout.SetContent(this, body, open);
         AutomationProperties.SetName(this, Text("IslandAgents"));
     }
 
@@ -72,11 +64,8 @@ internal sealed class IslandCompactAgent : Button
         var layout = (value.Length, culture.Name, dpi);
         if (measured == layout) return preferredWidth;
         measured = layout;
-        string sample = string.Concat(value.Select(character => char.IsDigit(character) ? '0' : character));
-        var face = new Typeface(FontFamily, FontStyle, FontWeights.Medium, FontStretch);
-        double width = new FormattedText(sample, culture, FlowDirection, face, 15,
-            Dako.ThemeInk.Island, dpi).WidthIncludingTrailingWhitespace;
-        preferredWidth = Math.Clamp(Math.Ceiling(Math.Max(width + readingInset, markWidth + Math.Max(0, active.Count - 1) * 15) + CameraPadding), MinimumRoom, 80);
+        double width = IslandCompactLayout.Measure(this, this, IslandCompactLayout.DigitShape(value), 15, FontWeights.Medium);
+        preferredWidth = Math.Clamp(Math.Ceiling(Math.Max(width + readingInset, markWidth + Math.Max(0, active.Count - 1) * 15) + IslandCompactLayout.CameraPadding), MinimumRoom, 80);
         return preferredWidth;
     }
 

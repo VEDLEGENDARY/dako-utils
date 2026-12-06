@@ -157,8 +157,7 @@ internal sealed class BrightnessView : IDisposable
     {
         paused = true;
         pendingApply = false;
-        update?.Dispose();
-        update = null;
+        Disposal.Clear(ref update);
     }
 
     public void Dispose()

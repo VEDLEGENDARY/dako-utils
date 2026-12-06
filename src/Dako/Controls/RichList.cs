@@ -76,16 +76,14 @@ internal sealed class RichList<T, TKey> : ListBox where T : class where TKey : n
                     : IconRegistry.Create(data.Symbol, 16, "Label.Secondary");
             var row = new DockPanel();
             icon.Margin = new Thickness(0, 0, 8, 0);
-            DockPanel.SetDock(icon, Dock.Left);
-            row.Children.Add(icon);
+            row.AddDocked(icon, Dock.Left);
             if (data.Badge is { } badge)
             {
                 var pill = new Border { Padding = new Thickness(6, 2, 6, 2), Margin = new Thickness(6, 0, 0, 0),
                     VerticalAlignment = VerticalAlignment.Center, Child = Label(badge) };
                 pill.SetResourceReference(Border.CornerRadiusProperty, "Radius.Control");
                 pill.SetResourceReference(Border.BackgroundProperty, "Fill.Control");
-                DockPanel.SetDock(pill, Dock.Right);
-                row.Children.Add(pill);
+                row.AddDocked(pill, Dock.Right);
             }
             var lines = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
             lines.Children.Add(Label(data.Label));

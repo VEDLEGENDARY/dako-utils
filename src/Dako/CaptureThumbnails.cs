@@ -80,8 +80,7 @@ internal sealed class CaptureThumbnails
 
         void Pause()
         {
-            expiry?.Dispose();
-            expiry = null;
+            Disposal.Clear(ref expiry);
             remaining -= elapsed.Elapsed;
             elapsed.Reset();
         }

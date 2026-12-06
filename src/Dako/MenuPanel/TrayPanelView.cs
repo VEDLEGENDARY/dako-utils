@@ -43,8 +43,7 @@ internal sealed class TrayPanelView : Grid
             FontSize = 15, VerticalAlignment = VerticalAlignment.Center };
         name.SetResourceReference(TextBlock.ForegroundProperty, "Label.Primary");
         headline.Children.Add(name);
-        DockPanel.SetDock(headline, Dock.Top);
-        panel.Children.Add(headline);
+        panel.AddDocked(headline, Dock.Top);
         var built = new Dictionary<string, ScrollViewer>(StringComparer.Ordinal);
         foreach (var entry in pages)
         {
@@ -55,8 +54,7 @@ internal sealed class TrayPanelView : Grid
         }
         navigation.Margin = new Thickness(0, 0, 0, 9);
         navigation.Visibility = pages.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
-        DockPanel.SetDock(navigation, Dock.Top);
-        panel.Children.Add(navigation);
+        panel.AddDocked(navigation, Dock.Top);
         panel.Children.Add(page);
 
         int activeIndex = -1;
@@ -177,14 +175,12 @@ internal sealed class TrayPanelView : Grid
         var heading = new DockPanel();
         var glyph = IconRegistry.Create(icon);
         glyph.Margin = new Thickness(0, 0, 6, 0);
-        DockPanel.SetDock(glyph, Dock.Left);
-        heading.Children.Add(glyph);
+        heading.AddDocked(glyph, Dock.Left);
         var chevron = IconRegistry.Create(Icon.ChevronRight, 12, "Label.Secondary");
         var rotation = new RotateTransform(90);
         chevron.RenderTransformOrigin = new Point(.5, .5);
         chevron.RenderTransform = rotation;
-        DockPanel.SetDock(chevron, Dock.Right);
-        heading.Children.Add(chevron);
+        heading.AddDocked(chevron, Dock.Right);
         var label = new TextBlock { Text = title, FontSize = 13, FontWeight = FontWeights.SemiBold };
         label.SetResourceReference(TextBlock.ForegroundProperty, "Label.Primary");
         heading.Children.Add(label);

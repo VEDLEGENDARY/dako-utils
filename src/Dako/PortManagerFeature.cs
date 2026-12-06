@@ -42,8 +42,7 @@ internal sealed class PortManagerFeature : IOpenableFeature
         line.Children.Add(sort);
         var status = UtilityUi.Text(string.Empty);
         bar.Children.Add(status);
-        DockPanel.SetDock(bar, Dock.Top);
-        root.Children.Add(bar);
+        root.AddDocked(bar, Dock.Top);
         var newlyOpened = new HashSet<(string Protocol, string Address, int Port, int Pid, DateTime? StartedUtc)>();
         var list = new RichList<ListeningPort, (string Protocol, string Address, int Port, int Pid, DateTime? StartedUtc)>(Key,
             port => new RichRow(port.Endpoint, Icon.Network, Thumbnail: WindowAppInfo.Icon(WindowAppInfo.Executable((uint)port.Pid)),

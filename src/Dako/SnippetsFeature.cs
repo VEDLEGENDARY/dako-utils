@@ -162,8 +162,7 @@ internal sealed class SnippetsFeature(InputHookService hooks, HotkeyService hotk
             subscription.Dispose();
             subscription = null;
         }
-        foreground?.Dispose();
-        foreground = null;
+        Disposal.Clear(ref foreground);
     }
 
     private IntPtr typingLayout;
@@ -240,8 +239,7 @@ internal sealed class SnippetsFeature(InputHookService hooks, HotkeyService hotk
         var column = new DockPanel { Margin = new Thickness(14) };
         var search = new SearchField(Text("SnippetSearch"));
         search.SetResourceReference(FrameworkElement.MarginProperty, "Spacing.After8");
-        DockPanel.SetDock(search, Dock.Top);
-        column.Children.Add(search);
+        column.AddDocked(search, Dock.Top);
         var list = new RichList<TextSnippet, string>(snippet => snippet.Trigger,
             snippet => new RichRow($";{snippet.Trigger}   {FirstLine(snippet.Text)}", Dako.Icons.Icon.Note));
         AutomationProperties.SetName(list, Text("SnippetResults"));

@@ -76,8 +76,7 @@ internal sealed class IslandCalendarShortcut : IslandReadingTile
         var file = path();
         if (file != requestedFile)
         {
-            watch?.Dispose();
-            watch = null;
+            Disposal.Clear(ref watch);
             requestedFile = file;
             requestedStamp = null;
             events = [];
@@ -123,8 +122,7 @@ internal sealed class IslandCalendarShortcut : IslandReadingTile
 
     private void ScheduleBoundary(DateTime now)
     {
-        boundary?.Dispose();
-        boundary = null;
+        Disposal.Clear(ref boundary);
         if (string.IsNullOrWhiteSpace(requestedFile))
             return;
 

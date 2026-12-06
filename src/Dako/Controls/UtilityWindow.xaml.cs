@@ -26,8 +26,7 @@ internal partial class UtilityWindow : UserControl
         var close = UtilityUi.Button(ShellStrings.Text("UtilityCloseGlyph"), window.Close);
         close.ToolTip = ShellStrings.Text("WindowCaptionClose");
         AutomationProperties.SetName(close, close.ToolTip + " " + window.Title);
-        DockPanel.SetDock(close, Dock.Right);
-        header.Children.Add(close);
+        header.AddDocked(close, Dock.Right);
         var title = new TextBlock { Text = window.Title, VerticalAlignment = VerticalAlignment.Center,
             TextTrimming = TextTrimming.CharacterEllipsis };
         title.SetResourceReference(FrameworkElement.StyleProperty, "Type.Title");

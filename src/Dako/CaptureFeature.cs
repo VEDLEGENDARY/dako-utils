@@ -69,10 +69,8 @@ internal sealed class CaptureFeature(HotkeyService hotkeys, Func<IntPtr> lastApp
         pinned?.Close();
         regionWatch?.Close();
         recorder?.Close();
-        clickFeedback?.Dispose();
-        clickFeedback = null;
-        recording?.Dispose();
-        recording = null;
+        Disposal.Clear(ref clickFeedback);
+        Disposal.Clear(ref recording);
         recordingLive = recordingFinishing = false;
         stopRecording = null;
         menu?.Close();
@@ -314,8 +312,7 @@ internal sealed class CaptureFeature(HotkeyService hotkeys, Func<IntPtr> lastApp
         var window = OverlayHost.Create("Pinned Screenshot", false, Math.Max(140, image.PixelWidth * scale), image.PixelHeight * scale + 40);
         var root = new DockPanel();
         var close = UtilityUi.Button(Dako.ShellStrings.Text("UtilityCaptureUnpin"), window.Close);
-        DockPanel.SetDock(close, Dock.Top);
-        root.Children.Add(close);
+        root.AddDocked(close, Dock.Top);
         root.Children.Add(new Image { Source = image, Stretch = Stretch.Uniform });
         window.Content = root;
         window.Closed += (_, _) => pinned = null;
@@ -492,8 +489,7 @@ internal sealed class CaptureFeature(HotkeyService hotkeys, Func<IntPtr> lastApp
                 if (save.ShowDialog(window) == true)
                     File.WriteAllText(save.FileName, text);
             }));
-            DockPanel.SetDock(actions, Dock.Bottom);
-            panel.Children.Add(actions);
+            panel.AddDocked(actions, Dock.Bottom);
             panel.Children.Add(new TextBox { Text = text.Length == 0 ? "Nothing was recognized." : text, IsReadOnly = true,
                 TextWrapping = TextWrapping.Wrap, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
             return panel;
@@ -507,8 +503,7 @@ internal sealed class CaptureFeature(HotkeyService hotkeys, Func<IntPtr> lastApp
         {
             var panel = new DockPanel { Margin = new Thickness(14) };
             var controls = new StackPanel();
-            DockPanel.SetDock(controls, Dock.Top);
-            panel.Children.Add(controls);
+            panel.AddDocked(controls, Dock.Top);
             controls.Children.Add(UtilityUi.Text(Dako.ShellStrings.Text("UtilityCaptureTextOrLink")));
             var input = new TextBox { AcceptsReturn = true, MaxLength = 2000, MaxHeight = 82, MinHeight = 50,
                 TextWrapping = TextWrapping.Wrap, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
@@ -865,8 +860,7 @@ internal sealed class CaptureFeature(HotkeyService hotkeys, Func<IntPtr> lastApp
                 {
                     if (!ready)
                     {
-                        clickFeedback?.Dispose();
-                        clickFeedback = null;
+                        Disposal.Clear(ref clickFeedback);
                         recordingFinishing = true;
                         PublishState();
                         presence.Visibility = Visibility.Collapsed;
@@ -980,8 +974,7 @@ internal sealed class CaptureFeature(HotkeyService hotkeys, Func<IntPtr> lastApp
             var previousExport = export;
             export = null;
             previousExport?.Cancel();
-            clickFeedback?.Dispose();
-            clickFeedback = null;
+            Disposal.Clear(ref clickFeedback);
             recording = null;
             recordingLive = recordingFinishing = false;
             stopRecording = null;

@@ -94,8 +94,7 @@ internal sealed class QuickToolsFeature(QuickSurface surface, HotkeyService hotk
         overlay?.Close();
         shortcutEditor?.Close();
         radialEditor?.Close();
-        commandIndex?.Dispose();
-        commandIndex = null;
+        Disposal.Clear(ref commandIndex);
     }
     public FrameworkElement SettingsView
     {
@@ -269,8 +268,7 @@ internal sealed class QuickToolsFeature(QuickSurface surface, HotkeyService hotk
             revision++;
             indexedItems = [];
             indexSearch?.Cancel();
-            indexJob?.Dispose();
-            indexJob = null;
+            Disposal.Clear(ref indexJob);
             indexRequested = false;
             if (search.Text.Trim().Length is < 2 or > 128 ||
                 view.Category is not (QuickCategory.All or QuickCategory.Files))
@@ -322,8 +320,7 @@ internal sealed class QuickToolsFeature(QuickSurface surface, HotkeyService hotk
         {
             revision++;
             indexRequested = false;
-            indexJob?.Dispose();
-            indexJob = null;
+            Disposal.Clear(ref indexJob);
             indexSearch?.Cancel();
             view.FilterChanged -= QueueIndex;
         };

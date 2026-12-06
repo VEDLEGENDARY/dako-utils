@@ -62,8 +62,7 @@ internal sealed class RecordingPresence : StackPanel
         Unloaded += (_, _) =>
         {
             Theme.Environment.Changed -= RefreshMotion;
-            elapsedJob?.Dispose();
-            elapsedJob = null;
+            Disposal.Clear(ref elapsedJob);
             StopMicrophoneSampling();
             MotionEffects.Apply(activity, OpacityProperty, null);
         };

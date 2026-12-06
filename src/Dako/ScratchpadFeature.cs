@@ -28,8 +28,7 @@ internal sealed class ScratchpadFeature(HotkeyService hotkeys, Func<AppSettings>
         stopping = true;
         try { overlay?.Close(); }
         finally { stopping = false; }
-        shortcut?.Dispose();
-        shortcut = null;
+        Disposal.Clear(ref shortcut);
     }
     public void Open() => UtilityUi.Show(overlay, Dako.ShellStrings.Text("FeatureScratchpad"), 760, 500, Build, window => overlay = window);
 
@@ -57,8 +56,7 @@ internal sealed class ScratchpadFeature(HotkeyService hotkeys, Func<AppSettings>
         header.Children.Add(picker);
         header.Children.Add(UtilityUi.Text(Dako.ShellStrings.Text("UtilityScratchpadNoteTitle")));
         header.Children.Add(title);
-        DockPanel.SetDock(header, Dock.Top);
-        root.Children.Add(header);
+        root.AddDocked(header, Dock.Top);
 
         var body = new Grid();
         var editorColumn = new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) };
@@ -79,8 +77,7 @@ internal sealed class ScratchpadFeature(HotkeyService hotkeys, Func<AppSettings>
         System.Windows.Automation.AutomationProperties.SetName(splitter, "Resize note and preview");
         Grid.SetColumn(splitter, 1);
         var stats = UtilityUi.Text(string.Empty);
-        DockPanel.SetDock(stats, Dock.Bottom);
-        root.Children.Add(stats);
+        root.AddDocked(stats, Dock.Bottom);
         actions.Children.Add(SettingsSchema.ToggleControl(Dako.ShellStrings.Text("UtilityScratchpadMarkdownPreview"), true, visible =>
         {
             preview.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;

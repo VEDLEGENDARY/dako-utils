@@ -54,8 +54,7 @@ internal sealed partial class DynamicIslandFeature
         }
         if (delay is null)
         {
-            activityJob?.Dispose();
-            activityJob = null;
+            Disposal.Clear(ref activityJob);
             return;
         }
         var due = now + delay.Value;

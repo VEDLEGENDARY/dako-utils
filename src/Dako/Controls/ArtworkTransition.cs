@@ -55,8 +55,7 @@ internal sealed class ArtworkTransition : Grid
 
     private void ClearMotion()
     {
-        cleanup?.Dispose();
-        cleanup = null;
+        Disposal.Clear(ref cleanup);
         previous.Source = null;
         MotionEffects.Apply(previous, OpacityProperty, null);
         MotionEffects.Apply(current, OpacityProperty, null);

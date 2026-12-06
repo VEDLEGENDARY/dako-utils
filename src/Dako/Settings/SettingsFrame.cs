@@ -35,8 +35,7 @@ internal sealed class SettingsFrame : DockPanel
         GlassHost.Apply(window, GlassKind.Mica);
         window.SetResourceReference(Window.ForegroundProperty, "Label.Primary");
         var caption = new DockPanel { Height = 32, Background = Brushes.Transparent };
-        DockPanel.SetDock(caption, Dock.Top);
-        Children.Add(caption);
+        this.AddDocked(caption, Dock.Top);
         Add("\uE8BB", "Close", () => SystemCommands.CloseWindow(window));
         var maximize = Add("\uE922", "Maximize", () =>
         {
@@ -109,8 +108,7 @@ internal sealed class SettingsFrame : DockPanel
         body.Unloaded += (_, _) => contentProperty.RemoveValueChanged(body, contentChanged);
         search.Margin = new Thickness(14, 8, 14, 0);
         var pane = new DockPanel();
-        DockPanel.SetDock(search, Dock.Top);
-        pane.Children.Add(search);
+        pane.AddDocked(search, Dock.Top);
         pane.Children.Add(body);
         return pane;
     }
@@ -201,8 +199,7 @@ internal sealed class SettingsFrame : DockPanel
         };
         glyph.Unloaded += (_, _) => Theme.Environment.Changed -= ApplyBadgePalette;
         var header = new DockPanel();
-        DockPanel.SetDock(glyph, Dock.Left);
-        header.Children.Add(glyph);
+        header.AddDocked(glyph, Dock.Left);
         var text = new TextBlock { Text = label, VerticalAlignment = VerticalAlignment.Center,
             TextTrimming = TextTrimming.CharacterEllipsis };
         text.SetBinding(TextBlock.ForegroundProperty, new Binding(nameof(Control.Foreground)) { Source = tab });

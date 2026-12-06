@@ -44,8 +44,7 @@ internal sealed class SoundFeature(HotkeyService hotkeys, Func<AppSettings> read
         }
         else
         {
-            endpointWatch?.Dispose();
-            endpointWatch = null;
+            Disposal.Clear(ref endpointWatch);
             lastOutput = null;
             lastOutputWasHeadphones = false;
             lastTopology = [];
@@ -55,16 +54,14 @@ internal sealed class SoundFeature(HotkeyService hotkeys, Func<AppSettings> read
 
     public void Dispose()
     {
-        endpointWatch?.Dispose();
-        endpointWatch = null;
+        Disposal.Clear(ref endpointWatch);
         foreach (var watch in viewWatches)
             watch.Dispose();
         viewWatches.Clear();
         foreach (var shortcut in shortcuts)
             shortcut.Dispose();
         shortcuts.Clear();
-        audio?.Dispose();
-        audio = null;
+        Disposal.Clear(ref audio);
     }
 
     private void Register(string id, string label, uint key, Action action)
@@ -314,8 +311,7 @@ internal sealed class SoundFeature(HotkeyService hotkeys, Func<AppSettings> read
             var badge = new Border { Width = 32, Height = 32, Background = ThemeInk.Brush("ShellRaised"),
                 CornerRadius = new CornerRadius(8), VerticalAlignment = VerticalAlignment.Top,
                 Margin = new Thickness(0, 7, 10, 0), Child = leading };
-            DockPanel.SetDock(badge, Dock.Left);
-            appRow.Children.Add(badge);
+            appRow.AddDocked(badge, Dock.Left);
             appRow.Children.Add(row);
             applications.Children.Add(appRow);
         }
@@ -410,8 +406,7 @@ internal sealed class SoundFeature(HotkeyService hotkeys, Func<AppSettings> read
         var label = new DockPanel();
         if (pin is not null)
         {
-            DockPanel.SetDock(pin, Dock.Right);
-            label.Children.Add(pin);
+            label.AddDocked(pin, Dock.Right);
         }
         var mute = Button(muted ? "Unmute" : "Mute");
         System.Windows.Automation.AutomationProperties.SetName(mute, $"{mute.Content} {name}");
@@ -423,8 +418,7 @@ internal sealed class SoundFeature(HotkeyService hotkeys, Func<AppSettings> read
             mute.Content = muted ? "Unmute" : "Mute";
             System.Windows.Automation.AutomationProperties.SetName(mute, $"{mute.Content} {name}");
         };
-        DockPanel.SetDock(mute, Dock.Right);
-        label.Children.Add(mute);
+        label.AddDocked(mute, Dock.Right);
         var title = Text(name, 13);
         title.FontWeight = FontWeights.SemiBold;
         title.VerticalAlignment = VerticalAlignment.Center;
@@ -436,8 +430,7 @@ internal sealed class SoundFeature(HotkeyService hotkeys, Func<AppSettings> read
         numeric.VerticalAlignment = VerticalAlignment.Center;
         numeric.TextAlignment = TextAlignment.Right;
         numeric.MinWidth = 40;
-        DockPanel.SetDock(numeric, Dock.Right);
-        level.Children.Add(numeric);
+        level.AddDocked(numeric, Dock.Right);
         var slider = new Slider { Minimum = 0, Maximum = 100, Value = volume * 100, SmallChange = 1, LargeChange = 5,
             Style = OverlayHost.ShellStyle("MixerSlider") };
         System.Windows.Automation.AutomationProperties.SetName(slider, name + " volume");

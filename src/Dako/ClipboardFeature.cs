@@ -148,8 +148,7 @@ internal sealed class ClipboardFeature(HotkeyService hotkeys, Func<AppSettings> 
 
     private void ScheduleCapture()
     {
-        capture?.Dispose();
-        capture = null;
+        Disposal.Clear(ref capture);
         if (disposed || !historyReady || capturePending || pending == 0 || pending == observed)
             return;
         capture = UiScheduler.Current.After(ui, TimeSpan.FromMilliseconds(100), () =>
@@ -257,8 +256,7 @@ internal sealed class ClipboardFeature(HotkeyService hotkeys, Func<AppSettings> 
     {
         var due = RetentionDeadline(entries, read().ClipboardRetentionDays);
         if (due == retentionDue) return;
-        retention?.Dispose();
-        retention = null;
+        Disposal.Clear(ref retention);
         retentionDue = due;
         if (due is { } deadline)
             retention = UiScheduler.Current.At(ui, deadline, () =>
@@ -277,8 +275,7 @@ internal sealed class ClipboardFeature(HotkeyService hotkeys, Func<AppSettings> 
 
     private void ScheduleClear()
     {
-        clear?.Dispose();
-        clear = null;
+        Disposal.Clear(ref clear);
         if (disposed) return;
         var minutes = read().ClipboardClearMinutes;
         if (observed != 0 && minutes > 0)
@@ -338,8 +335,7 @@ internal sealed class ClipboardFeature(HotkeyService hotkeys, Func<AppSettings> 
         if (disposed) return;
         ScheduleClear();
         // Rearm the absolute retention deadline after a wall-clock change or resume.
-        retention?.Dispose();
-        retention = null;
+        Disposal.Clear(ref retention);
         retentionDue = null;
         Prune();
     }
@@ -355,8 +351,7 @@ internal sealed class ClipboardFeature(HotkeyService hotkeys, Func<AppSettings> 
 
     private void ClearObserved(uint sequence)
     {
-        clear?.Dispose();
-        clear = null;
+        Disposal.Clear(ref clear);
         if (disposed || source is null || sequence == 0 || sequence != observed || sequence != GetClipboardSequenceNumber())
             return;
         try
@@ -412,11 +407,9 @@ internal sealed class ClipboardFeature(HotkeyService hotkeys, Func<AppSettings> 
         header.Children.Add(filter);
         var count = UtilityUi.Text(string.Empty);
         header.Children.Add(count);
-        DockPanel.SetDock(header, Dock.Top);
-        root.Children.Add(header);
+        root.AddDocked(header, Dock.Top);
         var commands = new WrapPanel();
-        DockPanel.SetDock(commands, Dock.Bottom);
-        root.Children.Add(commands);
+        root.AddDocked(commands, Dock.Bottom);
         var columns = new Grid();
         columns.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(245), MinWidth = 125 });
         columns.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(8) });
@@ -432,16 +425,13 @@ internal sealed class ClipboardFeature(HotkeyService hotkeys, Func<AppSettings> 
             ResizeBehavior = GridResizeBehavior.PreviousAndNext };
         splitter.SetResourceReference(Control.BackgroundProperty, "ShellBorder");
         System.Windows.Automation.AutomationProperties.SetName(splitter, Text("ClipboardResize"));
-        Grid.SetColumn(splitter, 1);
-        columns.Children.Add(splitter);
+        columns.AddToColumn(splitter, 1);
         var previewPanel = new DockPanel { Margin = new Thickness(10, 0, 0, 0) };
         var details = UtilityUi.Text(string.Empty);
-        DockPanel.SetDock(details, Dock.Top);
-        previewPanel.Children.Add(details);
+        previewPanel.AddDocked(details, Dock.Top);
         var preview = new ContentControl { HorizontalContentAlignment = HorizontalAlignment.Stretch };
         previewPanel.Children.Add(preview);
-        Grid.SetColumn(previewPanel, 2);
-        columns.Children.Add(previewPanel);
+        columns.AddToColumn(previewPanel, 2);
         root.Children.Add(columns);
         ClipboardItem? Selected() => (list.SelectedItem as ClipboardEntry)?.Value;
         refresh = () =>
@@ -723,10 +713,8 @@ internal sealed class ClipboardFeature(HotkeyService hotkeys, Func<AppSettings> 
             source.Dispose();
             source = null;
         }
-        captureWorker?.Dispose();
-        captureWorker = null;
-        writer?.Dispose();
-        writer = null;
+        Disposal.Clear(ref captureWorker);
+        Disposal.Clear(ref writer);
         overlay?.Close();
     }
 

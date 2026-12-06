@@ -177,8 +177,7 @@ internal partial class IslandCameraPage : UserControl, IIslandPage
 
     private void StopPreview(string status)
     {
-        noFrames?.Dispose();
-        noFrames = null;
+        Disposal.Clear(ref noFrames);
         var stop = camera;
         camera = null;
         try { stop?.Dispose(); }

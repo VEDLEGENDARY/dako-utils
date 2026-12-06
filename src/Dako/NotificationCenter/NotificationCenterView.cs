@@ -44,8 +44,7 @@ internal sealed class NotificationCenterView : Grid, IDisposable
         var body = new StackPanel { Margin = new Thickness(14) };
         var heading = new DockPanel();
         clear = Button(Text("NotificationClearAll"), Clear);
-        DockPanel.SetDock(clear, Dock.Right);
-        heading.Children.Add(clear);
+        heading.AddDocked(clear, Dock.Right);
         heading.Children.Add(Heading(Text("IslandNotifications")));
         body.Children.Add(heading);
         clear.IsEnabled = false;
@@ -476,8 +475,7 @@ internal sealed class NotificationCenterView : Grid, IDisposable
 
     private void StopWidgetUpdates()
     {
-        widgetJob?.Dispose();
-        widgetJob = null;
+        Disposal.Clear(ref widgetJob);
     }
 
     private static void OpenPrivacySettings() =>

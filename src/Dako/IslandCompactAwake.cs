@@ -1,6 +1,5 @@
 using System;
 using System.Globalization;
-using System.Linq;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -13,7 +12,6 @@ namespace Dako;
 
 internal sealed class IslandCompactAwake : Button
 {
-    private const double CameraPadding = 6;
     private readonly TextBlock reading = new() { FontSize = 16, FontWeight = FontWeights.Medium };
     private readonly double cupWidth;
     private readonly double readingInset;
@@ -24,11 +22,8 @@ internal sealed class IslandCompactAwake : Button
     {
         Height = height;
         Visibility = Visibility.Collapsed;
-        Style = OverlayHost.ShellStyle("IslandDownloadFileButton");
         var body = new Grid();
-        body.ColumnDefinitions.Add(new ColumnDefinition());
-        body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(cameraWidth) });
-        body.ColumnDefinitions.Add(new ColumnDefinition());
+        IslandCompactLayout.Columns(body, cameraWidth);
 
         var cup = IconRegistry.Create(Icon.Coffee, 20, "Status.Warning");
         cup.HorizontalAlignment = HorizontalAlignment.Left;
@@ -39,16 +34,8 @@ internal sealed class IslandCompactAwake : Button
         Typography.SetNumeralAlignment(reading, FontNumeralAlignment.Tabular);
         reading.SetResourceReference(TextBlock.ForegroundProperty, "Status.Warning");
         readingInset = inset(16 * .72, 0);
-        var fit = new Viewbox
-        {
-            Child = reading, StretchDirection = StretchDirection.DownOnly,
-            Margin = new Thickness(CameraPadding, 0, readingInset, 0),
-            HorizontalAlignment = HorizontalAlignment.Right
-        };
-        Grid.SetColumn(fit, 2);
-        body.Children.Add(fit);
-        Content = body;
-        Click += (_, _) => open();
+        IslandCompactLayout.Reading(body, reading, readingInset);
+        IslandCompactLayout.SetContent(this, body, open);
         AutomationProperties.SetName(this, Text("IslandKeepAwake"));
     }
 
@@ -66,11 +53,9 @@ internal sealed class IslandCompactAwake : Button
             : Text(conditional ? "IslandKeepAwakeWhileCondition" : "IslandKeepAwakeUntilStopped");
         AutomationProperties.SetItemStatus(this, status);
         ToolTip = status;
-        var face = new Typeface(FontFamily, FontStyle, FontWeights.Medium, FontStretch);
-        string shape = string.Concat(value.Select(character => char.IsDigit(character) ? '0' : character));
-        double width = new FormattedText(shape, CultureInfo.CurrentUICulture, FlowDirection, face,
-            reading.FontSize, reading.Foreground, dpi).WidthIncludingTrailingWhitespace;
-        preferredWing = Math.Clamp(Math.Ceiling(Math.Max(width + readingInset, cupWidth) + CameraPadding), 44, 64);
+        double width = IslandCompactLayout.Measure(this, this, IslandCompactLayout.DigitShape(value),
+            reading.FontSize, FontWeights.Medium);
+        preferredWing = Math.Clamp(Math.Ceiling(Math.Max(width + readingInset, cupWidth) + IslandCompactLayout.CameraPadding), 44, 64);
         return preferredWing;
     }
 

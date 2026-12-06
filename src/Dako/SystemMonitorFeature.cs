@@ -43,8 +43,7 @@ internal sealed class SystemMonitorFeature(Func<AppSettings> readSettings, Actio
     {
         running = false;
         Theme.ThemeService.PaletteChanged -= RefreshTray;
-        nextSample?.Dispose();
-        nextSample = null;
+        Disposal.Clear(ref nextSample);
         speed.Dispose();
         islandViews.Clear();
         visibleViews.Clear();
@@ -105,8 +104,7 @@ internal sealed class SystemMonitorFeature(Func<AppSettings> readSettings, Actio
 
     private void Schedule()
     {
-        nextSample?.Dispose();
-        nextSample = null;
+        Disposal.Clear(ref nextSample);
         if (!running)
             return;
         var now = Environment.TickCount64;
@@ -115,8 +113,7 @@ internal sealed class SystemMonitorFeature(Func<AppSettings> readSettings, Actio
             return;
         if (metrics.Next is not { } due)
         {
-            sampler?.Dispose();
-            sampler = null;
+            Disposal.Clear(ref sampler);
             return;
         }
         sampler ??= new SystemSampler();

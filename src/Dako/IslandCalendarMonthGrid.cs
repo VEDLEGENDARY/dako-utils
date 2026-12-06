@@ -37,8 +37,7 @@ internal sealed class IslandCalendarMonthGrid : Grid
             var heading = weekdays[column] = new TextBlock { TextAlignment = TextAlignment.Center };
             heading.SetResourceReference(FrameworkElement.StyleProperty, "Type.Caption");
             heading.SetResourceReference(TextBlock.ForegroundProperty, shellTheme ? "Label.Secondary" : "Island.LabelSecondary");
-            SetColumn(heading, column);
-            Children.Add(heading);
+            this.AddToColumn(heading, column);
         }
         RowDefinitions.Add(new RowDefinition { Height = new GridLength(14) });
         for (int index = 0; index < 6; index++) RowDefinitions.Add(new RowDefinition());

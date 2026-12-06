@@ -34,8 +34,7 @@ internal sealed class DiskImageFeature : IOpenableFeature
         header.Children.Add(progress);
         CancellationTokenSource? inspection = null;
         owner.Closed += (_, _) => inspection?.Cancel();
-        DockPanel.SetDock(header, Dock.Top);
-        panel.Children.Add(header);
+        panel.AddDocked(header, Dock.Top);
         var drives = new StackPanel();
         panel.Children.Add(new ScrollViewer { Content = drives });
 

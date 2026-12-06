@@ -23,8 +23,7 @@ internal sealed class IslandAgentsPage : IslandFeedPage
 
     protected override void OnDeactivated()
     {
-        refresh?.Dispose();
-        refresh = null;
+        Disposal.Clear(ref refresh);
     }
 
     internal void Refresh() => _ = RequestRefresh();

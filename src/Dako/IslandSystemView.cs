@@ -151,8 +151,7 @@ internal sealed class IslandSystemView : Panel
             normalIcon = icon.Source;
             if (kind == IslandMetricKind.Battery) externalPowerIcon = IslandControlTile.Icon("batteryExternal", secondary).Source;
             icon.Width = icon.Height = 10; icon.Margin = new Thickness(0, 0, 4, 0);
-            DockPanel.SetDock(icon, Dock.Left);
-            title.Children.Add(icon);
+            title.AddDocked(icon, Dock.Left);
             title.Children.Add(new TextBlock { Text = Title(kind), FontSize = 10, FontWeight = FontWeights.Medium,
                 Foreground = secondary, TextTrimming = TextTrimming.CharacterEllipsis });
             body.Children.Add(title);

@@ -96,8 +96,7 @@ internal sealed class MenuHost : IDisposable
         Interlocked.Increment(ref session);
         activeCapture?.Close();
         activeCapture = null;
-        foregroundEvents?.Dispose();
-        foregroundEvents = null;
+        Disposal.Clear(ref foregroundEvents);
         StopHover();
         blink.Stop();
         onBlink = null;
@@ -252,8 +251,7 @@ internal sealed class MenuHost : IDisposable
 
     private void StopHover()
     {
-        hover?.Dispose();
-        hover = null;
+        Disposal.Clear(ref hover);
     }
 
     private Level? NextLevel(Level level)

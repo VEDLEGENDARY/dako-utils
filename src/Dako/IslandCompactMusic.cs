@@ -54,13 +54,11 @@ internal sealed class IslandCompactMusic : Grid
         coverWing.Children.Add(glow);
         Height = height;
         Visibility = Visibility.Collapsed;
-        ColumnDefinitions.Add(new ColumnDefinition());
-        ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(centerWidth) });
-        ColumnDefinitions.Add(new ColumnDefinition());
+        IslandCompactLayout.Columns(this, centerWidth);
 
         artwork.Margin = new Thickness(inset(IslandCompactArtwork.Side, IslandCompactArtwork.Radius), 0, InnerGap, 0);
         coverWing.Children.Add(artwork);
-        var coverButton = CompactButton(coverWing, openMusic);
+        var coverButton = IslandCompactLayout.Wing(coverWing, openMusic);
         AutomationProperties.SetName(coverButton, Text("IslandNowPlaying"));
         Children.Add(coverButton);
 
@@ -69,9 +67,8 @@ internal sealed class IslandCompactMusic : Grid
         track.Children.Add(title);
         artist.Margin = new Thickness(0, 1, 0, 0);
         track.Children.Add(artist);
-        open = CompactButton(track, openMusic);
-        SetColumn(open, 1);
-        Children.Add(open);
+        open = IslandCompactLayout.Wing(track, openMusic);
+        this.AddToColumn(open, 1);
 
         controls.Width = Equalizer.BarsWidth;
         controls.Height = Equalizer.BarsHeight;
@@ -79,12 +76,11 @@ internal sealed class IslandCompactMusic : Grid
         controls.Margin = new Thickness(InnerGap, 0, inset(Equalizer.BarsHeight, Equalizer.BarWidth / 2), 0);
         controls.Children.Add(bars);
         controls.Children.Add(transport);
-        right = CompactButton(controls, () => { if (canToggle) togglePlayback(); else openMusic(); });
+        right = IslandCompactLayout.Wing(controls, () => { if (canToggle) togglePlayback(); else openMusic(); });
         right.MouseEnter += (_, _) => RefreshControl();
         right.MouseLeave += (_, _) => RefreshControl();
         right.IsKeyboardFocusWithinChanged += (_, _) => RefreshControl();
-        SetColumn(right, 2);
-        Children.Add(right);
+        this.AddToColumn(right, 2);
         PreviewMouseLeftButtonDown += (_, args) =>
         {
             var point = args.GetPosition(this);
@@ -180,17 +176,8 @@ internal sealed class IslandCompactMusic : Grid
         if (show == showsControl)
             return;
         showsControl = show;
-        SetOpacity(transport, show ? 1 : 0);
-        SetOpacity(bars, show ? 0 : 1);
-    }
-
-    private static void SetOpacity(UIElement element, double value) => MotionEffects.Opacity(element, value);
-
-    private static Button CompactButton(FrameworkElement content, Action action)
-    {
-        var button = new Button { Content = content, ClipToBounds = true, Style = OverlayHost.ShellStyle("IslandDownloadFileButton") };
-        button.Click += (_, _) => action();
-        return button;
+        MotionEffects.Opacity(transport, show ? 1 : 0);
+        MotionEffects.Opacity(bars, show ? 0 : 1);
     }
 
     private sealed class Equalizer : FrameworkElement

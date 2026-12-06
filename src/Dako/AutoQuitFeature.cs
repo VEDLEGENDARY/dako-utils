@@ -98,8 +98,7 @@ internal sealed class AutoQuitFeature(Func<AppSettings> read, Action<AppSettings
 
     public void Dispose()
     {
-        windows?.Dispose();
-        windows = null;
+        Disposal.Clear(ref windows);
         foreach (var job in pending.Values) job.Dispose();
         pending.Clear();
     }

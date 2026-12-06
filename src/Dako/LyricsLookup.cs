@@ -24,12 +24,10 @@ internal static class LyricsLookup
     {
         var container = new DockPanel { Margin = (Thickness)window.FindResource("Spacing.16") };
         var heading = UtilityUi.Text(string.IsNullOrWhiteSpace(artist) ? track : $"{track} · {artist}", 20);
-        DockPanel.SetDock(heading, Dock.Top);
-        container.Children.Add(heading);
+        container.AddDocked(heading, Dock.Top);
         var status = UtilityUi.Text(Text("LyricsLoading"));
         System.Windows.Automation.AutomationProperties.SetLiveSetting(status, System.Windows.Automation.AutomationLiveSetting.Polite);
-        DockPanel.SetDock(status, Dock.Top);
-        container.Children.Add(status);
+        container.AddDocked(status, Dock.Top);
         var lyrics = new TextBox { IsReadOnly = true, TextWrapping = TextWrapping.Wrap,
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
         System.Windows.Automation.AutomationProperties.SetName(lyrics, Text("LyricsTitle"));
