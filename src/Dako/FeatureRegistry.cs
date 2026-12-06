@@ -1,8 +1,3 @@
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Windows;
-
 namespace Dako;
 
 internal enum Capability { Microphone, Camera, ScreenCapture, Notifications, Startup, Elevation }

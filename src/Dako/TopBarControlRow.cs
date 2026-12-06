@@ -1,8 +1,3 @@
-using System.Collections.Generic;
-using System.Windows.Media;
-using System.Windows;
-using System.Windows.Controls;
-
 namespace Dako;
 
 internal sealed class TopBarControlRow : Panel

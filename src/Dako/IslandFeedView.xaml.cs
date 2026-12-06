@@ -1,8 +1,3 @@
-using System;
-using System.Linq;
-using System.Windows;
-using System.Windows.Controls;
-
 namespace Dako;
 
 internal sealed record IslandFeedRow(string Title, string? Detail = null);

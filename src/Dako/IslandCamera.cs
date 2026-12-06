@@ -1,8 +1,4 @@
-using System;
-using System.Linq;
 using System.Runtime.InteropServices.WindowsRuntime;
-using System.Threading.Tasks;
-using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Windows.Devices.Enumeration;
 using Windows.Graphics.Imaging;

@@ -1,5 +1,3 @@
-using System.Windows;
-using System.Windows.Controls;
 using Dako.Icons;
 
 namespace Dako;

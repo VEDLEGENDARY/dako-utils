@@ -1,7 +1,3 @@
-using System;
-using System.Linq;
-using System.Windows;
-using System.Windows.Controls;
 using Dako.Controls;
 using Dako.Motion;
 using Dako.MenuBar;

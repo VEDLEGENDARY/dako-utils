@@ -1,13 +1,8 @@
-using System;
-using System.Linq;
 using Dako.Motion;
 using Dako.Material;
-using System.Windows;
 using System.Windows.Automation;
-using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
-using System.Windows.Media;
 using static Dako.ShellStrings;
 
 namespace Dako;

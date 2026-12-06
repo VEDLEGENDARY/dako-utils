@@ -1,6 +1,3 @@
-using System;
-using System.Collections.Generic;
-
 namespace Dako;
 
 internal sealed class InputFilters(Action<IntPtr, int, bool> smoothTail)

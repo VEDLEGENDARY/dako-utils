@@ -1,9 +1,6 @@
-using System.Windows;
 using System.Windows.Automation;
-using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Input;
-using System.Windows.Media;
 using Dako.Icons;
 
 namespace Dako.Controls;

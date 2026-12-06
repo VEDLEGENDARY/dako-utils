@@ -1,8 +1,3 @@
-using System;
-using System.Linq;
-using System.Windows;
-using System.Windows.Media;
-
 namespace Dako.Icons;
 
 internal sealed class IconContourMotion

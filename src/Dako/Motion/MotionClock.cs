@@ -1,5 +1,3 @@
-using System;
-using System.Windows.Media;
 using Dako.Core;
 
 namespace Dako.Motion;

@@ -1,5 +1,3 @@
-using System.Windows;
-
 namespace Dako;
 
 internal interface IIslandPage

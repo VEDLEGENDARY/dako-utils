@@ -1,7 +1,3 @@
-using System;
-using System.Windows;
-using System.Windows.Media;
-
 namespace Dako.Motion;
 
 internal sealed class ColorSpring

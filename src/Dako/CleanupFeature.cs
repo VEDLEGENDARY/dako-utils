@@ -1,11 +1,4 @@
-using System;
-using System.Collections.Generic;
 using System.IO;
-using System.Linq;
-using System.Threading;
-using System.Threading.Tasks;
-using System.Windows;
-using System.Windows.Controls;
 using Dako.Controls;
 using Dako.Icons;
 using Dako.Motion;

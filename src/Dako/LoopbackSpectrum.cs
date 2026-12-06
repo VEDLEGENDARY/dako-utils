@@ -1,4 +1,3 @@
-using System;
 using System.Diagnostics;
 using NAudio.CoreAudioApi;
 using NAudio.Dsp;

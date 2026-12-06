@@ -1,7 +1,3 @@
-using System;
-using System.Windows;
-using System.Windows.Controls;
-
 namespace Dako.Controls;
 
 internal static class ControlTheme

@@ -1,7 +1,3 @@
-using System;
-using System.Threading.Tasks;
-using System.Windows;
-
 namespace Dako;
 
 internal abstract class IslandFeedPage : IIslandPage

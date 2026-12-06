@@ -1,7 +1,4 @@
-using System;
-using System.Windows;
 using Dako.Motion;
-using System.Windows.Media;
 using System.Windows.Media.Animation;
 
 namespace Dako;

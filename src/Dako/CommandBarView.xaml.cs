@@ -1,14 +1,9 @@
-using System;
-using System.Collections.Generic;
 using Dako.Motion;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
-using System.Windows;
-using System.Windows.Controls;
 using System.Windows.Input;
-using System.Windows.Media;
 using System.Windows.Media.Animation;
 using Forms = System.Windows.Forms;
 

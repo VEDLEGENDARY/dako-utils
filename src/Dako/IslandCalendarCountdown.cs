@@ -1,7 +1,3 @@
-using System;
-using System.Collections.Generic;
-using System.Threading.Tasks;
-
 namespace Dako;
 
 internal sealed record IslandCalendarCountdown(IslandAppointment Event, DateTime Target, bool Ongoing)

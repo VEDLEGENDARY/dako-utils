@@ -1,6 +1,3 @@
-using System.Windows;
-using System.Windows.Controls;
-
 namespace Dako.Controls;
 
 internal sealed class Card : Border

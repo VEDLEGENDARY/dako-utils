@@ -1,9 +1,6 @@
-using System;
 using System.Security.Principal;
 using System.Security.Cryptography;
 using System.Text;
-using System.Threading;
-using System.Windows;
 
 namespace Dako;
 

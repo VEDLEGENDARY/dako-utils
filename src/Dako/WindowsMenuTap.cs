@@ -1,5 +1,3 @@
-using System;
-
 namespace Dako;
 
 // Ordinary key-downs reach Windows immediately so Win+key and Win+mouse keep their native behavior.

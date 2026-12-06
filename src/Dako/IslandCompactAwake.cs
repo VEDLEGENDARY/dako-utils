@@ -1,10 +1,6 @@
-using System;
 using System.Globalization;
-using System.Windows;
 using System.Windows.Automation;
-using System.Windows.Controls;
 using System.Windows.Documents;
-using System.Windows.Media;
 using Dako.Icons;
 using static Dako.ShellStrings;
 

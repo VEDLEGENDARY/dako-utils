@@ -1,6 +1,3 @@
-using System;
-using System.Threading;
-using System.Windows;
 using System.Windows.Automation;
 using Rectangle = System.Drawing.Rectangle;
 

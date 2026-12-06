@@ -1,4 +1,3 @@
-using System;
 using System.Windows.Media.Animation;
 using Dako.Core;
 

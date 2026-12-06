@@ -1,6 +1,3 @@
-using System;
-using System.Collections.Generic;
-
 namespace Dako;
 
 internal enum SideButtonAction { Default, Back, Forward, MiddleClick, MuteAudio }

@@ -1,10 +1,5 @@
-using System;
-using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
-using System.Linq;
-using System.Windows;
-using System.Windows.Controls;
 using Dako.Material;
 using Dako.Menus;
 using Forms = System.Windows.Forms;

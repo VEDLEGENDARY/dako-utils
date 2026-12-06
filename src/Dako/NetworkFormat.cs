@@ -1,5 +1,3 @@
-using System;
-
 namespace Dako;
 
 internal enum NetworkSpeedUnit { Bytes, Bits }

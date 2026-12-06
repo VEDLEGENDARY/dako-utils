@@ -1,6 +1,3 @@
-using System.Windows;
-using System.Windows.Media;
-
 namespace Dako;
 
 internal static class ThemeInk

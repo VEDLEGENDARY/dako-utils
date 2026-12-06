@@ -1,10 +1,6 @@
-using System;
 using System.ComponentModel;
-using System.Linq;
 using System.Runtime.InteropServices;
-using System.Windows;
 using System.Windows.Automation;
-using System.Windows.Controls;
 using Dako.Controls;
 using Dako.Menus;
 using Forms = System.Windows.Forms;

@@ -1,11 +1,6 @@
-using System;
-using System.Linq;
 using Dako.Controls;
 using Dako.Motion;
-using System.Windows;
-using System.Windows.Controls;
 using System.Windows.Input;
-using System.Windows.Media;
 using System.Windows.Shapes;
 
 namespace Dako;

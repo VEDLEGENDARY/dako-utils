@@ -1,10 +1,6 @@
-using System;
 using System.Diagnostics;
-using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Automation.Peers;
-using System.Windows.Controls;
-using System.Windows.Media;
 using Dako.Icons;
 using Dako.Motion;
 using static Dako.ShellStrings;

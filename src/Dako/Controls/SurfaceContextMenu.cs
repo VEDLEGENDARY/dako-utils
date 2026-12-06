@@ -1,5 +1,3 @@
-using System.Windows.Controls;
-
 namespace Dako;
 
 internal sealed class SurfaceContextMenu : ContextMenu

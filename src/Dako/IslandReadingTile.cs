@@ -1,12 +1,8 @@
-using System;
 using System.Globalization;
-using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Automation.Peers;
 using System.Windows.Automation.Provider;
-using System.Windows.Controls;
 using System.Windows.Documents;
-using System.Windows.Media;
 
 namespace Dako;
 

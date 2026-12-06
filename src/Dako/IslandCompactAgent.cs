@@ -1,15 +1,9 @@
-using System;
-using System.Collections.Generic;
 using Dako.Controls;
 using Dako.Icons;
 using Dako.Motion;
 using System.Globalization;
-using System.Linq;
-using System.Windows;
 using System.Windows.Automation;
-using System.Windows.Controls;
 using System.Windows.Documents;
-using System.Windows.Media;
 using System.Windows.Shapes;
 using static Dako.ShellStrings;
 

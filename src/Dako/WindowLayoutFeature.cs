@@ -1,12 +1,6 @@
-using System;
-using System.Collections.Generic;
 using System.ComponentModel;
 using Rectangle = System.Drawing.Rectangle;
-using System.Linq;
-using System.Windows;
-using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
-using System.Windows.Media;
 using Dako.Icons;
 using Dako.Motion;
 using static Dako.ShellStrings;

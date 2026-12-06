@@ -1,12 +1,6 @@
-using System;
-using System.Linq;
 using System.Runtime.InteropServices;
-using System.Threading.Tasks;
-using System.Threading;
 using System.Windows.Threading;
 using Dako.Motion;
-using System.Windows;
-using System.Windows.Controls;
 using static Dako.ShellStrings;
 
 namespace Dako;

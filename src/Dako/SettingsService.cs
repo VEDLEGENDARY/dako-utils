@@ -1,5 +1,3 @@
-using System;
-
 namespace Dako;
 
 internal sealed class SettingsService : IDisposable

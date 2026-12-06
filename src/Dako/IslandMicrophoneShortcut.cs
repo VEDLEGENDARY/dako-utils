@@ -1,8 +1,5 @@
-using System;
 using System.Runtime.InteropServices;
-using System.Windows;
 using System.Windows.Automation;
-using System.Windows.Media;
 using static Dako.ShellStrings;
 
 namespace Dako;
