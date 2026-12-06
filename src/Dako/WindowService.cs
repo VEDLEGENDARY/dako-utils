@@ -25,34 +25,37 @@ internal static class WindowService
         return process;
     }
 
-    internal static bool IsApplicationWindow(IntPtr window)
+    internal static bool IsApplicationWindow(IntPtr window) => ApplicationProcess(window) != 0;
+
+    internal static uint ThreadId(IntPtr window) => GetWindowThreadProcessId(window, out _);
+    internal static int Style(IntPtr window) => GetWindowLong(window, -16);
+    internal static int ExtendedStyle(IntPtr window) => GetWindowLong(window, -20);
+
+    private static uint ApplicationProcess(IntPtr window)
     {
         if (window == IntPtr.Zero || window == GetShellWindow() || !IsWindowVisible(window)
             || GetWindowThreadProcessId(window, out var process) == 0 || process == Environment.ProcessId)
-            return false;
+            return 0;
 
-        var style = (uint)GetWindowLong(window, -16);
-        var extended = (uint)GetWindowLong(window, -20);
-        return (style & Child) == 0 && (extended & (ToolWindow | NoActivate)) == 0
+        var style = (uint)Style(window);
+        var extended = (uint)ExtendedStyle(window);
+        bool matches = (style & Child) == 0 && (extended & (ToolWindow | NoActivate)) == 0
             && ((extended & AppWindow) != 0 || GetWindow(window, 4) == IntPtr.Zero)
             && (GetCloaked(window, 14, out var cloaked, 4) < 0 || cloaked == 0);
+        return matches ? process : 0;
     }
 
     internal static IReadOnlyList<DesktopWindow> Enumerate()
     {
         using var desktops = VirtualDesktopService.TryOpen();
         var windows = new List<DesktopWindow>();
+        var title = new StringBuilder(1024);
         EnumWindows((window, _) =>
         {
-            if (IsApplicationWindow(window) && desktops?.IsCurrentOrUnknown(window) != false)
-            {
-                var title = new StringBuilder(1024);
-                if (GetWindowText(window, title, title.Capacity) > 0)
-                {
-                    GetWindowThreadProcessId(window, out var process);
-                    windows.Add(new(window, process, title.ToString()));
-                }
-            }
+            var process = ApplicationProcess(window);
+            if (process != 0 && desktops?.IsCurrentOrUnknown(window) != false &&
+                GetWindowText(window, title, title.Capacity) > 0)
+                windows.Add(new(window, process, title.ToString()));
             return true;
         }, IntPtr.Zero);
         return windows;
@@ -60,14 +63,12 @@ internal static class WindowService
 
     internal static DesktopWindow? Describe(IntPtr handle)
     {
-        if (!IsApplicationWindow(handle))
-            return null;
+        var process = ApplicationProcess(handle);
+        if (process == 0) return null;
         using var desktops = VirtualDesktopService.TryOpen();
-        if (desktops?.IsCurrentOrUnknown(handle) == false)
-            return null;
+        if (desktops?.IsCurrentOrUnknown(handle) == false) return null;
         var title = new StringBuilder(1024);
-        return GetWindowText(handle, title, title.Capacity) > 0
-            ? new DesktopWindow(handle, ProcessId(handle), title.ToString()) : null;
+        return GetWindowText(handle, title, title.Capacity) > 0 ? new(handle, process, title.ToString()) : null;
     }
 
     internal static bool Activate(IntPtr window)
@@ -99,8 +100,8 @@ internal static class WindowService
         {
             if (ProcessId(window) != process)
                 return true;
-            var extended = (uint)GetWindowLong(window, -20);
-            var style = (uint)GetWindowLong(window, -16);
+            var extended = (uint)ExtendedStyle(window);
+            var style = (uint)Style(window);
             if ((style & Child) != 0 || (extended & ToolWindow) != 0 || GetWindow(window, 4) != IntPtr.Zero)
                 return true;
             if (IsWindowVisible(window))
@@ -126,7 +127,7 @@ internal static class WindowService
         IsApplicationWindow(window) && SetWindowPlacement(window, ref placement);
 
     internal static bool Maximize(IntPtr window) =>
-        IsApplicationWindow(window) && (GetWindowLong(window, -16) & 0x10000) != 0 && ShowWindowAsync(window, 3);
+        IsApplicationWindow(window) && (Style(window) & 0x10000) != 0 && ShowWindowAsync(window, 3);
 
     internal static Rectangle Bounds(IntPtr window)
     {
@@ -136,11 +137,11 @@ internal static class WindowService
         return Rectangle.Empty;
     }
 
-    internal static bool CanResize(IntPtr window) => ((uint)GetWindowLong(window, -16) & ThickFrame) != 0;
+    internal static bool CanResize(IntPtr window) => ((uint)Style(window) & ThickFrame) != 0;
 
     internal static bool Place(IntPtr window, Rectangle target, bool resize)
     {
-        if (!IsApplicationWindow(window) || ((uint)GetWindowLong(window, -16) & ThickFrame) == 0 && resize)
+        if (!IsApplicationWindow(window) || ((uint)Style(window) & ThickFrame) == 0 && resize)
             return false;
 
         if (IsZoomed(window) || IsIconic(window))
@@ -207,20 +208,20 @@ internal static class WindowService
 
     [DllImport("user32.dll")] private static extern bool EnumWindows(EnumCallback callback, IntPtr state);
     [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
-    [DllImport("user32.dll")] private static extern IntPtr GetShellWindow();
+    [DllImport("user32.dll")] internal static extern IntPtr GetShellWindow();
     [DllImport("user32.dll")] private static extern IntPtr GetWindow(IntPtr window, uint command);
     [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
     [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr window);
     [DllImport("user32.dll")] private static extern bool IsIconic(IntPtr window);
-    [DllImport("user32.dll")] private static extern bool IsZoomed(IntPtr window);
+    [DllImport("user32.dll")] internal static extern bool IsZoomed(IntPtr window);
     [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr window, out NativeRect rect);
     [DllImport("user32.dll")] private static extern bool GetWindowPlacement(IntPtr window, ref WindowPlacement placement);
     [DllImport("user32.dll")] private static extern bool SetWindowPlacement(IntPtr window, ref WindowPlacement placement);
     [DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr window);
-    [DllImport("user32.dll")] private static extern bool ShowWindowAsync(IntPtr window, int command);
+    [DllImport("user32.dll")] internal static extern bool ShowWindowAsync(IntPtr window, int command);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetWindowLong(IntPtr window, int index);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetWindowText(IntPtr window, StringBuilder text, int count);
-    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern bool PostMessage(IntPtr window, uint message, IntPtr wParam, IntPtr lParam);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] internal static extern bool PostMessage(IntPtr window, uint message, IntPtr wParam, IntPtr lParam);
     [DllImport("dwmapi.dll", EntryPoint = "DwmGetWindowAttribute")] private static extern int GetFrame(IntPtr window, int attribute, out NativeRect rect, int size);
     [DllImport("dwmapi.dll", EntryPoint = "DwmGetWindowAttribute")] private static extern int GetCloaked(IntPtr window, int attribute, out int value, int size);
     [DllImport("shell32.dll")] private static extern int SHQueryUserNotificationState(out int state);

@@ -164,7 +164,7 @@ internal sealed class SnippetsFeature(InputHookService hooks, HotkeyService hotk
 
     private static IntPtr KeyboardLayout(IntPtr window)
     {
-        var thread = GetWindowThreadProcessId(window, out _);
+        var thread = WindowService.ThreadId(window);
         return thread == 0 ? IntPtr.Zero : GetKeyboardLayout(thread);
     }
 
@@ -501,5 +501,4 @@ internal sealed class SnippetsFeature(InputHookService hooks, HotkeyService hotk
     private sealed record TypingContext(IntPtr Window, Dictionary<string, TextSnippet> Snippets);
 
     [DllImport("user32.dll")] private static extern IntPtr GetKeyboardLayout(uint thread);
-    [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
 }

@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using System.Windows.Interop;
 using Windows.Win32;
 using Windows.Win32.Foundation;
@@ -24,4 +25,9 @@ internal static class MonitorService
             Windows.Win32.UI.WindowsAndMessaging.SET_WINDOW_POS_FLAGS.SWP_NOZORDER |
             Windows.Win32.UI.WindowsAndMessaging.SET_WINDOW_POS_FLAGS.SWP_NOACTIVATE);
     }
+}
+
+internal static class Gdi
+{
+    [DllImport("gdi32.dll")] internal static extern bool DeleteObject(IntPtr handle);
 }

@@ -397,7 +397,7 @@ internal static class TrayPanelSections
             desktop.IsEnabled = desktopView != IntPtr.Zero;
             desktop.ToolTip = Text(desktop.IsEnabled ? "TrayDesktopIcons" : "TrayDesktopUnavailable");
             SetActive(dark, Theme.Environment.IsDark);
-            SetActive(desktop, desktop.IsEnabled && (GetWindowLong(desktopView, -16) & 0x10000000) != 0);
+            SetActive(desktop, desktop.IsEnabled && (WindowService.Style(desktopView) & 0x10000000) != 0);
             try
             {
                 bool showing = ReadHiddenFiles();
@@ -586,6 +586,4 @@ internal static class TrayPanelSections
         status.TextWrapping = TextWrapping.Wrap;
     }
 
-    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
-    private static extern int GetWindowLong(IntPtr hwnd, int index);
 }

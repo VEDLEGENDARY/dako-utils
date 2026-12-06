@@ -160,7 +160,7 @@ internal static class GlassHost
         var region = CreateRoundRectRgn(0, 0, shape.Width + 1, shape.Height + 1, shape.Diameter, shape.Diameter);
         if (region == IntPtr.Zero) return false;
         if (SetWindowRgn(hwnd, region, true) != 0) return true;
-        DeleteObject(region);
+        Gdi.DeleteObject(region);
         return false;
     }
 
@@ -181,5 +181,4 @@ internal static class GlassHost
     [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr hwnd, out Bounds bounds);
     [DllImport("user32.dll")] private static extern int SetWindowRgn(IntPtr hwnd, IntPtr region, bool redraw);
     [DllImport("gdi32.dll")] private static extern IntPtr CreateRoundRectRgn(int left, int top, int right, int bottom, int width, int height);
-    [DllImport("gdi32.dll")] private static extern bool DeleteObject(IntPtr handle);
 }

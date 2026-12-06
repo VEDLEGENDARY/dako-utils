@@ -27,14 +27,14 @@ internal static class QuickToggles
         var icons = FindDesktopIcons();
         if (icons == IntPtr.Zero)
             throw new InvalidOperationException("Explorer's desktop icon view is unavailable.");
-        var visible = (GetWindowLong(icons, -16) & 0x10000000) != 0;
-        if (!ShowWindowAsync(icons, visible ? 0 : 4))
+        var visible = (WindowService.Style(icons) & 0x10000000) != 0;
+        if (!WindowService.ShowWindowAsync(icons, visible ? 0 : 4))
             throw new InvalidOperationException("Explorer did not accept the desktop icon change.");
     }
 
     internal static IntPtr FindDesktopIcons()
     {
-        var shell = GetShellWindow();
+        var shell = WindowService.GetShellWindow();
         if (shell == IntPtr.Zero)
             return IntPtr.Zero;
         var process = WindowService.ProcessId(shell);
@@ -63,9 +63,6 @@ internal static class QuickToggles
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     private static extern IntPtr SendMessageTimeout(IntPtr window, uint message, IntPtr modifier, string name, uint flags, uint timeout, out IntPtr result);
     [DllImport("user32.dll")] private static extern bool LockWorkStation();
-    [DllImport("user32.dll")] private static extern IntPtr GetShellWindow();
-    [DllImport("user32.dll")] private static extern bool ShowWindowAsync(IntPtr window, int command);
-    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetWindowLong(IntPtr window, int index);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern IntPtr FindWindowEx(IntPtr parent,
         IntPtr after, string? className, string? title);
     [DllImport("shell32.dll", CharSet = CharSet.Unicode)] private static extern int SHEmptyRecycleBin(IntPtr hwnd, string? root, uint flags);

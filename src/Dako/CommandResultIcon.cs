@@ -116,7 +116,7 @@ internal static class CommandShellIcons
         }
         finally
         {
-            if (bitmap != IntPtr.Zero) DeleteObject(bitmap);
+            if (bitmap != IntPtr.Zero) Gdi.DeleteObject(bitmap);
             if (factory is not null) Marshal.ReleaseComObject(factory);
             if (apartment >= 0) CoUninitialize();
         }
@@ -140,5 +140,4 @@ internal static class CommandShellIcons
         [MarshalAs(UnmanagedType.Interface)] out IShellItemImageFactory? item);
     [DllImport("ole32.dll")] private static extern int CoInitializeEx(IntPtr reserved, uint flags);
     [DllImport("ole32.dll")] private static extern void CoUninitialize();
-    [DllImport("gdi32.dll")] private static extern bool DeleteObject(IntPtr handle);
 }

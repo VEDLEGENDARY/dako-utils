@@ -21,7 +21,7 @@ internal static class WindowMenu
         List<MenuEntry> entries =
         [
             Action("Minimize", WindowService.Minimize),
-            Action("Zoom", window => IsZoomed(window) ? WindowService.RestoreWindow(window) : WindowService.Maximize(window)),
+            Action("Zoom", window => WindowService.IsZoomed(window) ? WindowService.RestoreWindow(window) : WindowService.Maximize(window)),
             new("Move to Display", Enabled: destinations.Length > 1, Submenu: destinations),
             MenuEntry.Separator,
             Action("Tile Left", window => WindowLayoutFeature.TileWindow(window, 0, motion)),
@@ -51,8 +51,6 @@ internal static class WindowMenu
         }
     }
 
-    [DllImport("user32.dll")]
-    private static extern bool IsZoomed(IntPtr window);
 
     [DllImport("user32.dll")]
     private static extern bool SetWindowPos(IntPtr window, IntPtr after, int x, int y, int width, int height, uint flags);

@@ -40,7 +40,7 @@ internal static class OverlayHost
             window.SourceInitialized += (_, _) =>
             {
                 var handle = new WindowInteropHelper(window).Handle;
-                SetWindowLong(handle, -20, GetWindowLong(handle, -20) | NoActivate | (showInTaskbar ? 0 : ToolWindow));
+                SetWindowLong(handle, -20, WindowService.ExtendedStyle(handle) | NoActivate | (showInTaskbar ? 0 : ToolWindow));
             };
         return window;
     }
@@ -48,14 +48,14 @@ internal static class OverlayHost
     internal static void SetClickThrough(Window overlay, bool enabled)
     {
         var handle = new WindowInteropHelper(overlay).EnsureHandle();
-        var style = GetWindowLong(handle, -20);
+        var style = WindowService.ExtendedStyle(handle);
         SetWindowLong(handle, -20, enabled ? style | Transparent : style & ~Transparent);
     }
 
     internal static void SetActivatable(Window overlay, bool enabled)
     {
         var handle = new WindowInteropHelper(overlay).EnsureHandle();
-        var style = GetWindowLong(handle, -20);
+        var style = WindowService.ExtendedStyle(handle);
         SetWindowLong(handle, -20, enabled ? style & ~NoActivate : style | NoActivate);
     }
 
@@ -86,7 +86,6 @@ internal static class OverlayHost
         }
     }
 
-    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetWindowLong(IntPtr hwnd, int index);
     [DllImport("user32.dll")] private static extern bool SetWindowDisplayAffinity(IntPtr hwnd, uint affinity);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int SetWindowLong(IntPtr hwnd, int index, int value);
 }

@@ -427,7 +427,7 @@ internal sealed class MenuHost : IDisposable
         if (key is >= 0x60 and <= 0x69)
             state[0x90] = 1;
         var buffer = new char[8];
-        var thread = GetWindowThreadProcessId(WindowService.Foreground, IntPtr.Zero);
+        var thread = WindowService.ThreadId(WindowService.Foreground);
         int count = ToUnicodeEx((uint)key, 0, state, buffer, buffer.Length, 4, GetKeyboardLayout(thread));
         return count == 1 && !char.IsControl(buffer[0]) ? buffer[0] : '\0';
     }
@@ -590,8 +590,6 @@ internal sealed class MenuHost : IDisposable
     [DllImport("user32.dll")]
     private static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int width, int height, uint flags);
 
-    [DllImport("user32.dll")]
-    private static extern uint GetWindowThreadProcessId(IntPtr window, IntPtr processId);
 
     [DllImport("user32.dll")]
     private static extern IntPtr GetKeyboardLayout(uint thread);

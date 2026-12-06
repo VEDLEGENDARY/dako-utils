@@ -38,8 +38,8 @@ internal static class NativeAppMenu
         if (!item.CanInvoke || !GetMenuInfo(item.Parent, ref info) || !IsCurrent(item))
             return false;
         return (info.Style & NotifyByPosition) != 0
-            ? PostMessage(owner, MenuCommandMessage, (IntPtr)item.Position, item.Parent)
-            : PostMessage(owner, CommandMessage, (IntPtr)item.Id, IntPtr.Zero);
+            ? WindowService.PostMessage(owner, MenuCommandMessage, (IntPtr)item.Position, item.Parent)
+            : WindowService.PostMessage(owner, CommandMessage, (IntPtr)item.Id, IntPtr.Zero);
     }
 
     private static unsafe NativeAppMenuItem? Read(IntPtr menu, int position)
@@ -87,6 +87,4 @@ internal static class NativeAppMenu
     [DllImport("user32.dll", EntryPoint = "GetMenuItemInfoW")]
     private static extern bool GetMenuItemInfo(IntPtr menu, uint position, bool byPosition, ref ItemInfo info);
 
-    [DllImport("user32.dll", EntryPoint = "PostMessageW")]
-    private static extern bool PostMessage(IntPtr window, uint message, IntPtr wParam, IntPtr lParam);
 }

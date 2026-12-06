@@ -28,7 +28,7 @@ internal static class ScreenCapture
             result.Freeze();
             return result;
         }
-        finally { DeleteObject(handle); }
+        finally { Gdi.DeleteObject(handle); }
     }
 
     private static void DrawPointer(Drawing.Graphics graphics, Drawing.Rectangle pixels)
@@ -48,8 +48,8 @@ internal static class ScreenCapture
         }
         finally
         {
-            if (icon.Mask != IntPtr.Zero) DeleteObject(icon.Mask);
-            if (icon.Color != IntPtr.Zero) DeleteObject(icon.Color);
+            if (icon.Mask != IntPtr.Zero) Gdi.DeleteObject(icon.Mask);
+            if (icon.Color != IntPtr.Zero) Gdi.DeleteObject(icon.Color);
         }
     }
 
@@ -95,7 +95,6 @@ internal static class ScreenCapture
         return string.Join(Environment.NewLine, result.Lines.Select(line => line.Text));
     }
 
-    [DllImport("gdi32.dll")] private static extern bool DeleteObject(IntPtr handle);
     [DllImport("user32.dll")] private static extern bool GetCursorInfo(ref CursorInfo info);
     [DllImport("user32.dll")] private static extern bool GetIconInfo(IntPtr handle, out IconInfo info);
     [DllImport("user32.dll")] private static extern bool DrawIconEx(IntPtr dc, int x, int y, IntPtr cursor,
