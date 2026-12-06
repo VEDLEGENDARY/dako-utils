@@ -38,7 +38,7 @@ internal sealed class MenuCommandResult : WrapPanel
         Children.Clear();
         foreach (var part in path.Split(" › ", StringSplitOptions.RemoveEmptyEntries))
             Add(part, query, "Fill.Control");
-        if (!string.IsNullOrWhiteSpace(shortcut)) Add(shortcut, string.Empty, "Island.Wash.Active");
+        if (!string.IsNullOrWhiteSpace(shortcut)) Add(shortcut, query, "Island.Wash.Active");
     }
 
     private void Add(string value, string query, string surface)

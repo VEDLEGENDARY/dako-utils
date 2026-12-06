@@ -36,3 +36,7 @@ Dynamic Island is split by responsibility. Its largest source file is 589 lines,
 ## Accessibility comparison
 
 The UI Automation comparison used the landed Sets 1–4 build as its baseline. Cleaner, Disk Images, Media Tools, Package Manager, Command Shortcuts, Radial Profiles and Dynamic Island Settings matched. Port Manager now exposes each visible endpoint's label in UI Automation and fits fewer rows because each row shows a process name and state. The first-run window adds one focusable language menu.
+
+## Motion comparison
+
+On the local desktop, the music gate passed at 24.07 ms WPF callback p95 and the command-bar gate passed at 81.36 ms to focus. The first Island run measured 24.53 ms callback p95 and 40 content-plate size changes. A paired rerun measured 33.57 ms and 40 changes on the landed main build, then 25.29 ms and 41 changes on Set 5. The Island gate remains open against its limits of 24.05 ms and 40 changes. PresentMon captured no Island or music process presents, so the WPF callback measurements do not establish displayed frame timing.

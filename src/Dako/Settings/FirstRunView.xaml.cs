@@ -166,8 +166,10 @@ internal partial class FirstRunView : UserControl
     {
         var link = (Button)SettingsSchema.Command(Text(title), () => UtilityUi.ShellOpen(target));
         link.TabIndex = 0;
-        AutomationProperties.SetHelpText(link, Text(detail));
+        string explanation = Text(detail);
+        AutomationProperties.SetHelpText(link, explanation);
         Review.Children.Add(link);
+        Review.Children.Add(UtilityUi.Text(explanation));
     }
 
     private void FocusHeading()

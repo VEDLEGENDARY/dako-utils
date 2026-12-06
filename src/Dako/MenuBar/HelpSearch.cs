@@ -121,7 +121,8 @@ internal sealed class HelpSearch : IDisposable
         void Filter()
         {
             string query = search.Editor.Text.Trim();
-            list.Reconcile(matches.Where(match => match.Path.Contains(query, StringComparison.CurrentCultureIgnoreCase))
+            list.Reconcile(matches.Where(match => match.Path.Contains(query, StringComparison.CurrentCultureIgnoreCase) ||
+                match.Entry.Shortcut?.Contains(query, StringComparison.CurrentCultureIgnoreCase) == true)
                 .Select(match => new Result(match, query)).ToArray());
             if (list.Items.Count > 0) list.SelectedIndex = 0;
         }

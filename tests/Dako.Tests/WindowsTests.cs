@@ -895,7 +895,9 @@ public sealed class WindowsTests(ITestOutputHelper output)
         Assert.All(links, link =>
         {
             Assert.True(link.TabIndex < view.BackButton.TabIndex);
-            Assert.False(string.IsNullOrWhiteSpace(AutomationProperties.GetHelpText(link)));
+            var explanation = AutomationProperties.GetHelpText(link);
+            Assert.False(string.IsNullOrWhiteSpace(explanation));
+            Assert.Contains(view.Review.Children.OfType<TextBlock>(), text => text.Text == explanation);
         });
         Click(view.BackButton);
         Assert.Equal(2, choices.Count(choice => choice.Selected));
