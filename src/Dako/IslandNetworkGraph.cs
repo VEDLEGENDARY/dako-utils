@@ -20,9 +20,9 @@ internal sealed class IslandNetworkGraph : FrameworkElement
         this.download = download;
         this.upload = upload;
         this.showScale = showScale;
-        double peak = Math.Max(1, download.Concat(upload).Where(value => value is { } number && double.IsFinite(number))
-            .Select(value => value!.Value).DefaultIfEmpty(1).Max());
-        ceiling = maxValue ?? NetworkFormat.Ceiling(peak, unit);
+        ceiling = maxValue ?? NetworkFormat.Ceiling(Math.Max(1, download.Concat(upload)
+            .Where(value => value is { } number && double.IsFinite(number))
+            .Select(value => value!.Value).DefaultIfEmpty(1).Max()), unit);
         label = format(ceiling);
         Visibility = HasTrace(download) || HasTrace(upload) ? Visibility.Visible : Visibility.Collapsed;
         InvalidateVisual();
@@ -59,33 +59,9 @@ internal sealed class IslandNetworkGraph : FrameworkElement
         void Draw(double?[] values, Trace trace, Brush ink)
         {
             if (values.Length < 2) return;
-            using (var stroke = trace.Line.Open())
-            using (var area = trace.Area.Open())
-            {
-                bool started = false;
-                double lastX = 0;
-                for (int index = 0; index < values.Length; index++)
-                {
-                    if (values[index] is not { } value || !double.IsFinite(value))
-                    {
-                        if (started) area.LineTo(new Point(lastX, baseline), true, false);
-                        started = false;
-                        continue;
-                    }
-                    double x = ActualWidth * index / (values.Length - 1);
-                    var point = new Point(x, baseline - Math.Clamp(value / ceiling, 0, 1) * Math.Max(1, baseline - .5));
-                    if (!started)
-                    {
-                        stroke.BeginFigure(point, false, false);
-                        area.BeginFigure(new Point(x, baseline), true, true);
-                        started = true;
-                    }
-                    else stroke.LineTo(point, true, false);
-                    area.LineTo(point, true, false);
-                    lastX = x;
-                }
-                if (started) area.LineTo(new Point(lastX, baseline), true, false);
-            }
+            double height = Math.Max(1, baseline - .5);
+            GraphTrace.Write(values, ceiling, new Rect(0, baseline - height, ActualWidth, height),
+                baseline, trace.Line, trace.Area);
             trace.Draw(context, ink);
         }
     }

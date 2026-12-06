@@ -86,8 +86,11 @@ internal sealed class MonitorGraph
             bool advanced = samples.Length > 0 && values.Length > 0;
             samples = values;
             lastLimit = limit;
-            line.Data = BuildGeometry(values, limit);
-            area.Data = BuildGeometry(values, limit, filled: true);
+            var stroke = new StreamGeometry();
+            var fill = new StreamGeometry();
+            BuildTrace(values, limit, stroke, fill);
+            line.Data = stroke;
+            area.Data = fill;
             int high = -1;
             for (int i = 0; i < values.Length; i++)
                 if (values[i] is { } value && double.IsFinite(value) && (high < 0 || value > values[high])) high = i;
@@ -126,47 +129,16 @@ internal sealed class MonitorGraph
 
     internal static StreamGeometry BuildGeometry(IEnumerable<double?> history, double limit, bool filled = false)
     {
-        var readings = history.TakeLast(45).ToArray();
-        var start = 45 - readings.Length;
         var geometry = new StreamGeometry();
-        using (var context = geometry.Open())
-        {
-            var points = 0;
-            var previous = new Point();
-            var scale = double.IsFinite(limit) ? Math.Max(1, limit) : 1;
-            for (var index = 0; index < readings.Length; index++)
-            {
-                if (readings[index] is not { } value || !double.IsFinite(value))
-                {
-                    FinishSegment();
-                    continue;
-                }
-                var point = new Point((start + index) * 300 / 44d, 36 - Math.Clamp(value / scale, 0, 1) * 34);
-                if (points == 0)
-                {
-                    if (filled)
-                    {
-                        context.BeginFigure(new Point(point.X, 38), true, true);
-                        context.LineTo(point, true, false);
-                    }
-                    else context.BeginFigure(point, false, false);
-                }
-                else
-                    context.LineTo(point, true, false);
-                previous = point;
-                points++;
-            }
-            FinishSegment();
-
-            void FinishSegment()
-            {
-                if (points == 1)
-                    context.LineTo(new Point(previous.X > 1 ? previous.X - 1 : previous.X + 1, previous.Y), true, false);
-                if (filled && points > 0) context.LineTo(new Point(previous.X, 38), true, false);
-                points = 0;
-            }
-        }
-        geometry.Freeze();
+        BuildTrace(history.TakeLast(45).ToArray(), limit, filled ? null : geometry, filled ? geometry : null);
         return geometry;
+    }
+
+    private static void BuildTrace(double?[] readings, double limit, StreamGeometry? stroke, StreamGeometry? fill)
+    {
+        var plot = new Rect((45 - readings.Length) * 300 / 44d, 2, Math.Max(0, readings.Length - 1) * 300 / 44d, 34);
+        GraphTrace.Write(readings, double.IsFinite(limit) ? Math.Max(1, limit) : 1, plot, 38, stroke, fill, markIsolated: true);
+        stroke?.Freeze();
+        fill?.Freeze();
     }
 }

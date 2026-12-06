@@ -27,13 +27,10 @@ internal sealed class MonitorWidgetPreview : StackPanel
     internal void Render(SystemReading current, IEnumerable<SystemReading> history)
     {
         string cpuText = current.Cpu is { } usage ? $"{usage:N0}%" : "—";
-        string memoryText = MemoryPercent(current) is { } used ? $"{used:N0}%" : "—";
+        string memoryText = current.MemoryPercent is { } used ? $"{used:N0}%" : "—";
         reading.Text = $"CPU {cpuText}  ·  {ShellStrings.Text("SystemMemory")} {memoryText}";
         AutomationProperties.SetName(this, reading.Text);
         cpu.Data = MonitorGraph.BuildGeometry(history.Select(sample => sample.Cpu), 100);
-        memory.Data = MonitorGraph.BuildGeometry(history.Select(MemoryPercent), 100);
+        memory.Data = MonitorGraph.BuildGeometry(history.Select(sample => sample.MemoryPercent), 100);
     }
-
-    private static double? MemoryPercent(SystemReading sample) =>
-        sample.TotalMemory > 0 ? 100d * sample.UsedMemory / sample.TotalMemory : null;
 }

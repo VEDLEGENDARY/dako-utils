@@ -5,6 +5,7 @@
     <CornerRadius x:Key="Radius.Control">6</CornerRadius>
     <CornerRadius x:Key="Radius.Tile">10</CornerRadius>
     <CornerRadius x:Key="Radius.Panel">16</CornerRadius>
+    <CornerRadius x:Key="Radius.MetricCard">18</CornerRadius>
     <CornerRadius x:Key="Radius.Island">24</CornerRadius>
     <CornerRadius x:Key="Radius.Pill">999</CornerRadius>
     <Thickness x:Key="Spacing.4">4</Thickness>

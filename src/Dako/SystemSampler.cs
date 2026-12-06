@@ -9,7 +9,13 @@ namespace Dako;
 
 internal sealed record SystemReading(double? Cpu, double? Gpu, ulong UsedMemory, ulong TotalMemory, long DiskUsed, long DiskCapacity,
     double? DiskRead, double? DiskWrite, double? Receive, double? Send, long Received, long Sent, string? LocalIp,
-    BatteryReading? Battery, IReadOnlyList<ProcessReading> Processes);
+    BatteryReading? Battery, IReadOnlyList<ProcessReading> Processes)
+{
+    internal double? MemoryPercent => TotalMemory > 0 ? UsedMemory * 100d / TotalMemory : null;
+    internal double? DiskUsedPercent => DiskCapacity > 0 ? DiskUsed * 100d / DiskCapacity : null;
+    internal long? DiskAvailable => DiskCapacity > 0 && DiskUsed >= 0 && DiskUsed <= DiskCapacity ? DiskCapacity - DiskUsed : null;
+}
+
 internal sealed record BatteryReading(int Charge, int? Health, string State, int? RateMilliwatts, int LifetimeSeconds,
     int? RemainingMilliwattHours = null, int? FullMilliwattHours = null);
 internal sealed record ProcessReading(string Name, double Cpu, long Memory);

@@ -13,6 +13,7 @@ internal sealed record IslandMetricReading(IslandMetricKind Kind, string? Value,
 
 internal sealed class IslandSystemView : Panel
 {
+    private static readonly IslandMetricKind[] MetricOrder = Enum.GetValues<IslandMetricKind>();
     private readonly Func<AppSettings> read;
     private readonly Action<IslandMetricKind> select;
     private readonly Dictionary<IslandMetricKind, MetricCard> cards = [];
@@ -51,27 +52,39 @@ internal sealed class IslandSystemView : Panel
 
     internal static IReadOnlyList<IslandMetricReading> Readings(SystemReading value, NetworkSpeedUnit unit)
     {
+        var result = new List<IslandMetricReading>(MetricOrder.Length);
+        foreach (var kind in MetricOrder)
+            if (kind != IslandMetricKind.Battery || value.Battery is not null)
+                result.Add(ReadMetric(kind, value, unit));
+        return result;
+    }
+
+    internal static IslandMetricReading ReadMetric(IslandMetricKind kind, SystemReading value, NetworkSpeedUnit unit)
+    {
         static double? Ratio(double? percent) => percent is { } number && double.IsFinite(number) ? Math.Clamp(number / 100, 0, 1) : null;
         static string? Percent(double? ratio) => ratio is { } number ? Math.Round(number * 100, MidpointRounding.AwayFromZero).ToString("F0") + "%" : null;
-        var cpu = Ratio(value.Cpu); var gpu = Ratio(value.Gpu);
-        double? memory = value.TotalMemory > 0 ? Math.Clamp((double)value.UsedMemory / value.TotalMemory, 0, 1) : null;
-        List<IslandMetricReading> result = [new(IslandMetricKind.Cpu, Percent(cpu), Level: cpu, Attention: cpu >= .85),
-            new(IslandMetricKind.Gpu, Percent(gpu), Level: gpu, Attention: gpu >= .85),
-            new(IslandMetricKind.Memory, Percent(memory), Level: memory, Attention: memory >= .85)];
-        if (value.Battery is { } battery)
+        if (kind == IslandMetricKind.Network)
+            return new(kind, value.Receive is { } down && double.IsFinite(down) ? "↓ " + NetworkFormat.Rate(down, unit) : null,
+                value.Send is { } up && double.IsFinite(up) ? "↑ " + NetworkFormat.Rate(up, unit) : null);
+        if (kind == IslandMetricKind.Disk)
+        {
+            var free = value.DiskAvailable;
+            double? fraction = (double?)free / value.DiskCapacity;
+            return new(kind, free is { } bytes ? DiskBytes(bytes) : null, Level: fraction, Attention: fraction < .1);
+        }
+        if (kind == IslandMetricKind.Battery && value.Battery is { } battery)
         {
             double level = Math.Clamp(battery.Charge / 100d, 0, 1);
-            result.Add(new(IslandMetricKind.Battery, Percent(level), Level: level,
-                Attention: battery.State == "On battery" && battery.Charge <= 20,
-                ExternalPower: battery.State is "Charging" or "Plugged in"));
+            return new(kind, Percent(level), Level: level, Attention: battery.State == "On battery" && battery.Charge <= 20,
+                ExternalPower: battery.State is "Charging" or "Plugged in");
         }
-        result.Add(new(IslandMetricKind.Network, value.Receive is { } down && double.IsFinite(down) ? "↓ " + NetworkFormat.Rate(down, unit) : null,
-            value.Send is { } up && double.IsFinite(up) ? "↑ " + NetworkFormat.Rate(up, unit) : null));
-        double? free = value.DiskCapacity > 0 && value.DiskUsed >= 0 && value.DiskUsed <= value.DiskCapacity ? value.DiskCapacity - value.DiskUsed : null;
-        double? fraction = free / value.DiskCapacity;
-        result.Add(new(IslandMetricKind.Disk, free is { } bytes ? DiskBytes(bytes) : null, Level: fraction, Attention: fraction < .1));
-        result.Add(new(IslandMetricKind.Power, null));
-        return result;
+        double? ratio = kind switch
+        {
+            IslandMetricKind.Cpu => Ratio(value.Cpu), IslandMetricKind.Gpu => Ratio(value.Gpu),
+            IslandMetricKind.Memory when value.TotalMemory > 0 => Math.Clamp((double)value.UsedMemory / value.TotalMemory, 0, 1),
+            _ => null
+        };
+        return new(kind, Percent(ratio), Level: ratio, Attention: ratio >= .85);
     }
 
     internal static string DiskBytes(double bytes)

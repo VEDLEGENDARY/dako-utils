@@ -163,7 +163,7 @@ internal sealed class SystemMonitorFeature(Func<AppSettings> readSettings, Actio
     {
         var settings = readSettings();
         if (sampled.HasFlag(MetricDemand.Cpu)) Alert("cpu", reading.Cpu >= settings.MonitorCpuAlertPercent, 4, $"CPU usage is at or above {settings.MonitorCpuAlertPercent}%.");
-        if (sampled.HasFlag(MetricDemand.Memory)) Alert("memory", reading.TotalMemory > 0 && MemoryPercent(reading) >= settings.MonitorMemoryAlertPercent, 4,
+        if (sampled.HasFlag(MetricDemand.Memory)) Alert("memory", reading.MemoryPercent >= settings.MonitorMemoryAlertPercent, 4,
             $"Memory usage is at or above {settings.MonitorMemoryAlertPercent}%.");
         if (sampled.HasFlag(MetricDemand.Drive)) Alert("disk", reading.DiskCapacity > 0 && reading.DiskCapacity - reading.DiskUsed < settings.MonitorDiskAlertGiB * (1L << 30),
             2, $"The system drive has less than {settings.MonitorDiskAlertGiB} GiB free.");
@@ -192,8 +192,8 @@ internal sealed class SystemMonitorFeature(Func<AppSettings> readSettings, Actio
         {
             TrayMetric.Cpu => ("CPU", current.Cpu),
             TrayMetric.Gpu => ("GPU", current.Gpu),
-            TrayMetric.Memory => ("Memory", current.TotalMemory > 0 ? MemoryPercent(current) : null),
-            TrayMetric.SystemDrive => ("System drive used", current.DiskCapacity > 0 ? current.DiskUsed * 100d / current.DiskCapacity : null),
+            TrayMetric.Memory => ("Memory", current.MemoryPercent),
+            TrayMetric.SystemDrive => ("System drive used", current.DiskUsedPercent),
             TrayMetric.Battery => ("Battery", current.Battery?.Charge),
             _ => ("", (double?)null)
         };
@@ -462,7 +462,7 @@ internal sealed class SystemMonitorFeature(Func<AppSettings> readSettings, Actio
         panel.Cpu.Set(value.Cpu is { } cpu ? $"CPU  {cpu:N0}%" : "CPU unavailable", history.Select(item => item.Cpu), 100, showScale ? "100%" : null);
         panel.Gpu.Set(value.Gpu is { } gpu ? $"GPU  {gpu:N0}%" : "GPU unavailable", history.Select(item => item.Gpu), 100, showScale ? "100%" : null);
         panel.Memory.Set(value.TotalMemory > 0 ? $"Memory  {Bytes(value.UsedMemory)} / {Bytes(value.TotalMemory)}" : "Memory unavailable",
-            history.Select(item => item.TotalMemory > 0 ? MemoryPercent(item) : (double?)null), 100, showScale ? "100%" : null);
+            history.Select(item => item.MemoryPercent), 100, showScale ? "100%" : null);
         panel.Disk.Text = value.DiskCapacity > 0
             ? $"Disk  {Bytes(value.DiskUsed)} / {Bytes(value.DiskCapacity)} · {Bytes(value.DiskCapacity - value.DiskUsed)} free"
             : "System drive capacity unavailable";
@@ -493,8 +493,6 @@ internal sealed class SystemMonitorFeature(Func<AppSettings> readSettings, Actio
             "CPU apps\n" + string.Join("\n", value.Processes.Select(item => $"{item.Name}   {item.Cpu:N1}%   {Bytes(item.Memory)}"));
     }
 
-    private static double MemoryPercent(SystemReading reading) => reading.TotalMemory == 0
-        ? 0 : reading.UsedMemory * 100d / reading.TotalMemory;
 
     private static string Bytes(double bytes)
     {

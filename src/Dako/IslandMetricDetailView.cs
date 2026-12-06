@@ -32,30 +32,23 @@ internal sealed class IslandMetricDetailView : StackPanel
             PrimaryInk = accent,
             SecondaryInk = "Recording.Signal"
         };
-        var summary = new StackPanel();
-        var heading = new StackPanel { Orientation = Orientation.Horizontal };
-        var icon = IslandControlTile.Icon(IslandSystemView.Symbol(kind), ThemeInk.Brush(accent));
-        icon.Width = icon.Height = 18; icon.Margin = new Thickness(0, 8, 8, 0); icon.VerticalAlignment = VerticalAlignment.Top;
-        heading.Children.Add(icon);
-        var labels = new StackPanel();
-        value.FontWeight = FontWeights.SemiBold; Typography.SetNumeralAlignment(value, FontNumeralAlignment.Tabular);
-        labels.Children.Add(value); detail.Opacity = .6; detail.Margin = new Thickness(0, 1, 0, 0); labels.Children.Add(detail);
-        heading.Children.Add(labels); summary.Children.Add(heading); summary.Children.Add(graph);
-        Children.Add(Card(summary)); Children.Add(Card(rows));
-        if (kind == IslandMetricKind.Cpu) Children.Add(Card(processes));
+        value.FontWeight = FontWeights.SemiBold;
+        Children.Add(IslandMetricLayout.Summary(IslandSystemView.Symbol(kind), accent, value, detail, graph));
+        Children.Add(IslandMetricLayout.Card(rows));
+        if (kind == IslandMetricKind.Cpu) Children.Add(IslandMetricLayout.Card(processes));
     }
 
     internal void Render(SystemReading reading, IEnumerable<SystemReading> history)
     {
-        var current = IslandSystemView.Readings(reading, read().NetworkSpeedUnit).FirstOrDefault(item => item.Kind == kind);
+        var current = IslandSystemView.ReadMetric(kind, reading, read().NetworkSpeedUnit);
         value.Text = current?.Value ?? "—";
-        if (kind == IslandMetricKind.Disk && reading.DiskCapacity > 0 && reading.DiskUsed >= 0 && reading.DiskUsed <= reading.DiskCapacity)
+        if (kind == IslandMetricKind.Disk && reading.DiskAvailable is not null)
             value.Text = Math.Round(reading.DiskUsed * 100d / reading.DiskCapacity, MidpointRounding.AwayFromZero).ToString("F0") + "%";
         detail.Text = IslandSystemView.Title(kind);
         if (kind == IslandMetricKind.Memory && reading.TotalMemory > 0)
             detail.Text = $"{NetworkFormat.Bytes(reading.UsedMemory)} / {NetworkFormat.Bytes(reading.TotalMemory)}";
-        else if (kind == IslandMetricKind.Disk && reading.DiskCapacity > 0 && reading.DiskUsed >= 0 && reading.DiskUsed <= reading.DiskCapacity)
-            detail.Text = IslandSystemView.DiskBytes(reading.DiskCapacity - reading.DiskUsed) + " " + Text("SystemDiskAvailable").ToLower(System.Globalization.CultureInfo.CurrentUICulture);
+        else if (kind == IslandMetricKind.Disk && reading.DiskAvailable is { } free)
+            detail.Text = IslandSystemView.DiskBytes(free) + " " + Text("SystemDiskAvailable").ToLower(System.Globalization.CultureInfo.CurrentUICulture);
         else if (kind == IslandMetricKind.Battery && reading.Battery is { } power) detail.Text = BatteryState(power.State);
         string unavailable = Text("SystemReadingUnavailable");
         string Rate(double? number) => number is { } sample ? NetworkFormat.Rate(sample, NetworkSpeedUnit.Bytes) : unavailable;
@@ -94,7 +87,7 @@ internal sealed class IslandMetricDetailView : StackPanel
         double? Sample(SystemReading item) => kind switch
         {
             IslandMetricKind.Cpu => item.Cpu, IslandMetricKind.Gpu => item.Gpu,
-            IslandMetricKind.Memory => item.TotalMemory > 0 ? item.UsedMemory * 100d / item.TotalMemory : null,
+            IslandMetricKind.Memory => item.MemoryPercent,
             IslandMetricKind.Battery => item.Battery?.Charge, IslandMetricKind.Disk => item.DiskRead, _ => null
         };
         var snapshots = history.ToArray();
@@ -107,17 +100,9 @@ internal sealed class IslandMetricDetailView : StackPanel
 
     private static void AddRow(Panel panel, string name, string reading)
     {
-        var row = new Grid { Margin = new Thickness(0, panel.Children.Count == 0 ? 0 : 7, 0, 0) };
-        row.ColumnDefinitions.Add(new ColumnDefinition());
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var label = Label(name, 11);
-        label.Opacity = .6;
-        label.Margin = new Thickness(0, 0, 10, 0);
-        row.Children.Add(label);
         var value = Label(reading, 11);
         Typography.SetNumeralAlignment(value, FontNumeralAlignment.Tabular);
-        row.AddToColumn(value, 1);
-        panel.Children.Add(row);
+        IslandMetricLayout.AddRow(panel, name, value, wrap: true);
     }
 
     private static string BatteryState(string state) => Text(state switch
@@ -125,7 +110,5 @@ internal sealed class IslandMetricDetailView : StackPanel
         "Charging" => "SystemCharging", "On battery" => "SystemOnBattery", "Plugged in" => "SystemPluggedIn", _ => "SystemReadingUnavailable"
     });
 
-    private static Border Card(UIElement child) => new() { Child = child, Padding = new Thickness(12), CornerRadius = new CornerRadius(18),
-        Background = Dako.ThemeInk.Brush("Island.Wash.Subtle"), Margin = new Thickness(0, 0, 0, 10) };
-    private static TextBlock Label(string text, double size) => new() { Text = text, FontSize = size, Foreground = Dako.ThemeInk.Island, TextWrapping = TextWrapping.Wrap };
+    private static TextBlock Label(string text, double size) => IslandMetricLayout.Label(text, size, wrap: true);
 }

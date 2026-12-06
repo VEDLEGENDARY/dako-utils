@@ -15,7 +15,7 @@ internal sealed class TrayMonitorOverview : UniformGrid
         [
             new(IslandMetricKind.Cpu, sample => (sample.Cpu, null), select),
             new(IslandMetricKind.Gpu, sample => (sample.Gpu, null), select),
-            new(IslandMetricKind.Memory, sample => (sample.TotalMemory > 0 ? 100d * sample.UsedMemory / sample.TotalMemory : null, null), select),
+            new(IslandMetricKind.Memory, sample => (sample.MemoryPercent, null), select),
             new(IslandMetricKind.Network, sample => (sample.Receive, sample.Send), select),
             new(IslandMetricKind.Disk, sample => (sample.DiskCapacity > 0 ? 100d * (sample.DiskCapacity - sample.DiskUsed) / sample.DiskCapacity : null, null), select),
             new(IslandMetricKind.Power, sample => (sample.Battery?.RateMilliwatts is { } value ? Math.Abs((double)value) / 1000d : null, null), select)

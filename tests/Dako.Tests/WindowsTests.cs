@@ -1825,6 +1825,21 @@ public sealed class WindowsTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void MonitorTracePreservesGapsAndIsolatedSamples()
+    {
+        var line = new System.Windows.Media.StreamGeometry();
+        var fill = new System.Windows.Media.StreamGeometry();
+        GraphTrace.Write([20, null, 40, 60], 100, new Rect(0, 2, 30, 34), 38, line, fill, markIsolated: true);
+
+        var pen = new System.Windows.Media.Pen(System.Windows.Media.Brushes.Black, 1);
+        Assert.True(line.StrokeContains(pen, new Point(.5, 29.2)));
+        Assert.True(line.StrokeContains(pen, new Point(25, 19)));
+        Assert.False(line.StrokeContains(pen, new Point(10, 27)));
+        Assert.True(fill.FillContains(new Point(25, 30)));
+        Assert.False(fill.FillContains(new Point(10, 30)));
+    }
+
+    [Fact]
     public void MetricsOnlyScheduleRequestedReadingsAndUseIndividualRates()
     {
         var hub = new MetricsHub();

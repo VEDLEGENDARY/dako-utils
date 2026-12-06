@@ -1,4 +1,4 @@
-using System.Windows.Documents;
+using static Dako.IslandMetricLayout;
 using static Dako.ShellStrings;
 
 namespace Dako;
@@ -17,24 +17,8 @@ internal sealed class IslandNetworkView : StackPanel
     {
         var defaults = new AppSettings();
         this.readSettings = readSettings ?? (() => defaults);
-        var heading = new StackPanel { Orientation = Orientation.Horizontal };
-        var icon = IslandControlTile.Icon("speedTest", Dako.ThemeInk.Brush("Accent"));
-        icon.Width = icon.Height = 18;
-        icon.Margin = new Thickness(0, 8, 8, 0);
-        icon.VerticalAlignment = VerticalAlignment.Top;
-        heading.Children.Add(icon);
-        var values = new StackPanel();
-        Typography.SetNumeralAlignment(primary, FontNumeralAlignment.Tabular);
-        values.Children.Add(primary);
-        secondary.Opacity = .6;
-        secondary.Margin = new Thickness(0, 1, 0, 0);
-        values.Children.Add(secondary);
-        heading.Children.Add(values);
-        var summary = new StackPanel();
-        summary.Children.Add(heading);
         chart = new IslandNetworkGraph { Margin = new Thickness(0, 9, 0, 0), Visibility = Visibility.Collapsed };
-        summary.Children.Add(chart);
-        Children.Add(Card(summary));
+        Children.Add(Summary("speedTest", "Accent", primary, secondary, chart));
         var rows = new StackPanel();
         AddRow(rows, Text("NetworkDownload"), download);
         AddRow(rows, Text("NetworkUpload"), upload);
@@ -58,23 +42,4 @@ internal sealed class IslandNetworkView : StackPanel
         chart.Set(samples.Select(value => value.Receive).ToArray(), samples.Select(value => value.Send).ToArray(),
             value => NetworkFormat.Rate(value, unit), unit, settings.MonitorGraphScale);
     }
-
-    private static void AddRow(Panel rows, string title, TextBlock value)
-    {
-        var row = new Grid { Margin = new Thickness(0, rows.Children.Count == 0 ? 0 : 7, 0, 0) };
-        row.ColumnDefinitions.Add(new ColumnDefinition());
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var label = Label(title, 11);
-        label.Opacity = .6;
-        label.Margin = new Thickness(0, 0, 10, 0);
-        row.Children.Add(label);
-        Grid.SetColumn(value, 1);
-        rows.Children.Add(row);
-        row.Children.Add(value);
-    }
-
-    private static Border Card(UIElement child) => new() { Child = child, Padding = new Thickness(12), CornerRadius = new CornerRadius(18),
-        Background = Dako.ThemeInk.Brush("Island.Wash.Subtle"), Margin = new Thickness(0, 0, 0, 10) };
-    private static TextBlock Label(string text, double size, FontWeight? weight = null) => new()
-        { Text = text, FontSize = size, FontWeight = weight ?? FontWeights.Normal, Foreground = Dako.ThemeInk.Island };
 }
